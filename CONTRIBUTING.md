@@ -41,6 +41,11 @@ Keep real case data and credentials out of fixtures.
   status and metadata. Preserve this division when adding a runner.
 - Check MCP changes against the [tool catalog](docs/mcp/07-tool-catalog.md).
 - When changing dependencies, edit `pyproject.toml`, run `uv lock` and commit `uv.lock`.
+- When changing the CyberChef version (`config/cyberchef/package.json` and its lock), regenerate
+  `atoami/runners/files/cyberchef_operations.json`, check that no added operation reaches the network,
+  and update the version in `THIRD_PARTY_NOTICES.md`. When the set of operation names changes,
+  a test fails until you record the new digest in `tests/test_cyberchef_operations.py`. It does not
+  fail for a release with the same names, so do the review on every upgrade.
 - Add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) for each change a user can notice.
   A release is tagged `vYYYY.M.N` (with `aN`, `bN` or `rcN` for a pre-release), and its section becomes the release notes.
 - For the triage skill, edit the [source documents](docs/forensic-triage.md),
