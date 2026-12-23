@@ -57,7 +57,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "ruff>=0.16,<0.17",
     "types-jsonschema>=4.26.0.20261006",
-    "types-pyyaml>=6.0.12.20261103",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 
 [tool.setuptools.dynamic]
