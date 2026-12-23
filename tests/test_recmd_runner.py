@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import struct
 from pathlib import Path
@@ -2078,6 +2079,43 @@ class TestHiveSkippedWarning:
         monkeypatch.setattr("atoami.runners.registry.recmd.run_recmd_on_registry_input", _fake_recmd)
         recmd_runner.run_from_registry_input(context=context, recmd_path=tmp_path / "RECmd.exe", registry_input=registry_dir)
         return context.warnings
+
+    def test_a_relative_input_is_matched_with_the_absolute_paths_recmd_logs(self, recmd_runner, tmp_path, monkeypatch):
+        """RECmd logs a hive by its full path however it was named, so a relative case directory must not report every hive as not found."""
+        registry_dir = tmp_path / "cases" / "registry"
+        for name in ("SOFTWARE", "SYSTEM"):
+            _hive(registry_dir / name)
+        (tmp_path / "BatchExamples").mkdir()
+        (tmp_path / "BatchExamples" / "DFIRBatch.reb").write_text("", encoding="utf-8")
+        recmd = tmp_path / "RECmd.exe"
+        recmd.write_bytes(b"")
+        monkeypatch.chdir(tmp_path)
+
+        def _fake_recmd(command: list[str], *, log_path: Path) -> int:
+            # As RECmd does: the input it was given, made absolute.
+            given = Path(os.path.abspath(command[command.index("-d") + 1]))  # noqa: PTH100 -- lexical, as .NET's GetFullPath
+            (Path(command[command.index("--json") + 1]) / command[command.index("--jsonf") + 1]).write_text("", encoding="utf-8")
+            _log(
+                log_path,
+                *_hive_section(given / "SOFTWARE", ("DBG", "Hive processing complete!")),
+                *_hive_section(given / "SYSTEM", ("WRN", "Data in byte array is not a Registry hive")),
+            )
+            return 0
+
+        monkeypatch.setattr("atoami.runners.registry.recmd._run_recmd", _fake_recmd)
+        context = RunContext(
+            host_id="host-01",
+            artifact_id="art-001",
+            artifact_type=ArtifactType.REGISTRY_DIR,
+            capability="registry_entries",
+            output_dir=tmp_path / "out",
+        )
+
+        recmd_runner.run_from_registry_input(context=context, recmd_path=recmd, registry_input=Path("cases") / "registry")
+
+        skipped = [warning for warning in context.warnings if warning.startswith("W_RECMD_HIVE_SKIPPED")]
+        assert len(skipped) == 1
+        assert "name=SYSTEM reason=not_a_hive" in skipped[0]
 
     def test_each_unparsed_hive_is_one_warning_in_path_order(self, recmd_runner, tmp_path, monkeypatch):
         registry_dir = tmp_path / "registry_dir"
