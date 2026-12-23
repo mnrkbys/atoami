@@ -772,6 +772,11 @@ class RECmdRunner(ChildTableRunner):
     def run_from_registry_input(self, context: RunContext, *, recmd_path: Path, registry_input: Path) -> Path:
         """Execute every configured batch against one hive or a directory of them."""
         require_input_path(registry_input, "registry_input")
+        # RECmd logs each hive by its full path however it was named, and the log is matched against what it was given.
+        # resolve(), not a lexical abspath: ".." after a link must still name the directory that was checked. A single
+        # hive needs neither: it is handed over under the absolute path of a temporary directory (``tool_input``).
+        if registry_input.is_dir():
+            registry_input = registry_input.resolve()
         # RECmd aborts a dirty hive whose transaction logs are absent, per hive. A directory
         # where only some hives are affected still yields the
         # rest, so this warns and continues unless nothing is left (docs/design/14 14.2節).

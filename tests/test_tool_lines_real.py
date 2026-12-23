@@ -13,10 +13,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from atoami.config import RunnerConfig
 from atoami.runners.base import RunContext
 from atoami.runners.evtx.hayabusa import run_hayabusa_on_evtx_dir, unreadable_evtx_files
 from atoami.runners.jumplist.jlecmd import JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
+from atoami.runners.registry.recmd import RECmdRunner, run_recmd_on_registry_input, unparsed_hives
+from atoami.runners.tool_exec import dotnet_host
 from atoami.vocabulary import ArtifactType
 from tests.synthetic_hive import Key, build_hive
 
@@ -69,8 +72,6 @@ def test_a_real_recmd_with_hive_names_that_forge_log_lines_warns_of_no_skipped_h
         (registry_dir / name).write_bytes(good)
     recmd = _tool("recmd")
     assert recmd is not None
-    from atoami.runners.registry.recmd import run_recmd_on_registry_input, unparsed_hives  # noqa: PLC0415
-    from atoami.runners.tool_exec import dotnet_host  # noqa: PLC0415
 
     with dotnet_host(_tool("dotnet")):
         runs = run_recmd_on_registry_input(
@@ -78,6 +79,41 @@ def test_a_real_recmd_with_hive_names_that_forge_log_lines_warns_of_no_skipped_h
         )
 
     assert unparsed_hives(runs, registry_dir) == {}
+
+
+@_needs("recmd", "dotnet")
+def test_a_real_recmd_given_a_relative_case_directory_reports_only_the_hive_it_could_not_read(tmp_path: Path, monkeypatch) -> None:
+    """RECmd logs full paths, so the run must match them when the case directory is relative (the default ``cases``)."""
+    root = Key("CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}")
+    root.add("Software").add("Vendor").values["V"] = (1, "x".encode("utf-16-le") + b"\x00\x00")
+    registry_dir = tmp_path / "cases" / "registry"
+    registry_dir.mkdir(parents=True)
+    (registry_dir / "SOFTWARE").write_bytes(build_hive(root))
+    (registry_dir / "SYSTEM").write_bytes(b"not a hive")
+    recmd = _tool("recmd")
+    assert recmd is not None
+    # A batch that matches the built hive (RECmd types it "Other"), so the run writes a row. It is found relative to the
+    # working directory, as the repository's own batches are.
+    batch = tmp_path / "config" / "recmd_batches" / "test.reb"
+    batch.parent.mkdir(parents=True)
+    batch.write_text(
+        "Description: test\nAuthor: test\nVersion: 1\nId: 00000000-0000-0000-0000-000000000001\nKeys:\n"
+        "    -\n        Description: vendor\n        HiveType: Other\n        Category: Test\n        KeyPath: Software\\Vendor\n"
+        "        Recursive: false\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    context = _context(tmp_path, ArtifactType.REGISTRY_DIR, "registry_entries")
+    context.runner_config = RunnerConfig.model_validate(
+        {"class": "atoami.runners.registry.recmd.RECmdRunner", "os": ["windows"], "recmd": {"batches": ["test.reb"]}}
+    )
+
+    with dotnet_host(_tool("dotnet")):
+        RECmdRunner().run_from_registry_input(context=context, recmd_path=recmd, registry_input=Path("cases") / "registry")
+
+    skipped = [warning for warning in context.warnings if warning.startswith("W_RECMD_HIVE_SKIPPED")]
+    assert len(skipped) == 1, skipped
+    assert "name=SYSTEM reason=not_a_hive" in skipped[0]
 
 
 @_POSIX_NAMES
