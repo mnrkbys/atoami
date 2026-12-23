@@ -52,8 +52,8 @@ PREFETCH_TABLE_SPEC = ChildTableSpec(
             "source_file": TEXT,
             "files_loaded": JSON_ARRAY,
             # The folders the execution referenced. Kept whole for the same reason
-            # files_loaded is: the exclusion policy belongs to the reader, not to the
-            # runner (docs/design/10-normalized-schema.md「prefetch_execution」).
+            # files_loaded is: which paths matter is the investigator's call, not the
+            # runner's (docs/design/10-normalized-schema.md「prefetch_execution」).
             "directories": JSON_ARRAY,
             "details": JSON_OBJECT,
         },

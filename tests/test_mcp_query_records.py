@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from atoami.config import load_mcp_config
 from atoami.mcp import query_records as query_module
 from atoami.mcp import read_scope
 from atoami.mcp.record_sql import Condition, binding_of, compile_condition
@@ -991,39 +992,36 @@ def test_files_loaded_is_not_in_the_default_projection(cases: Path) -> None:
     context = _prefetch_context(cases)
     item = _prefetch(context)["items"][0]
     assert "files_loaded" not in item
-    assert "files_loaded_total" not in item
 
 
-def test_files_loaded_is_narrowed_to_what_a_non_privileged_user_can_write_and_says_so(cases: Path) -> None:
+def test_files_loaded_returns_every_stored_entry_without_a_warning(cases: Path) -> None:
+    """PFL-002: a system path is returned too, since a planted DLL can sit there (ADR-0273)."""
     context = _prefetch_context(cases)
     body = _prefetch(context, fields=["executable_name", "files_loaded"])
     (item,) = body["items"]
-    assert item["files_loaded_total"] == len(LOADED)
-    # \WINDOWS\TEMP and \WINDOWS\TASKS are under an excluded system prefix but are on the include list, which wins.
-    assert item["files_loaded"] == [LOADED[1], LOADED[2], LOADED[4], LOADED[5]]
-    assert body["warnings"] == ["W_QUERY_FILES_LOADED_FILTERED"]
-
-
-def test_files_loaded_filter_all_returns_everything_without_a_warning(cases: Path) -> None:
-    context = _prefetch_context(cases)
-    body = _prefetch(context, fields=["files_loaded"], files_loaded_filter="all")
-    assert body["items"][0]["files_loaded"] == LOADED
-    assert body["items"][0]["files_loaded_total"] == len(LOADED)
+    assert item["files_loaded"] == LOADED
+    assert "files_loaded_total" not in item
     assert body["warnings"] == []
 
 
-def test_files_loaded_filter_applies_to_prefetch_only(cases: Path) -> None:
-    _evtx_case(cases)
-    body = error(make_context(cases), "query_records", {"case_id": "IR-1", "capability": "event_timeline", "files_loaded_filter": "all"})
-    assert body["error_code"] == "E_QUERY_FILTER_UNSUPPORTED"
-
-
-def test_files_loaded_cannot_also_be_a_where_column(cases: Path) -> None:
+def test_files_loaded_has_no_filter_argument(cases: Path) -> None:
     context = _prefetch_context(cases)
-    assert (
-        error(context, "query_records", {"case_id": "IR-1", "capability": "prefetch_execution", "where": {"files_loaded": "x"}})["error_code"]
-        == "E_QUERY_INVALID_PARAM"
-    )
+    for tool, call in (("query_records", {"capability": "prefetch_execution"}), ("query_by_intent", {"intent": "program_execution"})):
+        body = error(context, tool, {"case_id": "IR-1", **call, "files_loaded_filter": "all"})
+        assert body["error_code"] == "E_QUERY_INVALID_PARAM"
+
+
+def test_files_loaded_is_a_json_column_that_where_cannot_compare(cases: Path) -> None:
+    context = _prefetch_context(cases)
+    call = {"case_id": "IR-1", "capability": "prefetch_execution", "where": {"files_loaded": "x"}}
+    assert error(context, "query_records", call)["error_code"] == "E_QUERY_FILTER_UNSUPPORTED"
+
+
+def test_the_retired_files_loaded_setting_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "mcp.yaml"
+    path.write_text("mcp:\n  query:\n    files_loaded:\n      exclude_prefixes: []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="E_CONFIG_MCP_INVALID"):
+        load_mcp_config(path)
 
 
 # --- identifiers that are valid names but special in a URI or a path ---------------------------------------------

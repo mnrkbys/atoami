@@ -379,15 +379,6 @@ class McpHttpConfig(BaseModel):
     allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1:8765", "localhost:8765"])
 
 
-class McpFilesLoadedConfig(BaseModel):
-    """``mcp.query.files_loaded`` path filters for the prefetch ``files_loaded`` projection."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    exclude_prefixes: list[str] = Field(default_factory=list)
-    include_prefixes: list[str] = Field(default_factory=list)
-
-
 class McpQueryConfig(BaseModel):
     """``mcp.query`` section.
 
@@ -409,7 +400,6 @@ class McpQueryConfig(BaseModel):
     max_response_chars: int = Field(default=40000, ge=1, strict=True)
     #: The largest ``where`` a query takes, in bytes of its compact UTF-8 JSON (ADR-0223).
     max_where_bytes: int = Field(default=1048576, ge=1, strict=True)
-    files_loaded: McpFilesLoadedConfig = Field(default_factory=McpFilesLoadedConfig)
 
     @model_validator(mode="after")
     def _default_within_maximum(self) -> McpQueryConfig:
