@@ -12,8 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
-- `query_records` returns every `files_loaded` entry of a Prefetch row. It no longer
-  keeps only the paths a non-privileged user can write, which could hide a DLL
+- When `query_records` is asked for `files_loaded` in `fields`, the whole stored list
+  of a Prefetch row is now readable, in stored order, within the usual array bounds
+  (`max_array_items`, `array_offset`). The default no longer filters it by path
+  prefix, an estimate of what a non-privileged user can write that could hide a DLL
   planted in a system folder. The `files_loaded_filter` argument, the
   `mcp.query.files_loaded` configuration (remove it from your configuration),
   the `files_loaded_total` field and the `W_QUERY_FILES_LOADED_FILTERED` warning
