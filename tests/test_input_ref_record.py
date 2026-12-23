@@ -382,8 +382,8 @@ def test_a_row_of_a_source_the_capability_no_longer_declares_is_read_by_its_full
     assert read_job(case_dir, operation_id)["input_ref"]["record"]["ref"]["source"] == retired
 
 
-def test_a_pointer_reads_the_stored_column_whichever_array_offset_and_filter_the_ref_came_from(case, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AIB-014: ``_truncated`` keys count the array as returned (after ``files_loaded_filter``, in the whole array); an ``input_ref`` pointer counts the stored column."""
+def test_a_pointer_reads_the_stored_column_whichever_array_offset_the_ref_came_from(case, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AIB-014: ``_truncated`` keys count the whole array, rooted at the record; an ``input_ref`` pointer is rooted at the stored column."""
     from tests.mcp_harness import write_prefetch_store  # noqa: PLC0415
 
     context, case_dir = case
@@ -397,21 +397,11 @@ def test_a_pointer_reads_the_stored_column_whichever_array_offset_and_filter_the
     }
     write_prefetch_store(case_dir, HOST_ID, ARTIFACT_ID, [row])
 
-    def read(mode: str) -> dict[str, Any]:
-        arguments = {
-            "case_id": CASE_ID,
-            "capability": "prefetch_execution",
-            "fields": ["files_loaded"],
-            "array_offset": 1,
-            "files_loaded_filter": mode,
-        }
-        return ok(context, "query_records", arguments)["items"][0]
-
-    filtered, everything = read("user_writable"), read("all")
-    assert filtered["files_loaded"][0] != everything["files_loaded"][0]  # the same index names different items in the two views
-    assert filtered["_truncated"] == {"/files_loaded": 2, "/files_loaded/1": 2000 + len("\\VOLUME{01dc}\\USERS\\")}
-    assert everything["files_loaded"][0] == loaded[1]
-    ref = everything["_ref"]
+    arguments = {"case_id": CASE_ID, "capability": "prefetch_execution", "fields": ["files_loaded"], "array_offset": 1}
+    item = ok(context, "query_records", arguments)["items"][0]
+    assert item["_truncated"] == {"/files_loaded": 3, "/files_loaded/2": 2000 + len("\\VOLUME{01dc}\\USERS\\")}
+    assert item["files_loaded"][0] == loaded[1]
+    ref = item["_ref"]
     right = _accept(context, monkeypatch, record={"ref": ref, "field": "files_loaded", "pointer": "/1"})
     assert _run(context, case_dir, right).end is AdhocJobEnd.COMPLETED
     assert read_job(case_dir, right)["input_sha256"] == hashlib.sha256(loaded[1].encode()).hexdigest()

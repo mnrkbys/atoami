@@ -1,6 +1,6 @@
 # ディスク由来のアーティファクトの調べ方（windows_artifacts）
 
-ディスクイメージから抽出したもの・収集したファイル（`evtx_dir`・`registry_dir`・`prefetch_dir`・`ntfs_metadata_dir`等）を、解析済みのCapabilityから調べる。抽出したものと収集したものは、抽出の後は同じCapabilityで調べる。下の順は出発点であり、見つけたものに合わせて入れ替えてよい。ディスクイメージに固有のこと（抽出の範囲、抽出しなかったファイル、未確保領域）は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
+ディスクイメージから抽出したもの・収集したファイル（`evtx_dir`・`registry_dir`・`prefetch_dir`・`ntfs_metadata_dir`等）を、解析済みのCapabilityから調べる。下の順は出発点であり、見つけたものに合わせて入れ替えてよい。ディスクイメージに固有のこと（抽出の範囲、抽出しなかったファイル、未確保領域）は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
 
 ## 0. どのCapabilityがあるか
 
@@ -21,6 +21,7 @@
 ## 2. 何が実行されたか
 
 - `prefetch_execution`（実行の回数と、最終の実行時刻と以前の最大7回の実行時刻。時刻ごとに別の行になり、どの時刻かは`time_kind`が示す。保持された中で最も古い時刻も初回の実行とは限らない）、`amcache_file_entries`（ファイルのハッシュとパス）、`srum_app_resource_usage`・`srum_app_timeline`（アプリケーションごとの使用量。SRUMは1時間程度ごとの集計で、時刻は使った瞬間ではない。`srum_app_resource_usage`は子を持たず、`srum_app_timeline`の子の時刻は`time_kind`で区別する（`timestamp`はプロバイダが記録を書いた時刻、`end_time`は区間の終わり）。値が得られた行では、`user_sid`が使用をアカウントに結び付ける）
+- `files_loaded`は`fields`に指定して読む（数百個になり、既定は先頭100個）。`_truncated`の`/files_loaded`が総数で、`array_offset`で最後まで読む。DLL名から`.pf`を探すのは、`prefetch.files_loaded`（`topic="adhoc"`）の結果の`where.path`
 - `event_timeline`のサービスの登録・プロセスの生成・PowerShellのスクリプトブロックのイベント（記録されていれば）。スクリプトの本文は`details`にある
 - 実行ファイルの中身を調べるときは、ファイルを取り出してアドホックの解析（YARA・PEの情報・Detect It Easy・capa・FLOSS）を当てる（`topic="adhoc"`。抽出していないファイルは`topic="disk_image"`）
 
