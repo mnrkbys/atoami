@@ -1,0 +1,2309 @@
+{
+  "volatility_version": "2.28.2",
+  "plugins": {
+    "windows.bigpools.BigPools": [
+      {
+        "name": "Allocation",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Tag",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PoolType",
+        "type": "builtins.str"
+      },
+      {
+        "name": "NumberOfBytes",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Status",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.callbacks.Callbacks": [
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Callback",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Module",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Detail",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.cmdline.CmdLine": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Args",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.cmdscan.CmdScan": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ConsoleInfo",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Property",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Data",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.consoles.Consoles": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ConsoleInfo",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Property",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Data",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.debugregisters.DebugRegisters": [
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "State",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Dr7",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Dr0",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Range0",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol0",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dr1",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Range1",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol1",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dr2",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Range2",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol2",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dr3",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Range3",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol3",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.deskscan.DeskScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Window Station",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Session",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Desktop",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.desktops.Desktops": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Window Station",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Session",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Desktop",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.devicetree.DeviceTree": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "DriverName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "DeviceName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "DriverNameOfAttDevice",
+        "type": "builtins.str"
+      },
+      {
+        "name": "DeviceType",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.dlllist.DllList": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Size",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LoadCount",
+        "type": "builtins.int"
+      },
+      {
+        "name": "LoadTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.driverirp.DriverIrp": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Driver Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "IRP",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Module",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.driverscan.DriverScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Start",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Size",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Service Key",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Driver Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.envars.Envars": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Block",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Variable",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Value",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.etwpatch.EtwPatch": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "DLL",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Function",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Opcode",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.filescan.FileScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.getservicesids.GetServiceSIDs": [
+      {
+        "name": "SID",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Service",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.getsids.GetSIDs": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "SID",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.handles.Handles": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "HandleValue",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "GrantedAccess",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.iat.IAT": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Library",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Bound",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "Function",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.info.Info": [
+      {
+        "name": "Variable",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Value",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.joblinks.JobLinks": [
+      {
+        "name": "Offset(V)",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PPID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Sess",
+        "type": "builtins.int"
+      },
+      {
+        "name": "JobSess",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Wow64",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "Total",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Active",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Term",
+        "type": "builtins.int"
+      },
+      {
+        "name": "JobLink",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.kpcrs.KPCRs": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "PRCB Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.malware.direct_system_calls.DirectSystemCalls": [
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Range",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Disasm",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.drivermodule.DriverModule": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Known Exception",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "Driver Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Service Key",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Alternative Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.hollowprocesses.HollowProcesses": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Notes",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.indirect_system_calls.IndirectSystemCalls": [
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Range",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Disasm",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.ldrmodules.LdrModules": [
+      {
+        "name": "Pid",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "InLoad",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "InInit",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "InMem",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "MappedPath",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.malfind.Malfind": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Start VPN",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "End VPN",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Tag",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Protection",
+        "type": "builtins.str"
+      },
+      {
+        "name": "CommitCharge",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PrivateMemory",
+        "type": "builtins.int"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Notes",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Hexdump",
+        "type": "volatility3.framework.renderers.LayerData"
+      },
+      {
+        "name": "Disasm",
+        "type": "volatility3.framework.renderers.Disassembly"
+      }
+    ],
+    "windows.malware.pebmasquerade.PebMasquerade": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "EPROCESS_ImageFileName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "EPROCESS_SeAudit_ImageFileName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PEB_ImageFilePath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PEB_ImageFilePath_Spoofed",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "PEB_CommandLine_Spoofed",
+        "type": "builtins.bool"
+      }
+    ],
+    "windows.malware.processghosting.ProcessGhosting": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "FILE_OBJECT",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "DeletePending",
+        "type": "builtins.int"
+      },
+      {
+        "name": "DeleteOnClose",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.psxview.PsXView": [
+      {
+        "name": "Offset(Virtual)",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "pslist",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "psscan",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "thrdscan",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "csrss",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "Exit Time",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.skeleton_key_check.Skeleton_Key_Check": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Skeleton Key Found",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "rc4HmacInitialize",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "rc4HmacDecrypt",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.malware.suspicious_threads.SuspiciousThreads": [
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Context",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "VAD Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Note",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.svcdiff.SvcDiff": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Order",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Start",
+        "type": "builtins.str"
+      },
+      {
+        "name": "State",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Display",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary (Registry)",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dll",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.malware.unhooked_system_calls.UnhookedSystemCalls": [
+      {
+        "name": "Function",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Distinct Implementations",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Total Implementations",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.mbrscan.MBRScan": [
+      {
+        "name": "Potential MBR at Physical Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Disk Signature",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Bootcode MD5",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Full MBR MD5",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PartitionIndex",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Bootable",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "PartitionType",
+        "type": "builtins.str"
+      },
+      {
+        "name": "SectorInSize",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Disasm",
+        "type": "volatility3.framework.renderers.Disassembly"
+      }
+    ],
+    "windows.mftscan.ADS": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Record Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Record Number",
+        "type": "builtins.int"
+      },
+      {
+        "name": "MFT Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Filename",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ADS Filename",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Hexdump",
+        "type": "volatility3.framework.renderers.LayerData"
+      }
+    ],
+    "windows.mftscan.MFTScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Record Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Record Number",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Link Count",
+        "type": "builtins.int"
+      },
+      {
+        "name": "MFT Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Permissions",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Attribute Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Created",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Modified",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Updated",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Accessed",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Filename",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.mftscan.ResidentData": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Record Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Record Number",
+        "type": "builtins.int"
+      },
+      {
+        "name": "MFT Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Filename",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Hexdump",
+        "type": "volatility3.framework.renderers.LayerData"
+      }
+    ],
+    "windows.modscan.ModScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Size",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.modules.Modules": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Size",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.mutantscan.MutantScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.netscan.NetScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Proto",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LocalAddr",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LocalPort",
+        "type": "builtins.int"
+      },
+      {
+        "name": "ForeignAddr",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ForeignPort",
+        "type": "builtins.int"
+      },
+      {
+        "name": "State",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Owner",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Created",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.netstat.NetStat": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Proto",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LocalAddr",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LocalPort",
+        "type": "builtins.int"
+      },
+      {
+        "name": "ForeignAddr",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ForeignPort",
+        "type": "builtins.int"
+      },
+      {
+        "name": "State",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Owner",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Created",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.orphan_kernel_threads.Threads": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Win32StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Win32StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.poolscanner.PoolScanner": [
+      {
+        "name": "Tag",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Layer",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.privileges.Privs": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Value",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Privilege",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Attributes",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Description",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.pslist.PsList": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PPID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "ImageFileName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset(V)",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Threads",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Handles",
+        "type": "builtins.int"
+      },
+      {
+        "name": "SessionId",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Wow64",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.psscan.PsScan": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PPID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "ImageFileName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset(V)",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Threads",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Handles",
+        "type": "builtins.int"
+      },
+      {
+        "name": "SessionId",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Wow64",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.pstree.PsTree": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PPID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "ImageFileName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset(V)",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Threads",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Handles",
+        "type": "builtins.int"
+      },
+      {
+        "name": "SessionId",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Wow64",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Audit",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Cmd",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.amcache.Amcache": [
+      {
+        "name": "EntryType",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Company",
+        "type": "builtins.str"
+      },
+      {
+        "name": "LastModifyTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "LastModifyTime2",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "InstallTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "CompileTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "SHA1",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Service",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ProductName",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ProductVersion",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.cachedump.Cachedump": [
+      {
+        "name": "Username",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Domain",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Domain name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Hash",
+        "type": "builtins.bytes"
+      }
+    ],
+    "windows.registry.certificates.Certificates": [
+      {
+        "name": "Certificate path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Certificate section",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Certificate ID",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Certificate name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.getcellroutine.GetCellRoutine": [
+      {
+        "name": "Hive Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Hive Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "GetCellRoutine Module",
+        "type": "builtins.str"
+      },
+      {
+        "name": "GetCellRoutine Handler",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.registry.hashdump.Hashdump": [
+      {
+        "name": "User",
+        "type": "builtins.str"
+      },
+      {
+        "name": "rid",
+        "type": "builtins.int"
+      },
+      {
+        "name": "lmhash",
+        "type": "builtins.str"
+      },
+      {
+        "name": "nthash",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.hivelist.HiveList": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "FileFullPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.hivescan.HiveScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.registry.lsadump.Lsadump": [
+      {
+        "name": "Key",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Secret",
+        "type": "volatility3.framework.renderers.format_hints.HexBytes"
+      },
+      {
+        "name": "Hex",
+        "type": "builtins.bytes"
+      }
+    ],
+    "windows.registry.printkey.PrintKey": [
+      {
+        "name": "Last Write Time",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Hive Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Key",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Data",
+        "type": "volatility3.framework.renderers.format_hints.MultiTypeData"
+      },
+      {
+        "name": "Volatile",
+        "type": "builtins.bool"
+      }
+    ],
+    "windows.registry.scheduled_tasks.ScheduledTasks": [
+      {
+        "name": "Task Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Principal ID",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Display Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Enabled",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "Creation Time",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Last Run Time",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Last Successful Run Time",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Trigger Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Trigger Description",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Action Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Action",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Action Arguments",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Action Context",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Working Directory",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Key Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.registry.userassist.UserAssist": [
+      {
+        "name": "Hive Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Hive Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Path",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Last Write Time",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "ID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Count",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Focus Count",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Time Focused",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Last Updated",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Raw Data",
+        "type": "volatility3.framework.renderers.format_hints.HexBytes"
+      }
+    ],
+    "windows.sessions.Sessions": [
+      {
+        "name": "Session ID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Session Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Process ID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "User Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Create Time",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.shimcachemem.ShimcacheMem": [
+      {
+        "name": "Order",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Last Modified",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Last Update",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "Exec Flag",
+        "type": "builtins.bool"
+      },
+      {
+        "name": "File Size",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "File Path",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.ssdt.SSDT": [
+      {
+        "name": "Index",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Address",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Module",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.statistics.Statistics": [
+      {
+        "name": "Valid pages (all)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Valid pages (large)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Swapped Pages (all)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Swapped Pages (large)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Invalid Pages (all)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Invalid Pages (large)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Other Invalid Pages (all)",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.suspended_threads.SuspendedThreads": [
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "StartFile",
+        "type": "builtins.str"
+      },
+      {
+        "name": "StartSymbol",
+        "type": "builtins.str"
+      },
+      {
+        "name": "StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Win32StartFile",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Win32StartSymbol",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Win32StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.svclist.SvcList": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Order",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Start",
+        "type": "builtins.str"
+      },
+      {
+        "name": "State",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Display",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary (Registry)",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dll",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.svcscan.SvcScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Order",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Start",
+        "type": "builtins.str"
+      },
+      {
+        "name": "State",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Type",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Display",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Binary (Registry)",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Dll",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.symlinkscan.SymlinkScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "From Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "To Name",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.thrdscan.ThrdScan": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Win32StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Win32StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.threads.Threads": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "TID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Win32StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Win32StartPath",
+        "type": "builtins.str"
+      },
+      {
+        "name": "CreateTime",
+        "type": "datetime.datetime"
+      },
+      {
+        "name": "ExitTime",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.timers.Timers": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "DueTime",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Period(ms)",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Signaled",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Routine",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Module",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Symbol",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.truecrypt.Passphrase": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Length",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Password",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.unloadedmodules.UnloadedModules": [
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "StartAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "EndAddress",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Time",
+        "type": "datetime.datetime"
+      }
+    ],
+    "windows.vadinfo.VadInfo": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Start VPN",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "End VPN",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Tag",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Protection",
+        "type": "builtins.str"
+      },
+      {
+        "name": "CommitCharge",
+        "type": "builtins.int"
+      },
+      {
+        "name": "PrivateMemory",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Parent",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "File",
+        "type": "builtins.str"
+      },
+      {
+        "name": "File output",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.vadwalk.VadWalk": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Parent",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Left",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Right",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Start",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "End",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Tag",
+        "type": "builtins.str"
+      }
+    ],
+    "windows.verinfo.VerInfo": [
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Base",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Major",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Minor",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Product",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Build",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.virtmap.VirtMap": [
+      {
+        "name": "Region",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Start offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "End offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      }
+    ],
+    "windows.windows.Windows": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Station",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Session",
+        "type": "builtins.int"
+      },
+      {
+        "name": "Desktop",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Window",
+        "type": "builtins.str"
+      },
+      {
+        "name": "Procedure",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Process",
+        "type": "builtins.str"
+      },
+      {
+        "name": "PID",
+        "type": "builtins.int"
+      }
+    ],
+    "windows.windowstations.WindowStations": [
+      {
+        "name": "Offset",
+        "type": "volatility3.framework.renderers.format_hints.Hex"
+      },
+      {
+        "name": "Name",
+        "type": "builtins.str"
+      },
+      {
+        "name": "SessionId",
+        "type": "builtins.int"
+      }
+    ]
+  }
+}

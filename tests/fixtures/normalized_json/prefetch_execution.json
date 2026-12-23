@@ -1,0 +1,78 @@
+[
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "PECmdRunner",
+    "action": "EXECUTE",
+    "timestamp": "2026-04-14T10:00:00Z",
+    "timestamp_unix_ms": 1776160800000,
+    "time_kind": "previous_run_0",
+    "_partition": null,
+    "executable_name": "CMD.EXE",
+    "detected_full_path": null,
+    "pf_hash": "ABCD1234",
+    "size": 12345,
+    "run_count": 5,
+    "volumes": [],
+    "source_file": "C:/Windows/Prefetch/CMD.EXE-ABCD1234.pf",
+    "files_loaded": [
+      "\\VOLUME{1}\\WINDOWS\\SYSTEM32\\NTDLL.DLL",
+      "\\VOLUME{1}\\USERS\\ユーザー\\X.DLL"
+    ],
+    "directories": [
+      "\\VOLUME{1}\\WINDOWS"
+    ],
+    "details": {
+      "Version": 30,
+      "Note": "é"
+    }
+  },
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "PECmdRunner",
+    "action": "EXECUTE",
+    "timestamp": "2026-04-15T01:29:30Z",
+    "timestamp_unix_ms": 1776216570000,
+    "time_kind": "last_run",
+    "_partition": null,
+    "executable_name": "CMD.EXE",
+    "detected_full_path": null,
+    "pf_hash": "ABCD1234",
+    "size": 12345,
+    "run_count": 5,
+    "volumes": [],
+    "source_file": "C:/Windows/Prefetch/CMD.EXE-ABCD1234.pf",
+    "files_loaded": [
+      "\\VOLUME{1}\\WINDOWS\\SYSTEM32\\NTDLL.DLL",
+      "\\VOLUME{1}\\USERS\\ユーザー\\X.DLL"
+    ],
+    "directories": [
+      "\\VOLUME{1}\\WINDOWS"
+    ],
+    "details": {
+      "Version": 30,
+      "Note": "é"
+    }
+  },
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "PECmdRunner",
+    "action": "EXECUTE",
+    "timestamp": "2026-04-16T00:00:00Z",
+    "timestamp_unix_ms": 1776297600000,
+    "time_kind": "last_run",
+    "_partition": null,
+    "executable_name": "NOTEPAD.EXE",
+    "detected_full_path": null,
+    "pf_hash": "EEEE0001",
+    "size": 1,
+    "run_count": 1,
+    "volumes": [],
+    "source_file": "n.pf",
+    "files_loaded": [],
+    "directories": [],
+    "details": {}
+  }
+]

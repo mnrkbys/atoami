@@ -1,0 +1,25 @@
+.vscode/
+__pycache__
+samples
+.tmp-config*.yaml
+config/tools.yaml
+cases/
+tools/
+
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+.codex/hooks.json
+.claude/settings.local.json
+
+HANDOFF*.md
+.opencode/
+
+config/yara-rules/*
+!config/yara-rules/sample.yar
+
+# Installed copies of the skill in skills/
+/.agents/skills/
+/.claude/skills/

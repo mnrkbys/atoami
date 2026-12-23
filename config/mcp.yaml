@@ -1,0 +1,305 @@
+# MCP server settings. docs/design/05-configuration.md is authoritative for every key
+# and default below; docs/mcp/ is authoritative for the protocol contract itself.
+#
+# Read-side settings only: changes here never require re-analysis.
+# The analysis pipeline (capabilities / extract / outputs) lives in config/config.yaml.
+
+mcp:
+  transport: stdio # stdio | http
+  http:
+    # Loopback only. A non-loopback bind is refused at load time: this surface carries
+    # evidence reads, ad-hoc parsing and the start/cancel tools, and HTTP authentication
+    # is still a placeholder (docs/mcp/01-api-overview.md).
+    host: 127.0.0.1
+    port: 8765
+    # Origin allowlist for the Streamable HTTP transport. Each entry must be a bare
+    # scheme://host[:port] naming a loopback host: "*" and "null" are refused, and so is
+    # an origin the server is not reachable at, which would look like a rule while
+    # matching nothing. Empty is refused too -- that is what an operator writes meaning
+    # "not set up yet", and it is what leaves a loopback server open to DNS rebinding.
+    allowed_origins:
+      - http://127.0.0.1:8765
+      - http://localhost:8765
+    # Host header allowlist, validated the same way. Origin alone does not cover a
+    # request that arrives without one.
+    allowed_hosts:
+      - 127.0.0.1:8765
+      - localhost:8765
+  cases_dir: cases/
+
+  query:
+    default_limit: 20
+    max_limit: 100
+    default_value_chars: 1024 # characters of each returned string when max_value_chars is omitted (at most max_value_chars)
+    max_value_chars: 65536
+    default_array_items: 100 # items of each returned array when max_array_items is omitted (at most max_array_items)
+    max_array_items: 10000
+    max_response_chars: 40000 # characters of one query_records / query_by_intent / get_adhoc_result response; a page ends before exceeding it
+    max_where_bytes: 1048576 # 1 MiB; the largest where a query takes, as compact UTF-8 JSON
+    files_loaded:
+      exclude_prefixes:
+        - \Windows\
+        - \Program Files\
+        - \Program Files (x86)\
+      # include_prefixes wins over exclude_prefixes. These are directories under
+      # system paths that a non-privileged user can still write to under default
+      # ACLs, so they must survive the blanket \Windows\ exclusion.
+      include_prefixes:
+        - \Windows\Temp\
+        - \Windows\Tasks\
+        - \Windows\tracing\
+        - \Windows\System32\Tasks\
+        - \Windows\SysWOW64\Tasks\
+        - \Windows\System32\Tasks_Migrated\
+        - \Windows\System32\spool\PRINTERS\
+        - \Windows\System32\spool\SERVERS\
+        - \Windows\System32\spool\drivers\color\
+        - \Windows\System32\com\dmp\
+        - \Windows\SysWOW64\com\dmp\
+        - \Windows\System32\FxsTmp\
+        - \Windows\SysWOW64\FxsTmp\
+        - \Windows\System32\Microsoft\Crypto\RSA\MachineKeys\
+        - \Windows\Registration\CRMLog\
+        - \Windows\Debug\WIA\
+        - \Windows\PLA\Reports\
+        - \Windows\PLA\Rules\
+        - \Windows\PLA\Templates\
+
+  # Default source returned when `source` is omitted and a capability has several
+  # runners. Without this, Hayabusa detections would also appear as evtx_dump rows.
+  primary_source:
+    event_timeline: atoami.runners.evtx.hayabusa.HayabusaRunner
+
+  # Applies to summarize_records only; falls back to primary_source when unset.
+  # Counting needs the full event set, so aggregation uses the opposite source.
+  summarize:
+    primary_source:
+      event_timeline: atoami.runners.evtx.evtx_dump.EvtxDumpRunner
+    # Groups a single summarize_records request may hold after merging before it is
+    # refused with E_QUERY_TOO_MANY_GROUPS. Ordering by count needs every merged group in
+    # memory, so this bounds what the server holds and returns regardless of `limit`; it
+    # does not bound each store's GROUP BY scan (docs/mcp/02-query-contract.md).
+    max_groups: 10000
+
+  evidence_access:
+    enabled: true
+    max_read_bytes: 1048576 # 1 MiB
+    max_hex_bytes: 65536 # 64 KiB
+    max_hexdump_bytes: 16384 # 16 KiB; a hexdump line is about 78 characters per 16 bytes
+    search:
+      max_scan_bytes: 1073741824 # 1 GiB
+      max_matches: 200
+      max_pattern_length: 256
+      timeout_seconds: 30 # required as a ReDoS guard
+
+  adhoc:
+    registry:
+      enabled: true
+      timeout_seconds: 120
+      default_rows: 100 # rows when limit is omitted (at most max_rows)
+      max_rows: 1000
+      default_value_chars: 256 # characters of each value_data when max_value_chars is omitted (at most max_value_chars)
+      max_value_chars: 65536
+    memory:
+      enabled: true
+      timeout_seconds: 3600 # one job's Volatility run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 1000000 # rows one job stores; past it the job completes with truncated: true
+      max_concurrent: 2 # running and waiting-to-start jobs per case
+      dump_max_bytes: 4294967296 # 4 GiB; most one start_adhoc_derivation job may write (a request may lower it, not raise it)
+    files:
+      max_concurrent: 4 # running and waiting-to-start jobs that read one file of an artifact, per case (counted apart from memory)
+    refs:
+      max_bytes: 67108864 # 64 MiB; most one input_ref may point at (E_ADHOC_REF_INVALID, too_large)
+    carve:
+      enabled: true # carve.range runs no external tool
+      max_bytes: 4294967296 # 4 GiB; most one carve.range job may write (a request may lower it, not raise it)
+    yara:
+      enabled: true # needs tools.yara_x (setup-tools install --tool yara_x)
+      timeout_seconds: 600 # one job's yr run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 100000 # rows one job stores; past it the job completes with truncated: true
+      # name -> a rule file or a directory of .yar/.yara files; a relative path is read from this file's directory (config/).
+      # Keep your own rules in config/yara-rules/ (git ignores everything there but sample.yar); the YARA Forge names come from tools.yara_forge.
+      rule_sets:
+        sample: yara-rules/sample.yar
+    die:
+      enabled: true # needs tools.die (setup-tools install --tool die; on Linux it finds diec on PATH)
+      timeout_seconds: 120 # one job's diec run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 10000 # rows one job stores; past it the job completes with truncated: true
+    capa:
+      enabled: true # needs tools.capa (setup-tools install --tool capa); one job takes minutes and over 1 GB of memory
+      timeout_seconds: 1800 # one job's capa run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 100000 # rows one job stores; past it the job completes with truncated: true
+    floss:
+      enabled: true # needs tools.floss (setup-tools install --tool floss); one job takes minutes and over 1 GB of memory
+      timeout_seconds: 1800 # one job's floss run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 1000000 # rows one job stores; past it the job completes with truncated: true
+    cyberchef:
+      enabled: true # needs tools.node and tools.cyberchef (setup-tools install --tool cyberchef)
+      timeout_seconds: 120 # one job's node run cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      max_rows: 100000 # rows an analysis job stores; past it the job completes with truncated: true
+      max_input_bytes: 65536 # 64 KiB; a value passed in the request
+      max_file_bytes: 268435456 # 256 MiB; a range of an evidence file
+      max_output_bytes: 268435456 # 256 MiB; the output of one job (analysis and derivation)
+      max_recipe_bytes: 16384 # 16 KiB; the recipe as JSON
+      max_memory_mb: 4096 # the Node.js process (Linux RLIMIT_DATA, Windows job object); the V8 heap gets half; at least 1024
+      max_output_files: 10000 # items of one output that is a list of files (Unzip, Untar, ...); a derivation only
+    sevenzip:
+      enabled: true
+      timeout_seconds: 1800
+      max_rows: 100000
+      max_output_files: 10000 # items one extraction may take
+      max_output_bytes: 4294967296 # bytes one extraction may write; a derivation's max_bytes may lower it
+      max_memory_mb: 4096 # the 7-Zip process (the archive decides the dictionary's size)
+    speakeasy:
+      enabled: true # needs tools.speakeasy (setup-tools install --tool speakeasy)
+      timeout_seconds: 300 # one job's process cap; the process is stopped past it (E_ADHOC_TIMEOUT)
+      emulation_seconds: 120 # the emulation's own cap (--limits-total-time); less than timeout_seconds
+      max_rows: 100000 # rows an analysis job stores; past it the job completes with truncated: true
+      max_memory_mb: 4096 # the speakeasy process (Linux RLIMIT_DATA, Windows job object); at least 3072 on Linux (512 elsewhere): Unicorn reserves a large region that RLIMIT_DATA counts (real use is about 150 MB)
+      max_output_bytes: 268435456 # 256 MiB; a derivation inflates and reads this much in all (one budget)
+      max_report_bytes: 268435456 # 256 MiB; the largest report, zip directory and manifest read
+      max_output_files: 10000 # items of the zip a derivation opens
+
+  access_log:
+    level: evidence # off | evidence | all
+    max_bytes: 268435456 # 256 MiB
+
+# Intents query_by_intent resolves and list_intents returns (docs/mcp/02-query-contract.md
+# 「intent定義」). An entity (a capability below, or a registry category) is in scope when
+# its tag set contains every tag in required_tags.
+#
+# V7: every required tag must appear in capability_tags or registry_category_tags; an
+# intent that names a tag nothing carries would always return zero records.
+intents:
+  program_execution:
+    description: プログラム実行の痕跡。Prefetch・Amcache・レジストリの実行系カテゴリ等を横断する。SRUMは時刻が集計の記録の時刻か集計の区間の終わりであり、実行した時点ではないので含めない。Prefetchが無効・欠けたホストでも、query_recordsでsrum_app_resource_usage・srum_app_timelineを直接確かめられる
+    required_tags: [execution]
+
+  web_activity:
+    description: Webブラウザの閲覧・ダウンロード・保存した情報・拡張。Chromium系とFirefoxのCapabilityと、レジストリのbrowser_historyカテゴリを横断する
+    required_tags: [web_activity]
+
+# Intent-resolution tags used by query_by_intent (docs/mcp/02-query-contract.md).
+#
+# V3: capability_tags keys must be values of the CapabilityName enum.
+capability_tags:
+  # Memory (docs/design/10-normalized-schema.md 10.1). Only the capabilities that answer an intent on their own
+  # carry tags: the processes with their command lines (what ran), the connections, and malfind's injected regions
+  # (process injection is a defense-evasion technique). The other memory capabilities are read with query_records.
+  vol_windows_processes: [execution, endpoint_evidence]
+  vol_windows_cmdline: [execution, endpoint_evidence]
+  vol_windows_connections: [network]
+  vol_windows_malware_malfind: [defense_evasion, execution]
+  prefetch_execution: [execution, endpoint_evidence]
+  lnk_access: [user_activity]
+  jumplist_access: [user_activity]
+  shellbag_access: [user_activity, file_access]
+  recycle_bin_entries: [user_activity, file_access]
+  srum_app_resource_usage: [user_activity]
+  srum_app_timeline: [user_activity]
+  srum_network_usage: [network]
+  srum_network_connectivity: [network]
+  srum_push_notifications: [user_activity]
+  ual_client_access: [network, user_activity]
+  ual_role_access: [network]
+  ual_dns: [network]
+  ual_system_identity: [system_info]
+  ual_virtual_machines: [system_info]
+  # Browsers (docs/design/10-normalized-schema.md 10.11). The URL tables and the capabilities with no time axis are left out.
+  chromium_visits: [user_activity, web_activity]
+  chromium_url_search_terms: [user_activity, web_activity]
+  chromium_downloads: [user_activity, web_activity, file_access]
+  chromium_cookies: [web_activity]
+  chromium_logins: [web_activity, credential_access]
+  chromium_autofill: [user_activity, web_activity]
+  chromium_bookmarks: [user_activity, web_activity]
+  chromium_extensions: [web_activity, software_inventory, persistence]
+  chromium_profiles: [user_activity, web_activity]
+  chromium_shortcuts: [user_activity, web_activity]
+  chromium_favicon_bitmaps: [web_activity]
+  chromium_top_sites_thumbnails: [web_activity]
+  chromium_dips_bounces: [user_activity, web_activity]
+  chromium_dips_popups: [web_activity]
+  chromium_keywords: [web_activity]
+  chromium_addresses: [user_activity, web_activity]
+  chromium_autofill_profiles: [user_activity, web_activity]
+  chromium_server_addresses: [user_activity, web_activity]
+  chromium_transport_security: [web_activity]
+  chromium_content_settings: [web_activity]
+  chromium_permission_actions: [user_activity, web_activity]
+  firefox_visits: [user_activity, web_activity]
+  firefox_url_search_terms: [user_activity, web_activity]
+  firefox_downloads: [user_activity, web_activity, file_access]
+  firefox_legacy_downloads: [user_activity, web_activity, file_access]
+  firefox_cookies: [web_activity]
+  firefox_logins: [web_activity, credential_access]
+  firefox_signons: [web_activity, credential_access]
+  firefox_signons_deleted_logins: [user_activity, credential_access]
+  firefox_form_history: [user_activity, web_activity]
+  firefox_bookmarks: [user_activity, web_activity]
+  firefox_extensions: [web_activity, software_inventory, persistence]
+  firefox_sessions: [user_activity, web_activity]
+  firefox_session_files: [user_activity, web_activity]
+  firefox_permissions: [web_activity]
+  firefox_host_permissions: [web_activity]
+  ie_webcache_entries: [user_activity, web_activity, file_access]
+  ie_webcache_cookies: [web_activity]
+  ie_webcache_hsts: [web_activity]
+  ie_index_dat: [user_activity, web_activity, file_access]
+  firefox_origin_interactions: [user_activity, web_activity]
+  chromium_session_navigations: [user_activity, web_activity]
+  chromium_session_form_controls: [user_activity, web_activity]
+  chromium_service_workers: [web_activity, persistence]
+  chromium_notifications: [user_activity, web_activity]
+  chromium_site_characteristics: [web_activity]
+  chromium_shared_proto_db: [user_activity, web_activity, file_access]
+  chromium_file_system_entries: [web_activity]
+  chromium_storage_buckets: [web_activity]
+  chromium_sync_navigations: [user_activity, web_activity]
+  chromium_cache: [web_activity]
+  chromium_code_cache: [web_activity]
+  chromium_cache_storage: [web_activity]
+  firefox_cache: [web_activity]
+  amcache_file_entries: [execution, software_inventory]
+  amcache_driver_binaries: [execution, software_inventory]
+  amcache_device_containers: [system_info]
+  amcache_device_pnps: [system_info]
+  amcache_driver_packages: [software_inventory]
+  # mft_entries is left out on purpose: its eight $SI/$FN timestamps repeat what the
+  # file_timeline events already carry, and its rows would crowd those events out of a
+  # page. Metadata is read with query_records (docs/mcp/02-query-contract.md).
+  file_timeline: [file_access]
+  # Only the journals record deletion and renaming, which is why they alone carry
+  # defense_evasion (docs/mcp/02-query-contract.md).
+  usn_journal: [file_access, defense_evasion]
+  logfile_transactions: [file_access, defense_evasion]
+  # A permanent subscription is a persistence mechanism whose consumer executes code,
+  # and it lives outside the autostart locations most triage looks at
+  # (docs/design/10-normalized-schema.md 10.7).
+  wmi_subscriptions: [persistence, execution, defense_evasion]
+  # Software metering records an execution together with the product metadata of the
+  # binary, which is the same pair amcache_file_entries carries -- hence the same tags
+  # (docs/design/10-normalized-schema.md 10.7).
+  ccm_recently_used_apps: [execution, software_inventory]
+
+# V2: this key set must exactly match recmd.maps[].category in config/config.yaml.
+# The `unknown` sentinel is deliberately left undefined, which is what keeps it
+# unreachable through query_by_intent.
+registry_category_tags:
+  system_info: [system_info]
+  device_history: [user_activity]
+  network: [network]
+  user_accounts: [user_activity]
+  execution: [execution, persistence]
+  persistence: [persistence]
+  user_activity: [user_activity]
+  software_inventory: [software_inventory]
+  cloud_storage: [file_access, user_activity]
+  services_config: [system_info, persistence]
+  event_log_config: [system_info, defense_evasion]
+  office_config: [user_activity]
+  exchange_config: [system_info]
+  browser_history: [user_activity, file_access, web_activity]
+  installed_software: [software_inventory, system_info]
+  volume_shadow_copy: [defense_evasion]
+  security_config: [lateral_movement, credential_access]

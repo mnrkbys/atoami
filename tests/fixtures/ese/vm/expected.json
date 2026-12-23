@@ -1,0 +1,11 @@
+{
+ "Current.mdb": {
+  "nodes": "5fbbd54f9591aa85e326726c742bd2d0557ef0edde347e5cd83f158f1a3ddbd2",
+  "rows": {
+   "CLIENTS": [],
+   "DNS": [],
+   "ROLE_ACCESS": [],
+   "VIRTUALMACHINES": []
+  }
+ }
+}

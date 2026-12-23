@@ -1,0 +1,40 @@
+schema_version: "1.0"
+name: linux-default
+os: linux
+detect:
+  require_paths:
+    - "/etc/fstab"
+targets:
+  # Only the browser directories: the generate-type target of 15.4 (the bodyfile) is not implemented, and a profile that
+  # names it stops the extraction (docs/design/12-open-issues.md「extractステージの未実装機能」).
+  - artifact_type: browser_dir
+    per_user_trees:
+      - "/home/{username}/.config/google-chrome"
+      - "/home/{username}/.config/chromium"
+      - "/home/{username}/.config/microsoft-edge"
+      - "/home/{username}/.config/BraveSoftware/Brave-Browser"
+      - "/home/{username}/.config/vivaldi"
+      - "/home/{username}/.config/opera"
+      - "/home/{username}/.mozilla/firefox"
+      - "/home/{username}/snap/chromium/common/chromium"
+      - "/home/{username}/snap/firefox/common/.mozilla/firefox"
+      - "/home/{username}/.var/app/com.google.Chrome/config/google-chrome"
+      - "/home/{username}/.var/app/org.chromium.Chromium/config/chromium"
+      - "/home/{username}/.var/app/com.microsoft.Edge/config/microsoft-edge"
+      - "/home/{username}/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"
+      - "/home/{username}/.var/app/org.mozilla.firefox/.mozilla/firefox"
+      - "/home/{username}/.cache/mozilla/firefox"
+      - "/home/{username}/snap/firefox/common/.cache/mozilla/firefox"
+      - "/home/{username}/.var/app/org.mozilla.firefox/cache/mozilla/firefox"
+      # The Chromium caches kept outside the profile (10.11 "Chromium local locations").
+      - "/home/{username}/.cache/google-chrome"
+      - "/home/{username}/.cache/chromium"
+      - "/home/{username}/.cache/microsoft-edge"
+      - "/home/{username}/.cache/BraveSoftware/Brave-Browser"
+      - "/home/{username}/.cache/vivaldi"
+      - "/home/{username}/.cache/opera"
+      - "/home/{username}/snap/chromium/common/.cache/chromium"
+      - "/home/{username}/.var/app/com.google.Chrome/cache/google-chrome"
+      - "/home/{username}/.var/app/org.chromium.Chromium/cache/chromium"
+      - "/home/{username}/.var/app/com.microsoft.Edge/cache/microsoft-edge"
+      - "/home/{username}/.var/app/com.brave.Browser/cache/BraveSoftware/Brave-Browser"

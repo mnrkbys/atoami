@@ -1,0 +1,355 @@
+# AtoAmi
+
+AtoAmi follows an intruder's trail through the traces left on disk and in memory, and
+helps you weave them into a single timeline. Every finding can cite the exact records
+behind it.
+
+The name (ah-toh-ah-mee) comes from the Japanese *ato* (trace) and *ami* (weaving).
+
+Turn disk images, memory captures and collected files into a searchable forensic case.
+Run the analysis locally, then use a Model Context Protocol (MCP) client to investigate
+across hosts. The included triage skill produces an initial report with sources and
+coverage gaps. Follow up in the same conversation to check a claim against the records.
+
+The first alpha is `v2026.12.0a1`, a calendar version (CalVer) tag on GitHub.
+Install from the source tree. This alpha is not on PyPI.
+
+## Supported artifacts
+
+Register a disk image such as an E01 or raw image (`disk_image`) and extract
+files for analysis. For memory analysis, register a directory containing the
+capture and any accompanying page files (`memory_dir`). You can also register
+collected evidence directly, including event logs, Registry hives, NTFS metadata,
+browser profiles and file collections.
+
+Each capability groups related records that you can query across hosts.
+The following are common starting points.
+
+- Logons and other events in Windows event logs
+- Registry settings and startup entries
+- NTFS file metadata and changes recorded in the master file table and USN journal
+- Program execution traces in Prefetch and file access traces in shortcuts and Jump Lists
+- Visits and downloads in Chromium-based browsers and Firefox
+- Processes, loaded modules and network connections in Windows memory captures
+
+See [Supported artifacts and capabilities](docs/supported-artifacts.md) for the
+input types and analysis available for each.
+
+## Highlights
+
+Most parsers are written for this project and read the files directly. A few examples,
+each with the decision record that explains it:
+
+- **NTFS paths of deleted directories.** `$UsnJrnl:$J` is read in the process and walked
+  backwards to restore the full paths that `$MFT` alone no longer holds, following the
+  [UsnJrnl Rewind](https://cybercx.com.au/blog/ntfs-usnjrnl-rewind/) technique
+  ([ADR-0064](docs/adr/0064-parse-the-usn-journal-in-house.md)).
+- **`$LogFile` events.** `$LogFile` is parsed in the process, and the redo and undo
+  operations are rebuilt into events such as file creation, deletion, rename and
+  timestamp change, kept beside the raw log records
+  ([ADR-0052](docs/adr/0052-parse-logfile-in-house.md),
+  [ADR-0057](docs/adr/0057-reconstruct-the-file-record-layout-from-the-log.md),
+  [ADR-0062](docs/adr/0062-make-events-of-truncation-streams-links-and-attribute-changes.md)).
+- **Dirty ESE databases.** SRUM and UAL databases copied while in use are recognized by
+  their header, and their transaction logs are replayed onto a copy of the database
+  ([ADR-0074](docs/adr/0074-replay-ese-transaction-logs-in-house-onto-a-copy.md),
+  [ADR-0080](docs/adr/0080-share-one-ese-log-replay-per-database.md)).
+- **Dirty registry hives.** A hive with changes pending in its transaction logs is
+  detected from its header, and the logs are collected with the hive and replayed by
+  the tools that read it
+  ([ADR-0015](docs/adr/0015-dirty-hive-detection.md),
+  [ADR-0013](docs/adr/0013-registry-transaction-logs-in-extract.md),
+  [ADR-0199](docs/adr/0199-replay-a-single-transaction-log-in-shellbag-runner.md)).
+- **Compressed Prefetch files.** On a Linux analysis machine, the compressed Prefetch
+  files of Windows 10 and 11 are decompressed with an in-house MS-XCA decoder; a Windows
+  analysis machine uses PECmd
+  ([ADR-0030](docs/adr/0030-decode-mam-prefetch-with-an-in-house-ms-xca-decoder.md)).
+- **Chromium session, LevelDB and IndexedDB data.** Session files, LevelDB stores
+  (Local Storage, Session Storage) and IndexedDB values are decoded from the format.
+  The updates and deletions that the files still hold are kept as rows, and damaged
+  blocks are skipped with a warning
+  ([ADR-0094](docs/adr/0094-parse-chromium-snss-in-house-one-row-per-command.md),
+  [ADR-0096](docs/adr/0096-read-leveldb-in-house-and-keep-every-record.md),
+  [ADR-0097](docs/adr/0097-decode-chromium-indexeddb-values-in-house-into-json.md)).
+- **Browser secrets.** Chromium cookie values and saved passwords, and Firefox saved
+  logins, are decrypted from a secrets file that stays outside the case. It holds Windows
+  passwords or master keys (used with the key files collected from the disk image), the
+  Firefox primary password, or the browser keys themselves. The decrypted values are stored
+  beside the encrypted ones
+  ([ADR-0120](docs/adr/0120-decrypt-browser-secrets-from-ephemeral-run-inputs.md),
+  [ADR-0127](docs/adr/0127-accept-an-nt-hash-and-derive-domain-account-master-keys.md),
+  [ADR-0128](docs/adr/0128-accept-raw-dpapi-master-keys-and-browser-keys.md)).
+- **Who owns a memory string.** For a Windows memory image, a string found at an offset
+  is traced, where the image allows it, to the process, the kernel or the page file that
+  holds it, and the strings of compressed-memory pages are extracted with their owners,
+  which can be several
+  ([ADR-0213](docs/adr/0213-attribute-memory-strings-with-the-memprocfs-pfn-database-and-keep-the-volatility-plugin-as-string-mappings.md),
+  [ADR-0232](docs/adr/0232-extract-strings-of-compressed-memory-pages-with-their-owners.md)).
+- **Citable records.** Every normalized record that `query_records` and `query_by_intent`
+  return carries a `_ref` that names its case, host, artifact, capability, source and row,
+  so a finding can cite the exact record
+  ([ADR-0204](docs/adr/0204-name-the-source-in-ref-by-the-runner-class-name.md)).
+
+## Getting started
+
+We tested the analysis workflow on Linux. Windows support is experimental.
+
+### Install on Linux
+
+Use an x86-64 analysis machine with [uv](https://docs.astral.sh/uv/), git,
+Python 3.12 or 3.13 and enough space for the input, extracted files and results.
+Clone the repository and run the following commands from its root.
+
+```sh
+git clone https://github.com/mnrkbys/atoami.git
+cd atoami
+```
+
+Install ICU, libusb 1.0, OpenSSL 3 and libatomic, using the package names of your
+distribution. For example, on Ubuntu 26.04 (`libicu78` is the ICU package of that release):
+
+```sh
+sudo apt install libicu78 libusb-1.0-0 libssl3t64 libatomic1
+```
+
+Install the [Detect It Easy](https://github.com/horsicq/DIE-engine/releases)
+package for your distribution. Its command-line tool must be on `PATH` before setup.
+
+```sh
+diec --version
+uv sync
+uv run atoami setup-tools install --all
+```
+
+Setup downloads third-party tools into `tools/` and records their paths in
+`config/tools.yaml`. It needs network access, and `uv sync` fetches two
+dependencies from GitHub with git. When setup succeeds, the JSON it prints shows
+`status: success` for every tool. Review the
+[tool sources](config/setup-tools.yaml) and their licenses before installation.
+
+### Process a Windows disk image
+
+Allow tens of minutes to process one host and generate the initial report.
+Timing varies with hardware, evidence volume and model. Expect roughly 20–30 minutes
+of case preparation and processing for two hosts with disk images and memory captures.
+The time grows with the size of the memory captures. Measured examples:
+
+- A disk image of one host (4.7 GB): about 2 minutes.
+- A memory capture of one host (2 GB, with a 1.2 GB page file): about 21 minutes,
+  of which one Volatility plugin (`vol_windows_statistics`) took 17.
+- Rebuilding a two-host case: about 25 minutes.
+
+Investigation and reporting took another 12–19 minutes.
+
+Use an authorized working copy. Replace the example path with the first E01
+segment and keep the other segments beside it. Keep the source available after
+registration. The default case directory is `cases/` under the working directory.
+
+```sh
+uv run atoami create-case --case-id demo
+uv run atoami add-host --case-id demo --host-id ws01 --os windows
+uv run atoami add-artifact --case-id demo --host-id ws01 \
+  --artifact-id disk01 --type disk_image --path /evidence/workstation.E01
+uv run atoami extract --case-id demo --host-id ws01 --artifact-id disk01
+uv run atoami run --case-id demo
+uv run atoami status --case-id demo
+```
+
+Extraction detects the system volume and registers derived inputs such as event
+logs and registry hives. Check the [Windows profile](config/extract_profiles/windows-default.yaml)
+for the paths it selects. If you already have collected files, use
+`uv run atoami add-artifact --type list` to find their input type.
+Register them directly and skip disk extraction.
+
+Check failed and skipped tasks before interpreting an empty result. After fixing
+a failure, run the same `run` command again to process unfinished work.
+
+### Query the case over MCP
+
+Choose one client. From the repository root, register a local stdio server.
+The absolute directory keeps the server on the same configuration and case store
+even if the client launches it elsewhere.
+
+```sh
+# Codex (user configuration)
+codex mcp add atoami -- uv --directory "$PWD" run atoami mcp-serve
+
+# Claude Code
+claude mcp add --scope local atoami -- uv --directory "$PWD" run atoami mcp-serve
+```
+
+The client starts the server. Only connect a client and model provider authorized
+to receive the evidence. The server can read every case in its configured directory
+and can start analysis. Treat text from evidence as untrusted data.
+
+Start a new session and try this prompt:
+
+> Use the atoami server to list cases and hosts. For case demo, check the status of
+> ws01 and list the available capabilities. If event_timeline is available, use
+> query_records to show five events with their sources. Report any warnings.
+
+A warning such as `W_RECMD_HIVE_SKIPPED` means that RECmd did not process one input.
+Check its `reason`. `not_found` means that a hive file of the input did not appear in
+RECmd's output.
+
+See the [MCP tool catalog](docs/mcp/07-tool-catalog.md) for inputs and results.
+
+### Use the triage skill
+
+We tuned the skill primarily in Codex with GPT-6.2 Sol (high reasoning effort)
+and GPT-6.3 Astra (medium reasoning effort).
+
+By default, a fresh subagent in the same client checks the report for consistent
+confidence and caveats. It receives only the draft with secrets removed and must
+use a provider authorized to receive the evidence. If you decline sharing or no
+eligible subagent is available, the reporting agent checks its own draft. The
+report states which method it used.
+
+Claude Code 2.1.354 provides the Agent tool by default. In Codex 0.179.0,
+`multi_agent_v2` is off by default. To use the configuration we tested, set
+`multi_agent_v2 = true` under `[features]` in `~/.codex/config.toml` or start
+a session with `codex --enable multi_agent_v2`.
+
+Copy the entire [skill directory](skills/forensic-triage), including its references,
+into the project where you start the client. For a fresh installation in this checkout,
+run the commands for your client.
+
+```sh
+# Codex
+mkdir -p .agents/skills
+cp -R skills/forensic-triage .agents/skills/
+
+# Claude Code
+mkdir -p .claude/skills
+cp -R skills/forensic-triage .claude/skills/
+```
+
+Start a new session in that directory. In Codex, enter:
+
+```text
+$forensic-triage Investigate case demo using atoami. Cite the evidence and identify gaps.
+```
+
+In Claude Code, enter:
+
+```text
+/forensic-triage Investigate case demo using atoami. Cite the evidence and identify gaps.
+```
+
+Then ask a focused question such as “Which records support the earliest sign of
+access on ws01, and what other explanations fit them?”
+
+Read the sample report for **DFIR Madness Case 001 (The Stolen Szechuan Sauce)**
+in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
+[Japanese](docs/examples/dfirmadness-case001-szechuan-sauce.ja.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Register case, hosts and inputs] -->|Disk image| B[Extract files]
+    A -->|Collected files or memory| C[Run analysis tasks]
+    B --> C
+    C --> D[Runners]
+    D --> E[(Normalized SQLite results)]
+    E --> F[MCP server]
+    F <--> G[Client with triage skill]
+```
+
+A task runs one runner on an input for a particular capability. The scheduler
+records progress in `status.json`. A runner can skip an unsupported input.
+Other tasks can continue after a failure.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> running
+    pending --> canceled
+    running --> completed
+    running --> failed
+    running --> skipped
+    running --> canceled
+```
+
+An **ad hoc job** handles a separate request such as an on-demand memory analysis.
+Its state describes the worker lifecycle. A finished worker can still have failed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> expired : Start deadline missed or job abandoned
+    pending --> running
+    running --> finished : Worker releases the lock
+```
+
+For an **MCP operation**, poll `get_operation_status` with the returned operation ID
+while the state is `accepted` or `running`. The diagram shows typical outcomes.
+An incomplete record can leave the outcome `indeterminate`. Check the evidence
+and case status before relying on the result.
+
+```mermaid
+stateDiagram-v2
+    [*] --> accepted
+    accepted --> running
+    accepted --> failed
+    accepted --> indeterminate
+    running --> completed
+    running --> canceled
+    running --> failed
+    running --> indeterminate
+```
+
+See the [scheduler](docs/design/07-job-scheduler.md) and
+[entry points](docs/design/11-entrypoints.md) for details.
+
+## Limitations
+
+- MCP defaults to stdio. Streamable HTTP binds only to loopback. Remote hosting
+  and HTTP authentication are unsupported.
+- Analysis coverage depends on the input, operating system and installed tools.
+  A report can miss important activity. Verify findings against the original sources.
+- Use the CLI to create cases, register evidence and delete data.
+
+## Documentation
+
+The [design documents](docs/index.md) are authoritative in Japanese.
+An English edition is planned for the beta period. See also the
+[triage workflow](docs/forensic-triage.md) and [contributor guide](CONTRIBUTING.md).
+
+## How we develop the project
+
+AI coding agents (Codex and Claude Code) develop the software under human direction and review.
+We write the design before implementation and record key decisions in
+[architecture decision records](docs/adr/). The agents review each other's
+work. People set the direction and decide which changes to accept.
+
+We do not accept issues or pull requests during the alpha. To report a
+vulnerability privately, follow the [security policy](SECURITY.md).
+
+## Related projects and acknowledgments
+
+[Mecha Hayabusa](https://github.com/Yamato-Security/mecha-hayabusa) informed
+the investigation workflow and report structure. We also studied
+[REA](https://github.com/morluto/rea), dissect.target, Hindsight, NTFS Log Tracker,
+libscca, libfwsi, yarp, Plaso, KAPE and Velociraptor.
+
+Thanks to the maintainers of the tools and rules used in analysis, including
+Hayabusa, evtx_dump, EZ Tools, Volatility 3, MemProcFS, YARA-X, YARA Forge,
+capa, FLOSS, Detect It Easy, CyberChef, Speakeasy, 7-Zip, pstrings and ripgrep.
+See the [setup manifest](config/setup-tools.yaml) for upstream sources.
+
+Public training materials used in evaluation included:
+
+- [DEATHCon 2025 Memory Analysis](https://github.com/kyrre/deathcon-2025-memory-analysis)
+  by Kyrre Wahl Kongsgård and Anja Olsen, with a memory dump by Øyvind Brusethaug.
+- [The Stolen Szechuan Sauce](https://dfirmadness.com/the-stolen-szechuan-sauce/)
+  by James Smith of DFIR Madness.
+- The Triage VM from the [2019 Unofficial DEF CON DFIR CTF](https://www.hecfblog.com/2019/08/2019-unofficial-defcon-dfir-ctf.html)
+  by Champlain College’s Digital Forensic Association and David Cowen.
+- [2019 Owl](https://digitalcorpora.org/corpora/scenarios/2019-owl/) from Digital Corpora.
+
+These training images are distributed separately by their providers.
+
+## License
+
+[GNU Affero General Public License v3.0 or later](LICENSE).

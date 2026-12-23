@@ -1,0 +1,150 @@
+schema_version: "1.0"
+name: windows-default
+os: windows
+detect:
+  # A volume is treated as a Windows system volume when all of these exist.
+  require_paths:
+    - "/Windows/System32/config/SYSTEM"
+targets:
+  - artifact_type: evtx_dir
+    paths:
+      - "/Windows/System32/winevt/Logs/*.evtx"
+
+  - artifact_type: registry_dir
+    # A hive taken from a running (or uncleanly stopped) host is dirty: its newest
+    # changes are in the transaction logs, not in the hive. RECmd replays .LOG1/.LOG2
+    # only when they sit next to the hive, so they are extracted with it
+    # (docs/design/15-disk-image-extraction.md「レジストリのトランザクションログ」).
+    paths:
+      - "/Windows/System32/config/SYSTEM"
+      - "/Windows/System32/config/SYSTEM.LOG1"
+      - "/Windows/System32/config/SYSTEM.LOG2"
+      - "/Windows/System32/config/SOFTWARE"
+      - "/Windows/System32/config/SOFTWARE.LOG1"
+      - "/Windows/System32/config/SOFTWARE.LOG2"
+      - "/Windows/System32/config/SAM"
+      - "/Windows/System32/config/SAM.LOG1"
+      - "/Windows/System32/config/SAM.LOG2"
+      - "/Windows/System32/config/SECURITY"
+      - "/Windows/System32/config/SECURITY.LOG1"
+      - "/Windows/System32/config/SECURITY.LOG2"
+    per_user_paths:
+      - "/Users/{username}/NTUSER.DAT"
+      - "/Users/{username}/NTUSER.DAT.LOG1"
+      - "/Users/{username}/NTUSER.DAT.LOG2"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/UsrClass.dat"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG1"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG2"
+
+  - artifact_type: windows_dpapi_dir
+    # Key material for browser decryption (docs/design/03-data-model.md 3.1.12, ADR-0120). The tree is kept as the volume has it, so
+    # the SYSTEM and user Protect directories, the CNG key stores and the hives do not collide. SYSTEM and SECURITY are required,
+    # the rest depends on the Windows version, the users and Chrome's encryption flag.
+    preserve_paths: true
+    paths:
+      - "/Windows/System32/config/SYSTEM"
+      - "/Windows/System32/config/SECURITY"
+    optional_paths:
+      - "/Windows/System32/config/SYSTEM.LOG1"
+      - "/Windows/System32/config/SYSTEM.LOG2"
+      - "/Windows/System32/config/SECURITY.LOG1"
+      - "/Windows/System32/config/SECURITY.LOG2"
+      - "/Windows/System32/Microsoft/Protect/S-1-5-18/**"
+      - "/Windows/ServiceProfiles/LocalService/AppData/Roaming/Microsoft/Crypto/Keys/**"
+      - "/ProgramData/Microsoft/Crypto/Keys/**"
+      - "/ProgramData/Microsoft/Crypto/SystemKeys/**"
+    per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Protect/**"
+
+  - artifact_type: amcache_dir
+    # AmcacheParser replays the transaction logs the same way RECmd does; Amcache.hve
+    # is written while the host runs, so it is dirty more often than the system hives.
+    paths:
+      - "/Windows/AppCompat/Programs/Amcache.hve"
+      - "/Windows/AppCompat/Programs/Amcache.hve.LOG1"
+      - "/Windows/AppCompat/Programs/Amcache.hve.LOG2"
+    optional_paths: # absence is normal on some Windows versions or roles (docs/design/15-disk-image-extraction.md「版によって無い対象（optional_paths）」)
+      - "/Windows/AppCompat/Programs/*.db" # Windows 11 26H1 and later (docs/design/03-data-model.md 3.1.5)
+      - "/Windows/AppCompat/Programs/*.db-wal"
+      - "/Windows/AppCompat/Programs/*.db-journal"
+
+  - artifact_type: wmi_repository_dir
+    paths:
+      # The whole directory rather than named files: the MAPPING<n>.MAP count is not
+      # fixed (XP-era repositories ship two plus MAPPING.VER), and the runner resolves
+      # the members itself (docs/design/03-data-model.md 3.1.4). Subdirectories are
+      # skipped by the planner, so this cannot pull in a nested FS/ tree.
+      - "/Windows/System32/wbem/Repository/*"
+
+  - artifact_type: prefetch_dir
+    paths:
+      - "/Windows/Prefetch/*.pf"
+      # Prefetch for an executable that lives in an alternate data stream. Windows
+      # builds the name "HOST.TXT:PAYLOAD.EXE-A1B2C3D4.pf", which NTFS stores as a
+      # named stream on a base file that does not end in .pf, so the line above
+      # never sees it. Extracted as "HOST.TXT__PAYLOAD.EXE-A1B2C3D4.pf".
+      - "/Windows/Prefetch/*:*.pf"
+
+  - artifact_type: lnk_dir
+    per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk"
+
+  - artifact_type: jumplist_dir
+    per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/CustomDestinations/*.customDestinations-ms"
+
+  - artifact_type: recycle_bin_dir
+    # Only the management files; the content ($R...) is retrieved ad hoc from sid and content_name
+    # (docs/design/15-disk-image-extraction.md, ADR-0068). {dir} keeps the SID directory.
+    paths:
+      - "/$Recycle.Bin/{dir}/$I*"
+    optional_paths:
+      - "/Recycler/{dir}/INFO2" # XP and earlier
+      - "/Recycled/INFO2"
+
+  - artifact_type: recentfilecache_dir
+    optional_paths:
+      - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # up to Windows 7
+
+  - artifact_type: srum_dir
+    paths:
+      - "/Windows/System32/sru/*" # SRUDB.dat with its logs and checkpoint, so they stay from the same moment (design 15.4)
+
+  - artifact_type: ual_dir
+    optional_paths:
+      - "/Windows/System32/LogFiles/Sum/*" # Windows Server only; the year databases, SystemIdentity.mdb and the logs, from the same moment (design 15.4)
+
+  - artifact_type: ntfs_metadata_dir
+    paths:
+      - "/$MFT"
+      - "/$LogFile"
+      - "/$Extend/$UsnJrnl:$J"
+      - "/$Secure:$SDS"
+      - "/$Boot"
+
+  - artifact_type: browser_dir
+    # Whole directories, kept at their paths below the user's home, so the extracted tree is the one a collection kit gathers
+    # (docs/design/15-disk-image-extraction.md「木の複製（per_user_trees）」).
+    per_user_trees:
+      - "/Users/{username}/AppData/Local/Google/Chrome/User Data"
+      - "/Users/{username}/AppData/Local/Chromium/User Data"
+      - "/Users/{username}/AppData/Local/Microsoft/Edge/User Data"
+      - "/Users/{username}/AppData/Local/BraveSoftware/Brave-Browser/User Data"
+      - "/Users/{username}/AppData/Local/Vivaldi/User Data"
+      - "/Users/{username}/AppData/Roaming/Opera Software/Opera Stable"
+      - "/Users/{username}/AppData/Roaming/Opera Software/Opera GX Stable"
+      - "/Users/{username}/AppData/Local/Opera Software/Opera Stable" # cache (10.11 "Chromium local locations")
+      - "/Users/{username}/AppData/Local/Opera Software/Opera GX Stable"
+      - "/Users/{username}/AppData/Roaming/Mozilla/Firefox"
+      - "/Users/{username}/AppData/Local/Mozilla/Firefox" # cache2（10.11節「Firefoxのキャッシュ」）
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/WebCache" # IE 10・11と旧EdgeのWebCacheV01.datとログ（10.11節「Internet ExplorerのWebCacheとindex.dat」）
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/History" # IE 9以前の履歴のindex.dat
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Temporary Internet Files" # IE 9以前のキャッシュの索引とキャッシュのファイル
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Cookies" # IE 9以前のCookieのindex.datとテキストのファイル
+
+  - artifact_type: unallocated_strings
+    # The strings of the NTFS free clusters, streamed through pstrings (docs/design/15-disk-image-extraction.md 15.4「未確保領域の文字列」, ADR-0156).
+    generate: unallocated_strings
+    # true also takes the strings of NTFS volumes no profile matches, such as data volumes; it lengthens extraction by their free space (15.4, ADR-0226).
+    unmatched_volumes: false

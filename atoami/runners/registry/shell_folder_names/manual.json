@@ -1,0 +1,8 @@
+{
+ "entries": {
+  "f874310e-b6b7-47dc-bc84-b9e6b38f5903": {
+   "name": "Home",
+   "evidence": "The root of Home in the Windows 11 navigation pane. The default value of Desktop\\NameSpace is the internal name CLSID_MSGraphHomeFolder, and the CLSID key has no name but holds System.Home.PropList.Sort and System.IsPinnedToNameSpaceTree. The display name Shell.Application returns is the Japanese word for Home on ja-JP. The English UI name is from Microsoft's File Explorer description (Quick access renamed Home)."
+  }
+ }
+}

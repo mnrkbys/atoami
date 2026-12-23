@@ -1,0 +1,127 @@
+[
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "EvtxDumpRunner",
+    "action": null,
+    "_partition": null,
+    "timestamp": "2026-05-01T12:00:00.123456Z",
+    "timestamp_unix_ms": 1777636800123,
+    "level": "information",
+    "channel": "Security",
+    "event_id": 4688,
+    "record_id": 10,
+    "source_file": "Security.evtx",
+    "rule_title": null,
+    "rule_id": null,
+    "computer": "WS-01.例え.example",
+    "process_id": null,
+    "subject_user": null,
+    "target_user": null,
+    "src_ip": null,
+    "src_host": null,
+    "dst_ip": null,
+    "dst_host": null,
+    "target_resource": null,
+    "details": {
+      "EventData": {
+        "CommandLine": "cmd /c \"echo \\ é 日本語 😀\" \t\n",
+        "Empty": {},
+        "List": [],
+        "Nested": [
+          1,
+          2.5,
+          null,
+          true,
+          {
+            "k": [
+              "v"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "EvtxDumpRunner",
+    "action": null,
+    "_partition": null,
+    "timestamp": "2026-05-01T12:00:01Z",
+    "timestamp_unix_ms": 1777636801000,
+    "level": null,
+    "channel": null,
+    "event_id": 4624,
+    "record_id": 11,
+    "source_file": "Security.evtx",
+    "rule_title": null,
+    "rule_id": null,
+    "computer": null,
+    "process_id": 500,
+    "subject_user": null,
+    "target_user": null,
+    "src_ip": null,
+    "src_host": null,
+    "dst_ip": null,
+    "dst_host": null,
+    "target_resource": null,
+    "details": null
+  },
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "EvtxDumpRunner",
+    "action": null,
+    "_partition": null,
+    "timestamp": "2026-05-01T12:00:02Z",
+    "timestamp_unix_ms": 1777636802000,
+    "level": null,
+    "channel": null,
+    "event_id": 1,
+    "record_id": 12,
+    "source_file": "Security.evtx",
+    "rule_title": null,
+    "rule_id": null,
+    "computer": null,
+    "process_id": null,
+    "subject_user": null,
+    "target_user": null,
+    "src_ip": null,
+    "src_host": null,
+    "dst_ip": null,
+    "dst_host": null,
+    "target_resource": null,
+    "details": {
+      "control": "\u0001\u001f"
+    }
+  },
+  {
+    "_host_id": "host-1",
+    "_artifact_id": "art-001",
+    "_source": "HayabusaRunner",
+    "action": "rule",
+    "_partition": null,
+    "timestamp": "2026-05-01T12:00:03Z",
+    "timestamp_unix_ms": 1777636803000,
+    "level": null,
+    "channel": null,
+    "event_id": 4688,
+    "record_id": null,
+    "source_file": "Security.evtx",
+    "rule_title": "Susp. é",
+    "rule_id": "rule-4688",
+    "computer": null,
+    "process_id": null,
+    "subject_user": null,
+    "target_user": null,
+    "src_ip": null,
+    "src_host": null,
+    "dst_ip": null,
+    "dst_host": null,
+    "target_resource": null,
+    "details": {
+      "Details": "x"
+    }
+  }
+]

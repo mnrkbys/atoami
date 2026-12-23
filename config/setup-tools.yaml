@@ -1,0 +1,61 @@
+tools:
+  hayabusa:
+    release_url: https://github.com/Yamato-Security/hayabusa/releases
+  evtx_dump:
+    release_url: https://github.com/omerbenamram/evtx/releases
+  pstrings:
+    release_url: https://github.com/mnrkbys/pstrings/releases
+  rg:
+    release_url: https://github.com/BurntSushi/ripgrep/releases
+  yara_x:
+    release_url: https://github.com/VirusTotal/yara-x/releases
+  yara_forge:
+    release_url: https://github.com/YARAHQ/yara-forge/releases
+  capa:
+    release_url: https://github.com/mandiant/capa/releases
+  floss:
+    release_url: https://github.com/mandiant/flare-floss/releases
+  die:
+    # Windows only: `setup-tools pin` fixes die_win64_<version>.zip. Linux has no self-contained build, so
+    # install and update find `diec` on PATH instead (docs/design/11-entrypoints.md「Detect It Easyの導入」).
+    release_url: https://github.com/horsicq/DIE-engine/releases
+  cyberchef:
+    # `setup-tools pin` resolves only Node.js: the newest LTS of node_major from <node_dist_url>index.json, with the
+    # SHA-256 in that release's SHASUMS256.txt. CyberChef and its packages are fixed by config/cyberchef/package-lock.json.
+    node_dist_url: https://nodejs.org/dist/
+    node_major: 26
+  eztools:
+    # `setup-tools pin` fetches <download_base_url><Tool>.zip (the same archives on Windows and
+    # Linux) and, for Linux, finds the latest .NET runtime in dotnet_releases_url. install and
+    # update read neither: they install what config/setup-tools.lock.yaml pins
+    # (docs/design/05-configuration.md「EZ ToolsのLinuxでの実行」).
+    download_base_url: https://download.ericzimmermanstools.com/net/
+    dotnet_releases_url: https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json
+  volatility3:
+    # What `setup-tools pin --tool volatility3` resolves into config/volatility3-requirements.txt
+    # (hashed, wheels only; needs uv). install and update install that file, not these.
+    pip_package: volatility3
+    extra_pip_packages:
+      - "pycryptodome<4"
+      - yara-python
+      - capstone
+      - pypykatz
+    linux_symbols_url: https://github.com/Abyss-W4tcher/volatility3-symbols
+  speakeasy:
+    # What `setup-tools pin --tool speakeasy` resolves into config/speakeasy-requirements.txt
+    # (hashed; needs uv). install and update install that file, not these.
+    pip_package: speakeasy-emulator
+    # The only packages built from a source distribution, each bound to the reviewed sdist
+    # (docs/design/05-configuration.md「`speakeasy-requirements.txt`」, ADR-0200). lznt1 0.2 has no wheel;
+    # its setup.py was read and declares no dependencies. Any other name, version or hash is refused.
+    sdist_packages:
+      - name: lznt1
+        version: "0.2"
+        sha256: fdc59b57d462003038d572b17e165aa3c8f91a33df68948a344969a2896bc2ea
+  memprocfs:
+    # Where `pin` finds the release archives (the Windows x64 zip and the Linux x86_64 tarball);
+    # install places the files MemProcFS needs from them into its venv (ADR-0231).
+    release_url: https://github.com/ufrisk/MemProcFS/releases
+  sevenzip:
+    # `pin` fixes 7z<version>-x64.msi (Windows) and 7z<version>-linux-x64.tar.xz.
+    release_url: https://github.com/ip7z/7zip/releases

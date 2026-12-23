@@ -1,0 +1,11 @@
+{
+  "name": "atoami-cyberchef",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The CyberChef the MCP cyberchef.bake tool runs (docs/design/11-entrypoints.md CyberChefの導入, ADR-0183). Upgrading is a change to this file and package-lock.json.",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "cyberchef": "11.7.0",
+    "terser": "^5.51.2"
+  }
+}

@@ -1,0 +1,184 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atoami"
+dynamic = ["version"]
+# AGPL-3.0-or-later because the runtime imports dissect.* and flow.record, which are AGPL-3.0-or-later.
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+# The runtime imports standard-library APIs added in 3.12 (enum.StrEnum, typing.Self).
+# Without this, an installer resolves and installs on an older interpreter and the
+# failure only surfaces at import time, after the install reported success.
+# The upper bound is for the same reason: dissect.target (3.25.1) fails to import on 3.14
+# (it uses glob._Globber, removed there) and backports.zstd has no 3.14 build. Drop the
+# bound once a dissect.target release supports 3.14.
+requires-python = ">=3.12,<3.14"
+# The MCP SDK major is pinned because a major bump changes both the protocol
+# revisions the server negotiates and the shape of a tool result, and the contract
+# in docs/mcp/01-api-overview.md is written against the 2.x behaviour. Without the
+# upper bound that contract can change without notice on a plain reinstall.
+# signify checks the Authenticode signatures of the EZ Tools executables (ADR-0046). It goes through
+# oscrypto, whose PyPI release (1.3.0, 2022) cannot read an OpenSSL version with a two-digit part
+# (3.0.10 or later, for example Ubuntu 24.04's 3.0.13): verification fails closed there. The fix is in
+# the repository but unreleased, so oscrypto is a direct reference to that commit, which also holds for a
+# plain `pip install` (a uv-only override would let pip install 1.3.0). Move it back to a PyPI release
+# once one contains the fix (ADR-0046). signify is capped at its minor series because its verification
+# API has changed between minors.
+# yarp reads registry hives and replays their transaction logs for ShellBagRunner (ADR-0067). It has no
+# PyPI release, so it is a direct reference to the commit of 1.0.33. libfwsi and libfwps decode the shell
+# items and property stores of the BagMRU values.
+dependencies = [
+    "PyYAML>=6.0.0",
+    "pydantic>=2.12.0",
+    "dissect.target[full]>=3.25",
+    "dissect.util>=3.24",
+    "mcp>=2.2.0,<3.0.0",
+    "jsonschema>=4.0",
+    "anyio>=4.0",
+    "uvicorn>=0.31.1",
+    "signify>=0.9.2,<0.10",
+    "oscrypto @ git+https://github.com/wbond/oscrypto@76bfdcb7285d856c44f8d0fbafe0ecca1c6d2f8b",
+    "yarp @ git+https://github.com/msuhanov/yarp@125729d78cc1a72cda47e8e5d8ead260ee46a46c",
+    "libfwsi-python",
+    "libfwps-python",
+    "packaging>=24",
+]
+
+[dependency-groups]
+# ruff is capped at the minor series in use because select = ["ALL"] enables every rule a
+# release adds, so a new minor can fail the lint with no code change; adopt each one
+# deliberately, not on a re-lock. 0.16 added CPY001 (a copyright notice on every file) and
+# formats Markdown.
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.16,<0.17",
+    "types-jsonschema>=4.26.0.20261006",
+    "types-pyyaml>=6.0.12.20261103",
+]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["atoami*"]
+
+# The roots the EZ Tools signature check trusts (docs/design/05-configuration.md「EZ Toolsの署名検証」).
+[tool.setuptools.package-data]
+"atoami.tool_setup" = ["trust/*.pem"]
+"atoami.mcp.guide" = ["*.md"]
+"atoami.runners.memory" = ["memprocfs_catalog.yaml"]
+"atoami.runners.memory.catalog" = ["capabilities.yaml", "columns.json"]
+"atoami.runners.srum" = ["catalog.yaml"]
+"atoami.runners.browser" = ["catalog.yaml", "search_engines.yaml"]
+"atoami.runners.registry.shell_folder_names" = ["names.json", "manual.json"]
+"atoami.runners.files" = ["cyberchef_runner.mjs", "cyberchef_operations.json"]
+
+[project.scripts]
+atoami = "atoami.cli:main"
+
+[tool.ruff]
+target-version = "py312"
+# Same as Black.
+# line-length = 88
+line-length = 150
+indent-width = 4
+
+[tool.ruff.lint]
+# Enable Pyflakes (`F`) and a subset of the pycodestyle (`E`)  codes by default.
+# select = ["E4", "E7", "E9", "F"]
+select = ["ALL"]
+# COM812 is disabled on ruff's own recommendation: it conflicts with the formatter.
+# The formatter already manages trailing commas via the magic-trailing-comma rule,
+# so leaving COM812 enabled makes `ruff check --fix` and `ruff format` fight and
+# forces a second pass to converge.
+ignore = ["COM812", "D", "E501", "EXE001", "FBT002", "PGH003", "Q000", "T201"]
+
+# Allow fix for all enabled rules (when `--fix`) is provided.
+fixable = ["ALL"]
+unfixable = []
+
+# Allow unused variables when underscore-prefixed.
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.lint.flake8-copyright]
+# CPY001 (new in 0.16) wants a notice at the top of every file. The REUSE/SPDX form is used, and
+# the default pattern does not accept it ("SPDX-FileCopyrightText: 2026 ..." has no "Copyright <year>").
+notice-rgx = "SPDX-FileCopyrightText: \\d{4}(-\\d{4})? .+"
+
+[tool.ruff.lint.flake8-type-checking]
+# Pydantic resolves field annotations at runtime, so their imports must stay at
+# module level. Without this, TC001/TC003 would suggest moves that break models.
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
+[tool.ruff.lint.per-file-ignores]
+# Hook scripts of a local Claude Code setup (not published) are standalone scripts, not importable modules.
+".claude/hooks/**" = ["INP001"]
+# The renderer and the paging-file plugin are plugin files Volatility loads from this directory with -p; an __init__.py would make it a package Volatility imports.
+"atoami/runners/memory/volatility_plugins/**" = ["INP001"]
+# Run in a tool's venv (the driver) or loaded by path from one (tool_shared); neither is imported as a package there.
+"atoami/runners/memory/memprocfs_driver/**" = ["INP001"]
+"atoami/runners/memory/tool_shared/**" = ["INP001"]
+# The investigator-run scripts of ADR-0129 are not importable modules either (the plugin is loaded by Volatility with -p).
+"scripts/lsass_master_keys/**" = ["INP001"]
+
+# Do not rewrite a correct failing test to hide an implementation defect.
+# Disable rules here that conflict with common pytest conventions, or that only ever fire in test code.
+"tests/**" = [
+    "S101",    # assert is the standard pytest idiom
+    "ANN001", "ANN201", "ANN202",  # type annotations are not required on test functions/fixtures
+    "SLF001",  # private access is allowed for verifying internal state
+    "PLR2004", # magic numbers in assertions are allowed
+    "PLC0415", # local imports inside tests are allowed
+    "ARG002",  # unused fixture arguments are allowed
+    "RUF059",  # unused unpacked variables (prioritizing tuple-unpacking consistency)
+    "RUF003",  # full-width parentheses in comments (Japanese-language comments)
+    "RUF100",  # existing per-line `# ruff: noqa` directives become unused once the rules above are disabled
+    "PLR0913", "PLR0917", "FLY002", "TC003", "F601", "PT006", "PT011",
+    "S608", "S108", "RUF043", "PERF401", "FBT001", "F841", "B007",
+]
+
+[tool.ruff.format]
+# Like Black, use double quotes for strings.
+quote-style = "double"
+
+# Like Black, indent with spaces, rather than tabs.
+indent-style = "space"
+
+# Like Black, respect magic trailing commas.
+skip-magic-trailing-comma = false
+
+# Like Black, automatically detect the appropriate line ending.
+line-ending = "auto"
+
+# The result is to be the same for --platform linux and --platform win32: a call that exists on one
+# platform only (ctypes.WinDLL, os.killpg, ...) carries "type: ignore[attr-defined,unused-ignore]",
+# because mypy does not follow the _IS_WINDOWS flags the tests patch.
+[tool.mypy]
+files = ["atoami"]
+python_version = "3.12"
+warn_unused_ignores = true
+
+# The overrides below cover installed libraries that ship no type information and have
+# no stub package; PyYAML and jsonschema use types-PyYAML and types-jsonschema (ADR-0143).
+[[tool.mypy.overrides]]
+module = ["yarp.*", "dissect.*", "asn1crypto.*"]
+ignore_missing_imports = true
+
+# Compiled libyal bindings with no stubs.
+[[tool.mypy.overrides]]
+module = ["pyfwsi", "pyfwps"]
+ignore_missing_imports = true
+
+# Volatility 3 lives in its own environment (setup-tools), not in the project's.
+[[tool.mypy.overrides]]
+module = ["volatility3.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

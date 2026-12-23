@@ -1,0 +1,1882 @@
+# Analysis pipeline settings (docs/design/05-configuration.md is authoritative).
+#
+# Write-side settings only: changing anything here requires re-analysis.
+# MCP server settings and the intent-resolution tags (capability_tags /
+# registry_category_tags) live in config/mcp.yaml.
+#
+# recmd.maps[].category must match registry_category_tags in config/mcp.yaml.
+# Verify with: atoami validate-config
+
+outputs:
+  export_normalized_json: false
+
+concurrency:
+  max_workers: auto
+
+capabilities:
+  # Memory capabilities (vol_*): the plugin catalog decides which plugins each runs (docs/design/10-normalized-schema.md 10.1),
+  # so an entry only switches the capability on and may set the `volatility` block (plugin_workers, timeout_seconds).
+  # Remove an entry, or set enabled: false, to stop running that capability. The three mftscan capabilities take
+  # 480 to 935 seconds each on the reference image (14.1 scale S), so they ship disabled.
+
+  vol_windows_bigpools:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_callbacks:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_cmdline:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_cmdscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_consoles:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_debugregisters:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_deskscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_desktops:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_devicetree:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_dlllist:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_driverirp:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_driverscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_envars:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_etwpatch:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_filescan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_getservicesids:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_getsids:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_handles:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_iat:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_info:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_joblinks:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_kpcrs:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_direct_system_calls:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_drivermodule:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_hollowprocesses:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_indirect_system_calls:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_ldrmodules:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_malfind:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_pebmasquerade:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_processghosting:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_psxview:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_skeleton_key_check:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_suspicious_threads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_svcdiff:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_malware_unhooked_system_calls:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_mbrscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_mftscan_ads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: false
+
+  vol_windows_mftscan_mft_scan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: false
+
+  vol_windows_mftscan_resident_data:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: false
+
+  vol_windows_modscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_modules:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_mutantscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_connections:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_orphan_kernel_threads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_poolscanner:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_privileges:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_processes:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_pstree:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_amcache:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_cachedump:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_certificates:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_getcellroutine:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_hashdump:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_hivelist:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_hivescan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_lsadump:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_printkey:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_scheduled_tasks:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_registry_userassist:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_sessions:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_shimcachemem:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_ssdt:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_statistics:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_suspended_threads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_svclist:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_svcscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_symlinkscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_thrdscan:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_threads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_timers:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_truecrypt:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_unloadedmodules:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_vadinfo:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_vadwalk:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_verinfo:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_virtmap:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_windows:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  vol_windows_windowstations:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.volatility.VolatilityRunner
+        os: [windows]
+        enabled: true
+
+  binary_strings:
+    artifact_types: [memory_dir]
+    runners:
+      # Strings of the main image and the page files, extracted by pstrings (docs/design/08-runner-contract.md, ADR-0085).
+      - class: atoami.runners.strings.pstrings.PstringsRunner
+        os: [windows, linux]
+        pstrings:
+          jobs: 4
+          timeout_seconds: 3600
+        enabled: true
+
+  event_timeline:
+    artifact_types: [evtx_dir]
+    runners:
+      - class: atoami.runners.evtx.hayabusa.HayabusaRunner
+        os: [windows]
+        enabled: true
+      - class: atoami.runners.evtx.evtx_dump.EvtxDumpRunner
+        os: [windows]
+        enabled: true
+
+  registry_entries:
+    artifact_types: [registry_hive, registry_dir]
+    runners:
+      - class: atoami.runners.registry.recmd.RECmdRunner
+        os: [windows]
+        enabled: true
+        recmd:
+          # RECmd runs one batch per invocation, so each entry is a separate pass
+          # over the same hives. wmi-persistence.reb is repository-owned
+          # (config/recmd_batches/); DFIRBatch.reb ships with RECmd.
+          batches:
+            - DFIRBatch.reb
+            - wmi-persistence.reb
+          include_categories:
+            [
+              system_info,
+              device_history,
+              network,
+              user_accounts,
+              execution,
+              persistence,
+              user_activity,
+              software_inventory,
+              cloud_storage,
+              services_config,
+              event_log_config,
+              office_config,
+              exchange_config,
+              browser_history,
+              installed_software,
+              volume_shadow_copy,
+              security_config,
+            ]
+          maps:
+            - name: "System Info"
+              category: system_info
+            - name: "Devices"
+              category: device_history
+            - name: "Network Shares"
+              category: network
+            - name: "User Accounts"
+              category: user_accounts
+            - name: "Program Execution"
+              category: execution
+            - name: "Autoruns"
+              category: persistence
+            - name: "User Activity"
+              category: user_activity
+            - name: "Third Party Applications"
+              category: software_inventory
+            - name: "Cloud Storage"
+              category: cloud_storage
+            - name: "Services"
+              category: services_config
+            - name: "Event Logs"
+              category: event_log_config
+            - name: "Microsoft Office"
+              category: office_config
+            - name: "Microsoft Exchange"
+              category: exchange_config
+            - name: "Web Browsers"
+              category: browser_history
+            - name: "Installed Software"
+              category: installed_software
+            - name: "Volume Shadow Copies"
+              category: volume_shadow_copy
+            - name: "Threat Hunting"
+              category: security_config
+            - name: "WMI"
+              category: persistence
+
+  # Amcache.hve only. registry_hive is the type for SYSTEM/NTUSER-shaped hives,
+  # which AmcacheParser cannot read; listing it here produced a task that could
+  # only fail (docs/design/03-data-model.md 3.1, 08-runner-contract.md).
+  # One capability per kind of AmcacheParser CSV: the ones with two or more times are pattern B and share AmcacheParserChildTableRunner,
+  # amcache_device_containers and amcache_device_pnps are pattern A and use AmcacheParserRunner (docs/design/10-normalized-schema.md 10.3, ADR-0135, ADR-0136).
+  amcache_file_entries:
+    artifact_types: [amcache_dir]
+    runners:
+      - class: atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner
+        os: [windows]
+        enabled: true
+
+  amcache_driver_binaries:
+    artifact_types: [amcache_dir]
+    runners:
+      - class: atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner
+        os: [windows]
+        enabled: true
+
+  amcache_device_containers:
+    artifact_types: [amcache_dir]
+    runners:
+      - class: atoami.runners.registry.amcache_parser.AmcacheParserRunner
+        os: [windows]
+        enabled: true
+
+  amcache_driver_packages:
+    artifact_types: [amcache_dir]
+    runners:
+      - class: atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner
+        os: [windows]
+        enabled: true
+
+  amcache_device_pnps:
+    artifact_types: [amcache_dir]
+    runners:
+      - class: atoami.runners.registry.amcache_parser.AmcacheParserRunner
+        os: [windows]
+        enabled: true
+
+  prefetch_execution:
+    artifact_types: [prefetch_dir]
+    runners:
+      # Linux reads the .pf files in-house; PECmd also runs there from 2026.10, but the
+      # in-house reader stores the same data (ADR-0113, docs/design/05-configuration.md
+      #「実行環境による選択」).
+      - class: atoami.runners.prefetch.pecmd.PECmdRunner
+        os: [windows]
+        run_on: [windows]
+        enabled: true
+      - class: atoami.runners.prefetch.scca.SccaPrefetchRunner
+        os: [windows]
+        run_on: [linux]
+        enabled: true
+
+  recentfilecache_entries:
+    artifact_types: [recentfilecache_dir]
+    runners:
+      # Reads RecentFileCache.bcf in-process; launches no external tool (ADR-0068).
+      - class: atoami.runners.appcompat.recentfilecache.RecentFileCacheRunner
+        os: [windows]
+        enabled: true
+
+  lnk_access:
+    artifact_types: [lnk_dir]
+    runners:
+      - class: atoami.runners.lnk.lecmd.LECmdRunner
+        os: [windows]
+        enabled: true
+
+  shellbag_access:
+    artifact_types: [registry_hive, registry_dir]
+    runners:
+      # Reads the hives with yarp and the shell items with libfwsi; launches no external tool (ADR-0067).
+      - class: atoami.runners.registry.shellbags.ShellBagRunner
+        os: [windows]
+        enabled: true
+
+  recycle_bin_entries:
+    artifact_types: [recycle_bin_dir]
+    runners:
+      # Reads the $I and INFO2 files in-process; launches no external tool (ADR-0068).
+      - class: atoami.runners.recycle_bin.recycle_bin.RecycleBinRunner
+        os: [windows]
+        enabled: true
+
+  # SRUM: every capability of the table catalog (runners/srum/catalog.yaml) plus srum_id_map and srum_other_records,
+  # served by SrumRunner, or by SrumChildTableRunner for the tables with two or more times in a row (ADR-0073).
+  # Both read SRUDB.dat in-process and launch no external tool (ADR-0071).
+  srum_app_resource_usage:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_network_usage:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_network_connectivity:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumChildTableRunner
+        os: [windows]
+        enabled: true
+
+  srum_app_timeline:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumChildTableRunner
+        os: [windows]
+        enabled: true
+
+  srum_push_notifications:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_vfu:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumChildTableRunner
+        os: [windows]
+        enabled: true
+
+  srum_energy_usage:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumChildTableRunner
+        os: [windows]
+        enabled: true
+
+  srum_energy_usage_long_term:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_tagged_energy:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_energy_estimation:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_id_map:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  srum_other_records:
+    artifact_types: [srum_dir]
+    runners:
+      - class: atoami.runners.srum.srum.SrumRunner
+        os: [windows]
+        enabled: true
+
+  # UAL (Windows Server): the capabilities with two or more times in a row are pattern B and share UalChildTableRunner;
+  # ual_dns and ual_chained_databases share UalRunner (ADR-0072, ADR-0073).
+  # Both read the .mdb files in-process and launch no external tool.
+  ual_client_access:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalChildTableRunner
+        os: [windows]
+        enabled: true
+
+  ual_role_access:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalChildTableRunner
+        os: [windows]
+        enabled: true
+
+  ual_dns:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalRunner
+        os: [windows]
+        enabled: true
+
+  ual_virtual_machines:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalChildTableRunner
+        os: [windows]
+        enabled: true
+
+  ual_system_identity:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalChildTableRunner
+        os: [windows]
+        enabled: true
+
+  ual_chained_databases:
+    artifact_types: [ual_dir]
+    runners:
+      - class: atoami.runners.ual.ual.UalRunner
+        os: [windows]
+        enabled: true
+
+  # Browsers: every capability of the catalog (runners/browser/catalog.yaml), read in-process (ADR-0093). BrowserChildTableRunner
+  # serves the ones with two or more times in a row, BrowserRunner the others.
+  chromium_visits:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_url_search_terms:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_urls:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_downloads:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_search_terms:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_cookies:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_logins:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_autofill:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_credit_cards:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_bookmarks:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_extensions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_profiles:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_shortcuts:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_top_sites_thumbnails:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_top_sites:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_favicons:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_favicon_bitmaps:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_network_action_predictor:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_dips_bounces:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_dips_popups:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_keywords:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_addresses:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_address_tokens:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_address_edge_extended:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_autofill_profiles:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_transport_security:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_content_settings:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_permission_actions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_server_addresses:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_visits:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_url_search_terms:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_places:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_downloads:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_input_history:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_bookmarks:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_cookies:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_form_history:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_logins:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_extensions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_favicons:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_favicon_icons:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_legacy_downloads:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_disabled_hosts:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_signons:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_signons_disabled_hosts:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_signons_deleted_logins:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_host_permissions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  ie_webcache_entries:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  ie_webcache_cookies:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  ie_webcache_hsts:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  ie_index_dat:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_permissions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_origin_interactions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_webappsstore:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_sessions:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_session_files:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_session_navigations:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_session_frames:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_session_form_controls:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_session_commands:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_local_storage:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_session_storage:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_indexeddb:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_extension_storage:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_service_workers:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_notifications:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_site_characteristics:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_file_system_origins:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_file_system_entries:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_storage_buckets:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_shared_proto_db:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_gcm_store:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_sync_data:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_sync_navigations:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_cache:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_code_cache:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  chromium_cache_storage:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_cache:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_indexeddb:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  firefox_local_storage:
+    artifact_types: [browser_dir]
+    runners:
+      - class: atoami.runners.browser.browser.BrowserChildTableRunner
+        os: [windows, linux]
+        enabled: true
+
+  jumplist_access:
+    artifact_types: [jumplist_dir]
+    runners:
+      - class: atoami.runners.jumplist.jlecmd.JLECmdRunner
+        os: [windows]
+        enabled: true
+
+  mft_entries:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      - class: atoami.runners.disk.mftecmd.MFTECmdRunner
+        os: [windows]
+        enabled: true
+        mftecmd:
+          recover_slack: false # --rs
+          dos_names: false # --sn
+
+  file_timeline:
+    artifact_types: [ntfs_metadata_dir, bodyfile]
+    runners:
+      - class: atoami.runners.disk.mftecmd.MFTECmdRunner
+        os: [windows]
+        enabled: true
+      - class: atoami.runners.disk.bodyfile_timeline.BodyfileTimelineRunner
+        os: [linux]
+        enabled: true
+
+  usn_journal:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      # Reads $J in-process; no external tool is involved (ADR-0064).
+      - class: atoami.runners.disk.usn_journal.UsnJournalRunner
+        os: [windows]
+        enabled: true
+      # The USN records only $LogFile still holds; it reads the log in-process (ADR-0052).
+      - class: atoami.runners.disk.ntfs_logfile.runners.LogFileUsnRunner
+        os: [windows]
+        enabled: true
+
+  logfile_records:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      # Reads $LogFile in-process; no external tool is involved (ADR-0052).
+      - class: atoami.runners.disk.ntfs_logfile.runners.LogFileRecordsRunner
+        os: [windows]
+        enabled: true
+
+  logfile_transactions:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      # Assembles events from $LogFile in-process, so it runs on every platform (ADR-0052).
+      - class: atoami.runners.disk.ntfs_logfile.runners.LogFileEventsRunner
+        os: [windows]
+        enabled: true
+
+  ntfs_security_descriptors:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      # Reads $SDS in-process; no external tool is involved (ADR-0061).
+      - class: atoami.runners.disk.sds.SdsDescriptorRunner
+        os: [windows]
+        enabled: true
+
+  ntfs_security_aces:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      - class: atoami.runners.disk.sds.SdsAceRunner
+        os: [windows]
+        enabled: true
+
+  volume_info:
+    artifact_types: [ntfs_metadata_dir]
+    runners:
+      # Reads $Boot directly; no external tool is involved.
+      - class: atoami.runners.disk.boot_sector.VolumeInfoRunner
+        os: [windows]
+        enabled: true
+
+  wmi_subscriptions:
+    artifact_types: [wmi_repository_dir]
+    runners:
+      # Parses the CIM repository in-process via dissect.cim; no external tool is involved.
+      - class: atoami.runners.wmi.dissect_cim.DissectCimRunner
+        os: [windows]
+        enabled: true
+
+  ccm_recently_used_apps:
+    artifact_types: [wmi_repository_dir]
+    runners:
+      # Reads CCM_RecentlyUsedApps out of the same CIM repository; no external tool.
+      - class: atoami.runners.wmi.ccm_rua.CcmRecentlyUsedAppsRunner
+        os: [windows]
+        enabled: true
+
+  # MemProcFS: one capability per CSV of its forensic mode (docs/design/10-normalized-schema.md 10.12, ADR-0208, ADR-0215).
+  # Every entry ships enabled, like the Volatility capabilities: `run` does not start on a host without `setup-tools install --tool memprocfs`, and
+  # `setup-tools install` with no --tool installs memprocfs. MemProcFS has no wheel for Linux aarch64; there, set enabled: false on these entries. Forensic mode runs once per artifact, so the memprocfs block must
+  # have the same values in every entry (E_CONFIG_CAPABILITIES_INVALID otherwise); the anchor below keeps them together.
+  # accept_elastic_license_2_0: true is you accepting the Elastic License 2.0 for FindEvil's built-in YARA rules (docs/design/05-configuration.md).
+
+  mpfs_amcache_applications:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: &memprocfs
+          timeout_seconds: 3600
+          accept_elastic_license_2_0: false
+        enabled: true
+
+  mpfs_amcache_device_containers:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_amcache_devices_pnp:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_amcache_driver_binaries:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_amcache_driver_packages:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_amcache_files:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_amcache_shortcuts:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_devices:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_drivers:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_eventlog:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_eventlog_data:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_eventlog_summary:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_files:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_findevil:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_handles:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_modules:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_net:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_netdns:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_prefetch:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_process:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_services:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_tasks:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_threads:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_all:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_amcache:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_eventlog:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_kernelobject:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_net:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_ntfs:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_prefetch:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_process:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_registry:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_task:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_thread:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_timeline_web:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_unloaded_modules:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_virtualmachines:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true
+
+  mpfs_yara:
+    artifact_types: [memory_dir]
+    runners:
+      - class: atoami.runners.memory.memprocfs.MemProcFSRunner
+        os: [windows]
+        run_on: [windows, linux]
+        memprocfs: *memprocfs
+        enabled: true

@@ -1,0 +1,377 @@
+# The plugin catalog: which Volatility plugins form which memory capability (docs/design/10-normalized-schema.md 10.1).
+# Written by hand. `python -m atoami.runners.memory.catalog.generate` records the plugins' columns in columns.json.
+#
+# os          windows | linux
+# plugins     fully qualified plugin names, in the order their rows are stored
+# name        the capability name. Omitted, it is vol_<os>_<module path>; required when the capability has several
+#             plugins or its plugin shares a module with another (windows.mftscan holds three)
+# coverage    full | detection_filtered | config_scoped | class_scoped (docs/mcp/02-query-contract.md). Required.
+#             detection_filtered: the plugin reports only what matches its detection condition
+#
+# time_meanings  optional: a datetime column's name as Volatility declares it -> one line saying what the field is (ADR-0251). Verified
+#             against the plugin's source and, where a MemProcFS capability holds the same fact, against its output; never guessed.
+#
+# Not listed:
+#   - plugins that take a required argument (windows.pedump, windows.pe_symbols, windows.strings, windows.vadregexscan;
+#     windows.vadyarascan needs rules), or exist to write files (windows.dumpfiles)
+#   - plugins whose rows cannot be attributed without an argument (windows.memmap prints the pages of every process
+#     with no column naming the process)
+#   - plugins that fail on the reference image (windows.crashinfo needs a crash dump)
+#   - plugins kept under an old namespace (windows.malfind etc.), which only forward to the listed ones
+#
+# A column whose converted name is one of the common columns gets the prefix vol_ (Action -> vol_action).
+# The three windows.mftscan capabilities take 480 to 935 seconds each on the reference image, so config/config.yaml
+# ships them disabled.
+
+capabilities:
+  - os: windows
+    plugins: [windows.bigpools.BigPools]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.callbacks.Callbacks]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.cmdline.CmdLine]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.cmdscan.CmdScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.consoles.Consoles]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.debugregisters.DebugRegisters]
+    coverage: detection_filtered  # only threads with a debug register set
+
+  - os: windows
+    plugins: [windows.deskscan.DeskScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.desktops.Desktops]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.devicetree.DeviceTree]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.dlllist.DllList]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.driverirp.DriverIrp]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.driverscan.DriverScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.envars.Envars]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.etwpatch.EtwPatch]
+    coverage: detection_filtered  # only processes whose ETW functions are patched
+
+  - os: windows
+    plugins: [windows.filescan.FileScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.getservicesids.GetServiceSIDs]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.getsids.GetSIDs]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.handles.Handles]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.iat.IAT]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.info.Info]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.joblinks.JobLinks]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.kpcrs.KPCRs]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.malware.direct_system_calls.DirectSystemCalls]
+    coverage: detection_filtered  # only processes that make direct system calls
+
+  - os: windows
+    plugins: [windows.malware.drivermodule.DriverModule]
+    coverage: detection_filtered  # only drivers that have no matching module
+
+  - os: windows
+    plugins: [windows.malware.hollowprocesses.HollowProcesses]
+    coverage: detection_filtered  # only processes whose image differs from the VAD
+
+  - os: windows
+    plugins: [windows.malware.indirect_system_calls.IndirectSystemCalls]
+    coverage: detection_filtered  # only processes that make indirect system calls
+
+  - os: windows
+    plugins: [windows.malware.ldrmodules.LdrModules]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.malware.malfind.Malfind]
+    coverage: detection_filtered  # heuristic: regions that look like injected code
+
+  - os: windows
+    plugins: [windows.malware.pebmasquerade.PebMasquerade]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.malware.processghosting.ProcessGhosting]
+    coverage: detection_filtered  # only processes whose file was deleted before it ran
+
+  - os: windows
+    plugins: [windows.malware.psxview.PsXView]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.malware.skeleton_key_check.Skeleton_Key_Check]
+    coverage: detection_filtered  # checks lsass for the Skeleton Key patch
+
+  - os: windows
+    plugins: [windows.malware.suspicious_threads.SuspiciousThreads]
+    coverage: detection_filtered  # only threads that start outside a module or on a suspicious state
+
+  - os: windows
+    plugins: [windows.malware.svcdiff.SvcDiff]
+    coverage: detection_filtered  # only services that one view of the service list hides
+
+  - os: windows
+    plugins: [windows.malware.unhooked_system_calls.UnhookedSystemCalls]
+    coverage: detection_filtered  # only system calls with more than one implementation
+
+  - os: windows
+    plugins: [windows.mbrscan.MBRScan]
+    coverage: full
+
+  - name: vol_windows_mftscan_ads
+    os: windows
+    plugins: [windows.mftscan.ADS]
+    coverage: full
+
+  - name: vol_windows_mftscan_mft_scan
+    os: windows
+    plugins: [windows.mftscan.MFTScan]
+    coverage: full
+    time_meanings:
+      "Created": "行の属性（`attribute_type`列。`STANDARD_INFORMATION`か`FILE_NAME`）が記録するファイルの作成時刻"
+      "Modified": "同じ属性が記録するファイルの内容の更新時刻"
+      "Updated": "同じ属性が記録するMFTレコードの変更時刻（`UpdatedTime`）"
+      "Accessed": "同じ属性が記録するファイルのアクセス時刻"
+
+  - name: vol_windows_mftscan_resident_data
+    os: windows
+    plugins: [windows.mftscan.ResidentData]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.modscan.ModScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.modules.Modules]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.mutantscan.MutantScan]
+    coverage: full
+
+  - name: vol_windows_connections
+    os: windows
+    plugins: [windows.netscan.NetScan, windows.netstat.NetStat]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.orphan_kernel_threads.Threads]
+    time_meanings:
+      "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+    coverage: detection_filtered  # only kernel threads that belong to no module
+
+  - os: windows
+    plugins: [windows.poolscanner.PoolScanner]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.privileges.Privs]
+    coverage: full
+
+  - name: vol_windows_processes
+    os: windows
+    plugins: [windows.pslist.PsList, windows.psscan.PsScan]
+    coverage: full
+    time_meanings:
+      "CreateTime": "プロセスの作成時刻（EPROCESSの`CreateTime`）"
+      "ExitTime": "プロセスの終了時刻（EPROCESSの`ExitTime`）。終了していないプロセスは0で、時刻なし"
+
+  - os: windows
+    plugins: [windows.pstree.PsTree]
+    coverage: full
+    time_meanings:
+      "CreateTime": "プロセスの作成時刻（EPROCESSの`CreateTime`）"
+      "ExitTime": "プロセスの終了時刻（EPROCESSの`ExitTime`）。終了していないプロセスは0で、時刻なし"
+
+  - os: windows
+    plugins: [windows.registry.amcache.Amcache]
+    coverage: full
+    time_meanings:
+      "LastModifyTime": "項目のキーの最終書き込み時刻。ただしWindows 8形式の`File`項目は値`11`（FILETIME）"
+      "LastModifyTime2": "Windows 8形式の`File`項目の値`17`（FILETIME）。他の項目は持たない"
+      "InstallTime": "項目の種類ごとに異なる。Windows 8形式の`File`は値`12`（FILETIME）、`Program`は値`a`（Unix時刻）、Windows 10形式の`InventoryApplication`は`InstallDate`の文字列"
+      "CompileTime": "項目の種類ごとに異なる。Windows 8形式の`File`は値`f`（Unix時刻）、Windows 10形式の`InventoryApplicationFile`は`LinkDate`の文字列、`Driver`は`DriverTimeStamp`（Unix時刻）"
+
+  - os: windows
+    plugins: [windows.registry.cachedump.Cachedump]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.certificates.Certificates]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.getcellroutine.GetCellRoutine]
+    coverage: detection_filtered  # only hives whose GetCellRoutine is hooked
+
+  - os: windows
+    plugins: [windows.registry.hashdump.Hashdump]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.hivelist.HiveList]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.hivescan.HiveScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.lsadump.Lsadump]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.registry.printkey.PrintKey]
+    coverage: class_scoped  # without a key argument it lists the hive roots only
+
+  - os: windows
+    plugins: [windows.registry.scheduled_tasks.ScheduledTasks]
+    coverage: full
+    time_meanings:
+      "Creation Time": "名前は作成時刻だが、中身はタスクの最終実行時刻（DynamicInfoの2番目のFILETIME）。Volatility 3 2.28.2は`DynamicInfo`を作るとき作成時刻と最終実行時刻を入れ替えて渡す（同じタスクのMemProcFSの`TimeLastRun`と一致することを確認した）"
+      "Last Run Time": "名前は最終実行時刻だが、中身はタスクの作成時刻（DynamicInfoの1番目のFILETIME）。Volatility 3 2.28.2の入れ替えによる（同じタスクのMemProcFSの`TimeCreate`と一致することを確認した）"
+      "Last Successful Run Time": "タスクの最後に成功した実行の時刻（DynamicInfoの`LastSuccessTime`。同じタスクのMemProcFSの`TimeCompleted`と一致する）"
+
+  - os: windows
+    plugins: [windows.registry.userassist.UserAssist]
+    coverage: full
+    time_meanings:
+      "Last Write Time": "その行を含む`Count`キーの最終書き込み時刻。同じキーの行はすべて同じ値を持ち、その行の値が書かれた時刻とは限らない"
+      "Last Updated": "UserAssistの値のデータが持つ`LastUpdated`の時刻。値が0のときは時刻なし"
+
+  - os: windows
+    plugins: [windows.sessions.Sessions]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.shimcachemem.ShimcacheMem]
+    coverage: full
+    time_meanings:
+      "Last Modified": "ShimCacheの項目が持つファイルの最終更新時刻。実行時刻でも、キャッシュに入った時刻でもない"
+      "Last Update": "ShimCacheの項目の`LastUpdate`。XP（SP2・SP3）の構造だけが持ち、他のWindowsでは値がない"
+
+  - os: windows
+    plugins: [windows.ssdt.SSDT]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.statistics.Statistics]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.suspended_threads.SuspendedThreads]
+    coverage: detection_filtered  # only threads that are suspended
+
+  - os: windows
+    plugins: [windows.svclist.SvcList]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.svcscan.SvcScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.symlinkscan.SymlinkScan]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.thrdscan.ThrdScan]
+    coverage: full
+    time_meanings:
+      "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+
+  - os: windows
+    plugins: [windows.threads.Threads]
+    coverage: full
+    time_meanings:
+      "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+
+  - os: windows
+    plugins: [windows.timers.Timers]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.truecrypt.Passphrase]
+    coverage: detection_filtered  # only a cached passphrase that is found
+
+  - os: windows
+    plugins: [windows.unloadedmodules.UnloadedModules]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.vadinfo.VadInfo]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.vadwalk.VadWalk]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.verinfo.VerInfo]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.virtmap.VirtMap]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.windows.Windows]
+    coverage: full
+
+  - os: windows
+    plugins: [windows.windowstations.WindowStations]
+    coverage: full

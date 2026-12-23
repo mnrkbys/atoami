@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""Atomic JSON/file write helpers shared by core, runners and extract.
+
+Kept outside ``core`` so importing it from a runner does not pull in
+``core/__init__`` -> ``core.scheduler``, which imports the runners back.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import uuid
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
+    from typing import IO
+
+# On Windows the rename fails with PermissionError (WinError 5 / 32) while another
+# handle on the target is still open - typically an antivirus or indexer scanning the
+# file we just wrote. The window is very short, so a few quick retries clear it.
+# POSIX rename does not exhibit this, where the loop simply never retries.
+_REPLACE_ATTEMPTS = 5
+_REPLACE_BACKOFF_SECONDS = 0.02
+
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _dumps(data: Any) -> str:  # noqa: ANN401 -- any JSON-serializable payload
+    """Indented JSON text; a lone surrogate, which UTF-8 cannot hold, stays as a ``\\uXXXX`` escape."""
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    return text if text.isascii() or not _LONE_SURROGATE.search(text) else _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
+def utc_now() -> datetime:
+    """Return the current time as an aware UTC datetime.
+
+    Every stored timestamp is UTC (docs/design/03-data-model.md), so the clock lives
+    in one place rather than being re-derived per module.
+    """
+    return datetime.now(UTC)
+
+
+def utc_now_z() -> str:
+    """Return the current time as the trailing-Z text the JSON stores are written with."""
+    return utc_now().isoformat().replace("+00:00", "Z")
+
+
+def flush_to_disk(handle: IO[Any]) -> None:
+    """Push everything written to ``handle`` out to durable storage.
+
+    ``flush()`` alone only moves Python's userspace buffer into the OS, which is enough
+    for another process to read the file but not for it to survive the machine going
+    down. The atomic rename that follows then reports success over data the platform
+    may still be holding in its cache, so a crash can leave the destination empty,
+    truncated, absent, or older than the operation the application already reported
+    complete. ``status.json`` has a recovery path for that; ``case.yaml`` and
+    ``extract_manifest.json`` carry provenance that cannot be rebuilt without the
+    operator (docs/design/07-job-scheduler.md「状態ファイルの責務分離」).
+    """
+    handle.flush()
+    os.fsync(handle.fileno())
+
+
+def sync_directory(path: Path) -> None:
+    """Make the rename itself durable, on the platforms where that is expressible.
+
+    Best effort by design: Windows does not allow a directory to be opened as a file,
+    and some filesystems reject the sync. Neither is a reason to fail a write that has
+    already reached its destination, so the directory entry is left to the platform's
+    own ordering there.
+    """
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
+def replace_with_retry(tmp_path: Path, path: Path) -> None:
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            tmp_path.replace(path)
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_BACKOFF_SECONDS * (attempt + 1))
+        else:
+            return
+
+
+def atomic_write_json_array(path: Path, items: Iterable[Any]) -> None:
+    """Replace ``path`` with a JSON array of ``items``, written one item at a time.
+
+    The bytes are exactly what ``atomic_write_json(path, list(items))`` writes, but only the item being
+    written is held, so an export of millions of records takes constant memory. The temporary file and
+    the rename are the same, so a failure part-way leaves ``path`` as it was and no draft behind.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with tmp_path.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write("[")
+            written = False
+            for item in items:
+                # ``json.dump(list, indent=2)`` indents every line of an item by one level and separates items with ",\n".
+                text = _dumps(item).replace("\n", "\n  ")
+                handle.write(f",\n  {text}" if written else f"\n  {text}")
+                written = True
+            handle.write("\n]\n" if written else "]\n")
+            flush_to_disk(handle)
+        replace_with_retry(tmp_path, path)
+        sync_directory(path.parent)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_json(path: Path, data: Any, *, make_parents: bool = True) -> None:  # noqa: ANN401 -- writes any JSON-serializable payload (status dict, record list, manifest)
+    """Replace ``path`` with ``data`` as JSON; ``make_parents=False`` raises ``FileNotFoundError`` instead of creating a missing directory."""
+    if make_parents:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with tmp_path.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(_dumps(data))
+            handle.write("\n")
+            flush_to_disk(handle)
+        replace_with_retry(tmp_path, path)
+        sync_directory(path.parent)
+    except BaseException:
+        # Never leave a stray .tmp behind: callers list case directories.
+        tmp_path.unlink(missing_ok=True)
+        raise

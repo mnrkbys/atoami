@@ -1,0 +1,28 @@
+# gitleaks configuration: the default rules plus the known false positives of this repository.
+# The exceptions are attached to the one rule that reports them and need both the file and the value
+# (condition AND), so any other match in the same files, by this rule or another, is still reported.
+title = "atoami"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "GUIDs of Windows shell folders in the table generated from a SOFTWARE hive"
+condition = "AND"
+paths = ['''atoami/runners/registry/shell_folder_names/names\.json''']
+regexes = ['''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''']
+
+[[rules.allowlists]]
+description = "The made-up argument of the tests that check a secret is not echoed"
+condition = "AND"
+paths = ['''tests/test_cyberchef_acceptance\.py''', '''tests/test_cyberchef_jobs\.py''']
+regexes = ['''^SECRET-KEY-ARGUMENT-0123$''']
+
+[[rules.allowlists]]
+description = "A reason code of an earlier revision that contains the word 'keys'"
+condition = "AND"
+paths = ['''atoami/runners/browser/decrypt\.py''']
+regexes = ['''^reason=keys\.un[a-z_.]*$''']

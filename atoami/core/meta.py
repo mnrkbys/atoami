@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""What a capability directory records about itself: the store's file name and the reading of ``_meta.json``.
+
+Kept apart from the scheduler, which writes ``_meta.json``, so that the readers of it (the MCP server among them) do not
+import the scheduler (docs/design/09-result-store.md「_meta.jsonスキーマ」).
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+#: The one normalized store a capability directory owns (docs/design/09-result-store.md
+#: 「_meta.jsonスキーマ」). A completed entry naming anything else does not describe this
+#: capability's own output, whatever the file it names happens to contain.
+NORMALIZED_DB_FILENAME = "normalized.sqlite"
+
+
+def load_meta_json(path: Path) -> dict[str, object]:
+    """Read a capability's ``_meta.json``; ``{}`` when there is none or it does not hold an object."""
+    if not path.exists():
+        return {}
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def completed_runner_entries(meta: dict[str, object]) -> list[dict[str, object]]:
+    """Return the ``runners[]`` elements ``_meta.json`` records as completed."""
+    runners = meta.get("runners")
+    if not isinstance(runners, list):
+        return []
+    return [item for item in runners if isinstance(item, dict) and item.get("status") == "completed"]

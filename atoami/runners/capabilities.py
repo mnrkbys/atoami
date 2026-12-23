@@ -1,0 +1,1013 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""Every capability's declaration, in one place (docs/design/08-runner-contract.md「Capability追加時の読み取り側実装ポイント」, ADR-0141).
+
+:data:`CAPABILITY_SPECS` holds one :class:`CapabilitySpec` per capability. The nineteen capabilities whose runners convert a tool's
+output with code are written out here; the memory, SRUM, browser, UAL and Amcache ones are produced from their catalogs by
+:mod:`atoami.runners.catalog_specs`. ``schema.py`` and ``mcp/query_profile.py`` compute the tables the rest of the code
+reads (``CAPABILITY_COLUMNS``, ``CAPABILITY_DEFAULT_FIELDS`` and the others) from this set.
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+
+from atoami.runners.capability_spec import CapabilitySpec, FlatSchema
+from atoami.runners.catalog_specs import amcache_specs, browser_specs, memory_specs, mpfs_specs, srum_specs, ual_specs
+from atoami.runners.child_table import (
+    INTEGER,
+    JSON_ARRAY,
+    JSON_OBJECT,
+    NULLABLE_INTEGER,
+    NULLABLE_JSON_OBJECT,
+    NULLABLE_TEXT,
+    TEXT,
+    TIME_EVENTS,
+    TIME_KIND,
+    ChildTableSpec,
+    EventSource,
+    UniqueIndex,
+)
+
+PREFETCH_TABLE_SPEC = ChildTableSpec(
+    parent_table="pf_files",
+    link_column="pf_file_id",
+    parent_columns=MappingProxyType(
+        {
+            "_partition": NULLABLE_JSON_OBJECT,
+            "executable_name": TEXT,
+            # Null when the prefix match found no candidate or could not pick between
+            # several, so `detected_full_path IS NULL` selects the entries whose
+            # executable could not be resolved (docs/design/10-normalized-schema.md).
+            "detected_full_path": NULLABLE_TEXT,
+            "pf_hash": TEXT,
+            "size": INTEGER,
+            "run_count": INTEGER,
+            # Every volume the Prefetch file references, in PECmd's own order. The
+            # first element is not the primary one: on the reference host the entry
+            # for BITLOCKERWIZARDELEV.EXE names an uncollected volume first and the
+            # collected one second, so a correlation has to look at all of them
+            # (docs/design/10-normalized-schema.md「参照ボリューム」, ADR-0018).
+            "volumes": JSON_ARRAY,
+            "source_file": TEXT,
+            "files_loaded": JSON_ARRAY,
+            # The folders the execution referenced. Kept whole for the same reason
+            # files_loaded is: the exclusion policy belongs to the reader, not to the
+            # runner (docs/design/10-normalized-schema.md「prefetch_execution」).
+            "directories": JSON_ARRAY,
+            "details": JSON_OBJECT,
+        },
+    ),
+    events=EventSource(key="execution_timestamps", action="EXECUTE"),
+    record_columns=TIME_KIND,
+    unique_indexes=(
+        UniqueIndex(
+            name="ux_pf_files",
+            columns=("_host_id", "_artifact_id", "_source", "source_file"),
+        ),
+    ),
+)
+
+
+LNK_TABLE_SPEC = ChildTableSpec(
+    parent_table="lnk_files",
+    link_column="lnk_file_id",
+    parent_columns=MappingProxyType(
+        {
+            "_partition": NULLABLE_JSON_OBJECT,
+            # Null for an SMB or other network target, which has no LinkInfo local path.
+            # This column is part of the unique key below, and SQLite treats NULLs in a
+            # unique index as distinct, so those rows are not deduplicated by it
+            # (docs/design/08-runner-contract.md「normalized.sqliteマージ規約」, ADR-0009).
+            "local_path": NULLABLE_TEXT,
+            # Null when the LNK carries no Shell ID List to reconstruct the path from.
+            "target_id_path": NULLABLE_TEXT,
+            "arguments": TEXT,
+            "size": INTEGER,
+            "relative_path": TEXT,
+            "working_directory": TEXT,
+            "volume_serial": TEXT,
+            "volume_label": TEXT,
+            "machine_id": TEXT,
+            "mac_addr": TEXT,
+            # The shell item records the target's MFT reference; joining mft_entries on
+            # (entry, sequence) is exact where matching on path is not, and a target
+            # without a shell item has neither (docs/design/10-normalized-schema.md).
+            "target_mft_entry": NULLABLE_INTEGER,
+            "target_mft_sequence": NULLABLE_INTEGER,
+            # Null when LinkInfo carries no volume information (docs/design/10-normalized-schema.md「lnk_files table」).
+            "drive_type": NULLABLE_TEXT,
+            "source_file": TEXT,
+            "details": JSON_OBJECT,
+        },
+    ),
+    events=EventSource(key="timestamps"),
+    record_columns=TIME_KIND,
+    unique_indexes=(
+        UniqueIndex(
+            name="ux_lnk_files",
+            columns=("_host_id", "_artifact_id", "_source", "source_file"),
+        ),
+    ),
+)
+
+
+JUMPLIST_TABLE_SPEC = ChildTableSpec(
+    parent_table="jumplist_files",
+    link_column="jumplist_file_id",
+    parent_columns=MappingProxyType(
+        {
+            "_partition": NULLABLE_JSON_OBJECT,
+            "source_file": TEXT,
+            "app_id": TEXT,
+            # Null when the AppId could not be resolved to an application name.
+            "app_id_description": NULLABLE_TEXT,
+            "entry_type": TEXT,
+            # Assigned by the Runner for every row, so it is never absent; this is
+            # what the `custom` partial index below discriminates on.
+            "entry_index": INTEGER,
+            "entry_number": NULLABLE_INTEGER,
+            "mru": NULLABLE_INTEGER,
+            "interaction_count": NULLABLE_INTEGER,
+            "pin_status": NULLABLE_INTEGER,
+            # Automatic entries have no category label at all, which is distinct from
+            # the empty label Tasks-equivalent custom categories carry
+            # (docs/design/10-normalized-schema.md「jumplist_files table」).
+            "entry_name": NULLABLE_TEXT,
+            # The four below are null on custom entries, which carry no DestList.
+            "destlist_path": NULLABLE_TEXT,
+            "local_path": NULLABLE_TEXT,
+            "target_id_path": NULLABLE_TEXT,
+            "arguments": TEXT,
+            # As lnk_files holds them: empty when the entry has none, so the two capabilities read alike.
+            "relative_path": TEXT,
+            "working_directory": TEXT,
+            "drive_type": NULLABLE_TEXT,
+            "size": NULLABLE_INTEGER,
+            # The embedded LNK's TrackerDataBlock, which is what lnk_access stores
+            # under these same names, so the two capabilities join on them. Null when
+            # the entry carries no tracker block to read them from.
+            "machine_id": NULLABLE_TEXT,
+            "mac_addr": NULLABLE_TEXT,
+            # The DestList entry's own pair. A different structure, usually agreeing
+            # with the tracker but not always, and absent from CustomDestinations
+            # entirely (docs/design/10-normalized-schema.md「2つのマシン識別情報」, ADR-0019).
+            "destlist_hostname": NULLABLE_TEXT,
+            "destlist_mac_addr": NULLABLE_TEXT,
+            "volume_serial": NULLABLE_TEXT,
+            "volume_label": NULLABLE_TEXT,
+            # Same MFT reference as lnk_access, and joined the same way
+            # (docs/design/10-normalized-schema.md「ターゲットのMFT参照」).
+            "target_mft_entry": NULLABLE_INTEGER,
+            "target_mft_sequence": NULLABLE_INTEGER,
+            "details": JSON_OBJECT,
+        },
+    ),
+    events=EventSource(key="_timestamps"),
+    # One key for both destination kinds: the entry's position in its Jump List file. Automatic entries have an
+    # entry_number, Custom ones do not, and the position is stable because every run rewrites the runner's rows
+    # (docs/design/10-normalized-schema.md「jumplist_files table」, ADR-0134).
+    unique_indexes=(UniqueIndex(name="ux_jumplist_files", columns=("_host_id", "_artifact_id", "_source", "source_file", "entry_index")),),
+    record_columns=TIME_KIND,
+)
+
+
+#: ``shellbag_access``: one ``BagMRU`` value is a parent, and its times are one child each: the key's last write, the subkey's
+#: last write and the created, modified and accessed times the item recorded for its folder (docs/design/10-normalized-schema.md
+#: 10.5, ADR-0082). The parent keeps none of them.
+_SHELLBAG_TABLE_SPEC = ChildTableSpec(
+    parent_table="shellbag_items",
+    link_column="shellbag_item_id",
+    parent_columns=MappingProxyType(
+        {
+            "_partition": NULLABLE_JSON_OBJECT,
+            "source_file": TEXT,
+            "key_path": TEXT,
+            "value_name": TEXT,
+            "mru_position": NULLABLE_INTEGER,
+            "node_slot": NULLABLE_INTEGER,
+            "path": TEXT,
+            "name": TEXT,
+            "item_type": TEXT,
+            "guid_name": NULLABLE_TEXT,
+            "guid_name_source": NULLABLE_TEXT,
+            "named_path": TEXT,
+            "class_type": NULLABLE_INTEGER,
+            "short_name": NULLABLE_TEXT,
+            "long_name": NULLABLE_TEXT,
+            "file_size": NULLABLE_INTEGER,
+            "file_attributes": NULLABLE_TEXT,
+            "mft_entry": NULLABLE_INTEGER,
+            "mft_sequence": NULLABLE_INTEGER,
+            "details": JSON_OBJECT,
+        },
+    ),
+    events=TIME_EVENTS,
+    unique_indexes=(UniqueIndex(name="ux_shellbag_items", columns=("_host_id", "_artifact_id", "_source", "source_file", "key_path", "value_name")),),
+    order_by=("p._source", "p.source_file", "p.key_path", "p.value_name", "r.timestamp_unix_ms", "r.time_kind"),
+    record_columns=TIME_KIND,
+)
+
+
+#: ``registry_entries``: the row RECmd wrote is the parent, and its times are one child each: the key's ``LastWriteTimestamp`` and the times of a
+#: ``(plugin)`` row's plugin file that ``atoami/runners/registry/plugin_times.py`` declares (docs/design/10-normalized-schema.md 10.3,
+#: ADR-0187). A row is told by its hive, the batch whose output it was read from and its place among that hive's rows of that output: the content
+#: columns are attributes, and ``value_name`` may be null (ADR-0138). ``sub_category`` (RECmd's Description) identifies the matched batch map entry:
+#: DFIRBatch.reb holds several maps that match the same registry value and RECmd emits one row per map hit.
+_REGISTRY_TABLE_SPEC = ChildTableSpec(
+    parent_table="registry_items",
+    link_column="registry_item_id",
+    parent_columns=MappingProxyType(
+        {
+            "_partition": NULLABLE_JSON_OBJECT,
+            "hive_path": TEXT,
+            "batch": NULLABLE_TEXT,
+            "row_index": INTEGER,
+            "hive_type": TEXT,
+            "category": TEXT,
+            "sub_category": TEXT,
+            "key_path": TEXT,
+            "value_name": NULLABLE_TEXT,
+            "value_type": NULLABLE_TEXT,
+            "is_deleted": NULLABLE_INTEGER,
+            "comment": NULLABLE_TEXT,
+            # The declared field of the plugin's output that names what the row is about (ADR-0250); null for any other row.
+            "main_name": NULLABLE_TEXT,
+            "details": JSON_OBJECT,
+        },
+    ),
+    events=TIME_EVENTS,
+    unique_indexes=(UniqueIndex(name="ux_registry_items", columns=("_host_id", "_artifact_id", "_source", "hive_path", "batch", "row_index")),),
+    order_by=("p._source", "p.hive_path", "p.batch", "p.row_index", "r.timestamp_unix_ms", "r.time_kind"),
+    record_columns=TIME_KIND,
+)
+
+
+_HAND_DECLARED = (
+    CapabilitySpec(
+        name="event_timeline",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "level": "TEXT",
+                "channel": "TEXT",
+                "event_id": "INTEGER",
+                "record_id": "INTEGER",
+                "source_file": "TEXT",
+                "rule_title": "TEXT",
+                "rule_id": "TEXT",
+                "computer": "TEXT",
+                "process_id": "INTEGER",
+                # Normalized dimensions; not part of the UNIQUE key because most
+                # events leave them null (docs/design/10-normalized-schema.md).
+                "subject_user": "TEXT",
+                "target_user": "TEXT",
+                "src_ip": "TEXT",
+                "src_host": "TEXT",
+                "dst_ip": "TEXT",
+                "dst_host": "TEXT",
+                "target_resource": "TEXT",
+                "details": "TEXT",
+            },
+            # Identity is "which EVTX record, observed under which rule": (channel, record_id)
+            # locates the record and rule_title separates Hayabusa's one-row-per-matched-rule
+            # output.  timestamp/event_id/computer are attributes, not identifiers — Windows
+            # writes several records in the same 100ns tick (docs/design/10-normalized-schema.md).
+            # The record is told by its file and number, and a rule by its ID: two files of one channel (an archive made
+            # when the log was cleared) can share record numbers, and two rules can share a title (ADR-0137).
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "source_file",
+                "record_id",
+                "rule_id",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "level",
+            "channel",
+            "event_id",
+            "computer",
+            "rule_title",
+            "subject_user",
+            "target_user",
+            "src_ip",
+            "src_host",
+            "dst_ip",
+            "dst_host",
+            "target_resource",
+        ),
+        summarizable_fields=(
+            "level",
+            "channel",
+            "event_id",
+            "computer",
+            "rule_title",
+            "subject_user",
+            "target_user",
+            "src_ip",
+            "src_host",
+            "dst_ip",
+            "dst_host",
+            "target_resource",
+        ),
+    ),
+    CapabilitySpec(
+        name="registry_entries",
+        child=_REGISTRY_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_deleted"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "category", "sub_category", "hive_type", "key_path", "value_name"),
+        summarizable_fields=(
+            "time_kind",
+            "category",
+            "sub_category",
+            "hive_type",
+            "hive_path",
+            "key_path",
+            "value_name",
+            "value_type",
+            "is_deleted",
+            "batch",
+            "main_name",
+        ),
+    ),
+    CapabilitySpec(
+        name="mft_entries",
+        flat=FlatSchema(
+            # Entity-oriented: one row per (MFT entry x file name x data stream).  action
+            # is always null; the four $SI timestamps are attributes of the entry, not
+            # separate events (that view is file_timeline).
+            columns={
+                "_partition": "TEXT",
+                "mft_entry": "INTEGER",
+                "sequence": "INTEGER",
+                "parent_mft_entry": "INTEGER",
+                "parent_sequence": "INTEGER",
+                "file_name": "TEXT",
+                "path": "TEXT",
+                "path_source": "TEXT",
+                "unresolved_path": "TEXT",
+                "extension": "TEXT",
+                "size": "INTEGER",
+                "is_dir": "INTEGER",
+                "is_deleted": "INTEGER",
+                "is_ads": "INTEGER",
+                "has_ads": "INTEGER",
+                "created": "TEXT",
+                "modified": "TEXT",
+                "accessed": "TEXT",
+                "mft_modified": "TEXT",
+                "fn_created": "TEXT",
+                "fn_modified": "TEXT",
+                "fn_accessed": "TEXT",
+                "fn_mft_modified": "TEXT",
+                "timestomped": "INTEGER",
+                "usec_zeros": "INTEGER",
+                "copied": "INTEGER",
+                "security_id": "INTEGER",
+                "usn": "INTEGER",
+                "logfile_sequence_number": "INTEGER",
+                "reference_count": "INTEGER",
+                "name_type": "INTEGER",
+                "fn_attribute_id": "INTEGER",
+                "other_attribute_id": "INTEGER",
+                "si_flags": "INTEGER",
+                "reparse_target": "TEXT",
+                "object_id": "TEXT",
+                "zone_id_contents": "TEXT",
+                "resident_data_decoded": "TEXT",
+                "source_file": "TEXT",
+                "details": "TEXT",
+            },
+            # MFTECmd emits one row per (MFT entry x $FILE_NAME attribute x data stream).
+            # Keying on (mft_entry, sequence) alone collapses hard links and ADS rows --
+            # measured at 69,525 lost rows out of 788,693 on a real $MFT.  file_name is
+            # the identity of the hard link here, not an attribute value
+            # (docs/design/10-normalized-schema.md).
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "mft_entry",
+                "sequence",
+                "parent_mft_entry",
+                "file_name",
+                "other_attribute_id",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset(
+            {
+                "created",
+                "modified",
+                "accessed",
+                "mft_modified",
+                "fn_created",
+                "fn_modified",
+                "fn_accessed",
+                "fn_mft_modified",
+            },
+        ),
+        boolean_columns=frozenset({"is_dir", "is_deleted", "is_ads", "has_ads", "timestomped", "usec_zeros", "copied"}),
+        time_alternative="file_timeline",
+        default_fields=(
+            "mft_entry",
+            "sequence",
+            "path",
+            "path_source",
+            "file_name",
+            "extension",
+            "size",
+            "is_dir",
+            "is_deleted",
+            "created",
+            "modified",
+            "accessed",
+            "mft_modified",
+        ),
+        summarizable_fields=(
+            "extension",
+            "path_source",
+            "is_dir",
+            "is_deleted",
+            "is_ads",
+            "has_ads",
+            "timestomped",
+            "security_id",
+            "name_type",
+        ),
+    ),
+    CapabilitySpec(
+        name="file_timeline",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "time_kind": "TEXT",
+                "path": "TEXT",
+                "path_source": "TEXT",
+                "unresolved_path": "TEXT",
+                "size": "INTEGER",
+                "is_dir": "INTEGER",
+                "inode": "TEXT",
+                "source_file": "TEXT",
+                "row_index": "INTEGER",
+            },
+            # A row is told by the source row a time was taken from and which of its times it is; the time, the path (nullable) and
+            # the inode are attributes of that row (ADR-0139).
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "source_file",
+                "row_index",
+                "time_kind",
+            ),
+            json_columns=frozenset({"_partition"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_dir"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "action", "path", "path_source", "size", "is_dir"),
+        summarizable_fields=("time_kind", "action", "path_source", "is_dir"),
+    ),
+    CapabilitySpec(
+        name="usn_journal",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "usn": "INTEGER",
+                "name": "TEXT",
+                "extension": "TEXT",
+                "path": "TEXT",
+                "path_source": "TEXT",
+                "unresolved_path": "TEXT",
+                "mft_entry": "INTEGER",
+                "sequence": "INTEGER",
+                "parent_mft_entry": "INTEGER",
+                "parent_sequence": "INTEGER",
+                "update_reasons": "TEXT",
+                "file_attributes": "TEXT",
+                "is_dir": "INTEGER",
+                "security_id": "INTEGER",
+                "details": "TEXT",
+            },
+            # The USN is the record's offset inside one $J, so it is unique per journal.
+            unique_key=("_host_id", "_artifact_id", "_source", "usn"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_dir"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "action", "name", "path", "path_source", "update_reasons", "is_dir"),
+        summarizable_fields=("action", "extension", "path_source", "update_reasons", "file_attributes", "is_dir"),
+    ),
+    CapabilitySpec(
+        name="logfile_transactions",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "timestamp_max": "TEXT",
+                "timestamp_source": "TEXT",
+                "lsn": "INTEGER",
+                "lsn_first": "INTEGER",
+                "lsn_last": "INTEGER",
+                "transaction_id": "INTEGER",
+                "event": "TEXT",
+                "anomaly": "TEXT",
+                "file_name": "TEXT",
+                "old_file_name": "TEXT",
+                "path": "TEXT",
+                "path_source": "TEXT",
+                "old_path": "TEXT",
+                "is_dir": "INTEGER",
+                "mft_entry": "INTEGER",
+                "mft_entry_source": "TEXT",
+                "sequence": "INTEGER",
+                "sequence_source": "TEXT",
+                "parent_mft_entry": "INTEGER",
+                "parent_sequence": "INTEGER",
+                "attr_created": "TEXT",
+                "attr_modified": "TEXT",
+                "attr_mft_modified": "TEXT",
+                "attr_accessed": "TEXT",
+                "security_id": "INTEGER",
+                "old_security_id": "INTEGER",
+                "stream_name": "TEXT",
+                "reparse_tag": "TEXT",
+                "size": "INTEGER",
+                "old_size": "INTEGER",
+                "details": "TEXT",
+            },
+            # One log record can imply two events (a $STANDARD_INFORMATION write that changes the times and the
+            # attributes), so the LSN alone does not identify a row (docs/design/10-normalized-schema.md 10.6).
+            unique_key=("_host_id", "_artifact_id", "_source", "lsn", "event"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset(
+            {"timestamp", "timestamp_max", "attr_created", "attr_modified", "attr_mft_modified", "attr_accessed"},
+        ),
+        boolean_columns=frozenset({"is_dir"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "timestamp_source", "action", "event", "anomaly", "lsn", "file_name", "path", "mft_entry", "sequence"),
+        summarizable_fields=(
+            "action",
+            "event",
+            "anomaly",
+            "timestamp_source",
+            "path_source",
+            "mft_entry_source",
+            "sequence_source",
+            "is_dir",
+            "stream_name",
+            "reparse_tag",
+        ),
+    ),
+    CapabilitySpec(
+        name="logfile_records",
+        flat=FlatSchema(
+            # Entity-oriented: one row per $LogFile log record. The log records carry no time, so
+            # there is no time axis and action is always null (docs/design/10-normalized-schema.md 10.6).
+            columns={
+                "_partition": "TEXT",
+                "lsn": "INTEGER",
+                "previous_lsn": "INTEGER",
+                "undo_next_lsn": "INTEGER",
+                "transaction_id": "INTEGER",
+                "record_type": "TEXT",
+                "redo_operation": "TEXT",
+                "undo_operation": "TEXT",
+                "redo_length": "INTEGER",
+                "undo_length": "INTEGER",
+                "target_attribute": "INTEGER",
+                "target_vcn": "INTEGER",
+                "cluster_block_offset": "INTEGER",
+                "record_offset": "INTEGER",
+                "attribute_offset": "INTEGER",
+                "attribute_type": "TEXT",
+                "attribute_name": "TEXT",
+                "mft_entry": "INTEGER",
+                "mft_entry_source": "TEXT",
+                "sequence": "INTEGER",
+                "sequence_source": "TEXT",
+                "file_name": "TEXT",
+                "parent_mft_entry": "INTEGER",
+                "parent_sequence": "INTEGER",
+                "file_offset": "INTEGER",
+                "details": "TEXT",
+            },
+            # One row per log record, and an LSN names exactly one position in one lap of the log.
+            unique_key=("_host_id", "_artifact_id", "_source", "lsn"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        time_alternative="logfile_transactions",
+        default_fields=(
+            "lsn",
+            "transaction_id",
+            "redo_operation",
+            "undo_operation",
+            "attribute_type",
+            "attribute_name",
+            "mft_entry",
+            "sequence",
+            "file_name",
+        ),
+        summarizable_fields=(
+            "record_type",
+            "redo_operation",
+            "undo_operation",
+            "attribute_type",
+            "attribute_name",
+            "mft_entry_source",
+            "sequence_source",
+        ),
+    ),
+    CapabilitySpec(
+        name="ntfs_security_descriptors",
+        flat=FlatSchema(
+            # Reference table: security descriptors keyed by SecurityId, no time axis.
+            columns={
+                "_partition": "TEXT",
+                "security_id": "INTEGER",
+                "owner_sid": "TEXT",
+                "group_sid": "TEXT",
+                "control_flags": "TEXT",
+                "dacl_ace_count": "INTEGER",
+                "dacl_ace_types": "TEXT",
+                "sacl_ace_count": "INTEGER",
+                "sacl_ace_types": "TEXT",
+                "details": "TEXT",
+            },
+            unique_key=("_host_id", "_artifact_id", "_source", "security_id"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        default_fields=("security_id", "owner_sid", "group_sid", "dacl_ace_count", "dacl_ace_types"),
+        summarizable_fields=("owner_sid", "group_sid", "control_flags", "dacl_ace_types", "sacl_ace_types"),
+        evidence_derived=False,
+    ),
+    CapabilitySpec(
+        name="ntfs_security_aces",
+        flat=FlatSchema(
+            # Reference table: one row per ACE of a security descriptor, no time axis (ADR-0061).
+            columns={
+                "_partition": "TEXT",
+                "security_id": "INTEGER",
+                "acl": "TEXT",
+                "ace_index": "INTEGER",
+                "ace_type": "TEXT",
+                "ace_flags": "TEXT",
+                "access_mask": "INTEGER",
+                "access_rights": "TEXT",
+                "sid": "TEXT",
+                "details": "TEXT",
+            },
+            unique_key=("_host_id", "_artifact_id", "_source", "security_id", "acl", "ace_index"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        default_fields=("security_id", "acl", "ace_index", "ace_type", "ace_flags", "access_rights", "sid"),
+        summarizable_fields=("acl", "ace_type", "ace_flags", "access_rights", "sid"),
+        evidence_derived=False,
+    ),
+    CapabilitySpec(
+        name="volume_info",
+        flat=FlatSchema(
+            # Reference table: one row describing the volume the artifact came from.
+            columns={
+                "_partition": "TEXT",
+                "file_system": "TEXT",
+                "bytes_per_sector": "INTEGER",
+                "sectors_per_cluster": "INTEGER",
+                "cluster_size": "INTEGER",
+                "mft_entry_size": "INTEGER",
+                "index_entry_size": "INTEGER",
+                "total_sectors": "INTEGER",
+                "mft_cluster": "INTEGER",
+                "mft_mirror_cluster": "INTEGER",
+                "volume_serial": "TEXT",
+                "volume_serial_32": "TEXT",
+                "details": "TEXT",
+            },
+            # One volume per artifact, so the scoping columns are the whole key.
+            unique_key=("_host_id", "_artifact_id", "_source"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        default_fields=("file_system", "cluster_size", "total_sectors", "volume_serial"),
+        summarizable_fields=("file_system", "cluster_size"),
+        evidence_derived=False,
+    ),
+    CapabilitySpec(
+        name="wmi_subscriptions",
+        flat=FlatSchema(
+            # Entity-oriented: one row per WMI class instance.  action is always null --
+            # a subscription is a state that persists, not a point-in-time event
+            # (docs/design/10-normalized-schema.md 10.7).
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "record_type": "TEXT",
+                "namespace": "TEXT",
+                "class_name": "TEXT",
+                "instance_key": "TEXT",
+                "key_status": "TEXT",
+                "filter_name": "TEXT",
+                "filter_query": "TEXT",
+                "consumer_name": "TEXT",
+                # Kept apart from script_text rather than merged into one payload
+                # column: the two are different execution mechanisms, and filtering
+                # on one of them being present is itself an investigative question.
+                "command_line_template": "TEXT",
+                "script_text": "TEXT",
+                "creator_sid": "TEXT",
+                "is_bound": "INTEGER",
+                "details": "TEXT",
+            },
+            # instance_key rather than a name: __FilterToConsumerBinding has no Name
+            # property, so a name-based key would put NULL in every binding row and
+            # SQLite treats NULLs in a unique index as distinct -- the duplicate
+            # assertion would stop working for exactly the rows that matter.  Every
+            # CIM instance has an instance_key and it is never NULL: a class defining
+            # no key properties gets "default", and an instance whose key could not be
+            # decoded gets a provisional identity unique to its stored bytes rather
+            # than a shared constant that would merge it with the next such instance
+            # (docs/design/10-normalized-schema.md 10.7, docs/adr/0020-*).
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "namespace",
+                "class_name",
+                "instance_key",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_bound"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        # filter_query, command_line_template and script_text are large but stay in:
+        # "which WQL fires and what does it run" is the only reason to read this
+        # capability, and omitting them guarantees a second call.
+        default_fields=(
+            "timestamp",
+            "record_type",
+            "namespace",
+            "class_name",
+            "filter_name",
+            "filter_query",
+            "consumer_name",
+            "command_line_template",
+            "script_text",
+            "is_bound",
+        ),
+        summarizable_fields=(
+            "record_type",
+            "namespace",
+            "class_name",
+            "consumer_name",
+            "creator_sid",
+            "is_bound",
+            "key_status",
+        ),
+    ),
+    CapabilitySpec(
+        name="ccm_recently_used_apps",
+        flat=FlatSchema(
+            # Execution-oriented: one row per CCM_RecentlyUsedApps instance, action always
+            # EXECUTE.  path is derived from folder_path and file_name so the row can be
+            # joined to amcache_file_entries.full_path and prefetch_execution.detected_full_path;
+            # GROUP BY works on stored values, so the join key has to exist as a column
+            # (docs/design/10-normalized-schema.md 10.7).
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "namespace": "TEXT",
+                "instance_key": "TEXT",
+                "key_status": "TEXT",
+                "path": "TEXT",
+                "folder_path": "TEXT",
+                "file_name": "TEXT",
+                "original_file_name": "TEXT",
+                "last_user_name": "TEXT",
+                "launch_count": "INTEGER",
+                "size": "INTEGER",
+                "file_version": "TEXT",
+                "product_name": "TEXT",
+                "product_version": "TEXT",
+                "company_name": "TEXT",
+                "file_description": "TEXT",
+                "details": "TEXT",
+            },
+            # Same reasoning as above, minus class_name: this capability extracts one class,
+            # so that column would contribute the same value to every key.
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "namespace",
+                "instance_key",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "path",
+            "last_user_name",
+            "launch_count",
+            "original_file_name",
+            "product_name",
+            "company_name",
+            "action",
+        ),
+        summarizable_fields=(
+            "folder_path",
+            "file_name",
+            "original_file_name",
+            "last_user_name",
+            "product_name",
+            "company_name",
+            "file_description",
+        ),
+    ),
+    CapabilitySpec(
+        name="recentfilecache_entries",
+        flat=FlatSchema(
+            # One row per recorded path. The file records no time, so there is no time axis and action is null.
+            columns={
+                "_partition": "TEXT",
+                "path": "TEXT",
+                "entry_index": "INTEGER",
+                "source_file": "TEXT",
+                "details": "TEXT",
+            },
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "source_file",
+                "entry_index",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        default_fields=("path", "entry_index", "source_file"),
+        summarizable_fields=("source_file", "path"),
+    ),
+    CapabilitySpec(
+        name="recycle_bin_entries",
+        flat=FlatSchema(
+            # One row per deletion, action DELETE at the time the item was moved to the Recycle Bin.
+            columns={
+                "_partition": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "original_path": "TEXT",
+                "size": "INTEGER",
+                "format": "TEXT",
+                "sid": "TEXT",
+                "content_name": "TEXT",
+                "record_index": "INTEGER",
+                "drive_number": "INTEGER",
+                "record_offset": "INTEGER",
+                "source_file": "TEXT",
+                "details": "TEXT",
+            },
+            # A $I file holds one record at offset 0; an INFO2 file holds many, told apart by their offset.
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "source_file",
+                "record_offset",
+            ),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "action", "original_path", "size", "format", "sid", "content_name", "source_file"),
+        summarizable_fields=("source_file", "sid", "format"),
+    ),
+    CapabilitySpec(
+        name="binary_strings",
+        flat=FlatSchema(
+            # One row per scanned file: its path inside the artifact and the raw TSV that holds its strings. No time, no ``_partition`` (10.10).
+            columns={
+                "file": "TEXT",
+                "raw_file": "TEXT",
+                "raw_size": "INTEGER",
+                "string_count": "INTEGER",
+                "offset_space": "TEXT",
+                "container": "TEXT",
+                "owners_file": "TEXT",
+                "owners_size": "INTEGER",
+            },
+            # One row per scanned file; its strings stay in the pstrings output (10.10).
+            unique_key=(
+                "_host_id",
+                "_artifact_id",
+                "_source",
+                "file",
+                "offset_space",
+            ),
+            json_columns=frozenset(),
+        ),
+        default_fields=("file", "string_count", "raw_size", "offset_space", "container"),
+        summarizable_fields=("file",),
+    ),
+    CapabilitySpec(
+        name="prefetch_execution",
+        child=PREFETCH_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "executable_name", "detected_full_path", "run_count", "size"),
+        summarizable_fields=("time_kind", "executable_name", "detected_full_path"),
+    ),
+    CapabilitySpec(
+        name="lnk_access",
+        child=LNK_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "time_kind",
+            "action",
+            "local_path",
+            "target_id_path",
+            "arguments",
+            "working_directory",
+            "machine_id",
+            "source_file",
+        ),
+        summarizable_fields=("time_kind", "local_path", "working_directory", "volume_serial", "volume_label", "machine_id", "mac_addr"),
+    ),
+    CapabilitySpec(
+        name="jumplist_access",
+        child=JUMPLIST_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"pin_status"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "time_kind",
+            "action",
+            "app_id",
+            "app_id_description",
+            "entry_type",
+            "entry_name",
+            "local_path",
+            "target_id_path",
+            "arguments",
+            "source_file",
+        ),
+        summarizable_fields=(
+            "time_kind",
+            "app_id",
+            "app_id_description",
+            "entry_type",
+            "pin_status",
+            "machine_id",
+            "mac_addr",
+            "destlist_hostname",
+            "destlist_mac_addr",
+            "volume_serial",
+            "volume_label",
+        ),
+    ),
+    CapabilitySpec(
+        name="shellbag_access",
+        child=_SHELLBAG_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "named_path", "item_type", "mru_position", "source_file"),
+        summarizable_fields=("source_file", "time_kind", "item_type", "name", "guid_name", "guid_name_source", "mru_position"),
+    ),
+)
+
+
+def _declared() -> dict[str, CapabilitySpec]:
+    specs: dict[str, CapabilitySpec] = {}
+    for spec in (*memory_specs(), *srum_specs(), *browser_specs(), *mpfs_specs(), *ual_specs(), *amcache_specs(), *_HAND_DECLARED):
+        if spec.name in specs:
+            msg = f"capability {spec.name!r} is declared twice"
+            raise ValueError(msg)
+        specs[spec.name] = spec
+    return specs
+
+
+#: Capability name -> its declaration, for every capability.
+CAPABILITY_SPECS: MappingProxyType[str, CapabilitySpec] = MappingProxyType(_declared())

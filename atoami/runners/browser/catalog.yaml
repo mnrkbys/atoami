@@ -1,0 +1,2060 @@
+# The browser capabilities BrowserRunner knows (docs/design/10-normalized-schema.md 10.11, ADR-0093).
+#
+# Written by hand from the union of the columns of Chrome 124-133 and Edge 125-127 (a Windows 10 image, 2026-10) and
+# Firefox (places.sqlite version 41, 2018). Columns are in the order the databases give them.
+#
+# A column is {source, name, type, time}:
+#   source  the SQLite column or the JSON key path ("." separated). A column without a source is derived: the runner
+#           fills it (a join of several rows, a position in a tree) and a name is required.
+#   name    the capability column; the snake_case of the source when left out.
+#   type    INTEGER / REAL / TEXT / BLOB. A BLOB is stored as lowercase hexadecimal text.
+#   json    true for a TEXT column holding a JSON object or array (no default projection, filter or aggregation axis).
+#   time    webkit_us / unix_us / unix_ms / unix_s: the encoding of an instant (10.11「列の変換規則」).
+#   An snss capability (the Chromium session files) has no source for any column: its values come from the reader
+#   (snss.py) by the column's name, in the order of the table of 10.11「Chromiumのセッション」.
+# join:    a column of another table of the same database. The table is listed in joins, {table, local, remote}: a row of
+#          the main table is joined to the row of that table whose `remote` equals its `local` (a left join).
+capabilities:
+  # ---- Chromium ----
+  - capability: chromium_visits
+    engine: chromium
+    files: [History]
+    format: sqlite
+    table: visits
+    joins:
+      - {table: urls, local: url, remote: id}
+      - {table: visit_source, local: id, remote: id}
+    columns:
+      - {source: id, name: visit_id, type: INTEGER}
+      - {source: url, name: url_id, type: INTEGER}
+      - {source: visit_time, type: INTEGER, time: webkit_us}
+      - {source: from_visit, type: INTEGER}
+      - {source: external_referrer_url, type: TEXT}
+      - {source: transition, type: INTEGER}
+      - {source: segment_id, type: INTEGER}
+      - {source: visit_duration, type: INTEGER}
+      - {source: incremented_omnibox_typed_score, type: INTEGER}
+      - {source: opener_visit, type: INTEGER}
+      - {source: originator_cache_guid, type: TEXT}
+      - {source: originator_visit_id, type: INTEGER}
+      - {source: originator_from_visit, type: INTEGER}
+      - {source: originator_opener_visit, type: INTEGER}
+      - {source: is_known_to_sync, type: INTEGER}
+      - {source: consider_for_ntp_most_visited, type: INTEGER}
+      - {source: visited_link_id, type: INTEGER}
+      - {source: app_id, type: TEXT}
+      - {source: url, type: TEXT, join: urls}
+      - {source: title, type: TEXT, join: urls}
+      - {source: source, name: visit_source, type: INTEGER, join: visit_source}
+    default_fields: [visit_time, url, title, transition, from_visit, visit_duration]
+    summarizable_fields: [transition, visit_source]
+
+  # The visits whose URL a search rule matches, with the term (ADR-0126). The rules are search_engines.yaml.
+  - capability: chromium_url_search_terms
+    engine: chromium
+    files: [History]
+    format: url_search
+    table: visits
+    joins:
+      - {table: urls, local: url, remote: id}
+    columns:
+      - {source: id, name: visit_id, type: INTEGER}
+      - {source: visit_time, type: INTEGER, time: webkit_us}
+      - {source: transition, type: INTEGER}
+      - {source: url, type: TEXT, join: urls}
+      - {source: title, type: TEXT, join: urls}
+      - {name: engine, type: TEXT}
+      - {name: search_parameter, type: TEXT}
+      - {name: search_term, type: TEXT}
+    default_fields: [visit_time, engine, search_term, url]
+    summarizable_fields: [engine, search_term]
+
+  - capability: chromium_urls
+    engine: chromium
+    files: [History]
+    format: sqlite
+    table: urls
+    columns:
+      - {source: id, name: url_id, type: INTEGER}
+      - {source: url, type: TEXT}
+      - {source: title, type: TEXT}
+      - {source: visit_count, type: INTEGER}
+      - {source: typed_count, type: INTEGER}
+      - {source: last_visit_time, type: INTEGER, time: webkit_us}
+      - {source: hidden, type: INTEGER}
+      - {source: favicon_id, type: INTEGER}
+    default_fields: [last_visit_time, url, title, visit_count, typed_count]
+    summarizable_fields: [hidden]
+
+  - capability: chromium_downloads
+    engine: chromium
+    files: [History]
+    format: sqlite
+    table: downloads
+    columns:
+      - {source: id, name: download_id, type: INTEGER}
+      - {source: guid, type: TEXT}
+      - {source: current_path, type: TEXT}
+      - {source: target_path, type: TEXT}
+      - {source: start_time, type: INTEGER, time: webkit_us, meaning: 'ダウンロードを開始した時刻（`start_time`）。後から変わらない'}
+      - {source: received_bytes, type: INTEGER}
+      - {source: total_bytes, type: INTEGER}
+      - {source: state, type: INTEGER}
+      - {source: danger_type, type: INTEGER}
+      - {source: interrupt_reason, type: INTEGER}
+      - {source: hash, type: BLOB}
+      - {source: end_time, type: INTEGER, time: webkit_us, meaning: 'ダウンロードが完了とされた時刻（`end_time`）。完了していなければ0で、時刻なし'}
+      - {source: opened, type: INTEGER}
+      - {source: last_access_time, type: INTEGER, time: webkit_us, meaning: 'ダウンロードしたファイルを最後に開いた時刻（`last_access_time`）。一度も開いていなければ0で、時刻なし。古い版のファイルには列がない'}
+      - {source: transient, type: INTEGER}
+      - {source: referrer, type: TEXT}
+      - {source: site_url, type: TEXT}
+      - {source: embedder_download_data, type: TEXT}
+      - {source: tab_url, type: TEXT}
+      - {source: tab_referrer_url, type: TEXT}
+      - {source: http_method, type: TEXT}
+      - {source: by_ext_id, type: TEXT}
+      - {source: by_ext_name, type: TEXT}
+      - {source: by_web_app_id, type: TEXT}
+      - {source: etag, type: TEXT}
+      - {source: last_modified, type: TEXT}
+      - {source: mime_type, type: TEXT}
+      - {source: original_mime_type, type: TEXT}
+      - {name: url_chain, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, target_path, tab_url, total_bytes, state, danger_type]
+    summarizable_fields: [state, danger_type, interrupt_reason, mime_type, by_ext_id]
+
+  - capability: chromium_search_terms
+    engine: chromium
+    files: [History]
+    format: sqlite
+    table: keyword_search_terms
+    joins:
+      - {table: urls, local: url_id, remote: id}
+    columns:
+      - {source: keyword_id, type: INTEGER}
+      - {source: url_id, type: INTEGER}
+      - {source: term, type: TEXT}
+      - {source: normalized_term, type: TEXT}
+      - {source: lower_term, type: TEXT}
+      - {source: url, type: TEXT, join: urls}
+      - {source: title, type: TEXT, join: urls}
+    default_fields: [term, url]
+    summarizable_fields: [keyword_id]
+
+  - capability: chromium_cookies
+    engine: chromium
+    files: [Network/Cookies, Cookies, Extension Cookies]
+    format: sqlite
+    table: cookies
+    columns:
+      - {source: creation_utc, type: INTEGER, time: webkit_us, meaning: 'Cookieを作った時刻（`creation_utc`）。更新しても引き継がれる'}
+      - {source: host_key, type: TEXT}
+      - {source: top_frame_site_key, type: TEXT}
+      - {source: name, type: TEXT}
+      - {source: value, type: TEXT}
+      - {source: encrypted_value, type: BLOB}
+      - {source: path, type: TEXT}
+      - {source: expires_utc, type: INTEGER, time: webkit_us, meaning: 'Cookieの有効期限（`expires_utc`）。出来事の時刻ではない。セッションCookieは0で、保存時に最大400日先へ丸められる'}
+      - {source: is_secure, type: INTEGER}
+      - {source: is_httponly, type: INTEGER}
+      - {source: last_access_utc, type: INTEGER, time: webkit_us, meaning: 'Cookieを最後に使った時刻（`last_access_utc`）。更新は最短60秒の間隔'}
+      - {source: has_expires, type: INTEGER}
+      - {source: is_persistent, type: INTEGER}
+      - {source: priority, type: INTEGER}
+      - {source: samesite, type: INTEGER}
+      - {source: source_scheme, type: INTEGER}
+      - {source: source_port, type: INTEGER}
+      - {source: last_update_utc, type: INTEGER, time: webkit_us, meaning: 'Cookieの値を最後に更新した時刻（`last_update_utc`）。0は未更新。版18以降の列'}
+      - {source: source_type, type: INTEGER}
+      - {source: has_cross_site_ancestor, type: INTEGER}
+      - {source: is_edgelegacycookie, type: INTEGER}
+      - {source: browser_provenance, type: INTEGER}
+      - {source: secure, type: INTEGER}
+      - {source: httponly, type: INTEGER}
+      - {source: persistent, type: INTEGER}
+      - {source: firstpartyonly, type: INTEGER}
+      - {name: decrypted_value, type: TEXT}
+    default_fields: [timestamp, time_kind, host_key, name, path]
+    summarizable_fields: [host_key, is_secure, is_httponly, samesite, source_scheme]
+
+  - capability: chromium_logins
+    engine: chromium
+    files: [Login Data, Login Data For Account]
+    format: sqlite
+    table: logins
+    columns:
+      - {source: origin_url, type: TEXT}
+      - {source: action_url, type: TEXT}
+      - {source: username_element, type: TEXT}
+      - {source: username_value, type: TEXT}
+      - {source: password_element, type: TEXT}
+      - {source: password_value, type: BLOB}
+      - {source: submit_element, type: TEXT}
+      - {source: signon_realm, type: TEXT}
+      - {source: date_created, type: INTEGER, time: webkit_us, meaning: 'ログインをChromeが保存した時刻（`date_created`）'}
+      - {source: blacklisted_by_user, type: INTEGER}
+      - {source: scheme, type: INTEGER}
+      - {source: password_type, type: INTEGER}
+      - {source: times_used, type: INTEGER}
+      - {source: form_data, type: BLOB}
+      - {source: display_name, type: TEXT}
+      - {source: icon_url, type: TEXT}
+      - {source: federation_url, type: TEXT}
+      - {source: skip_zero_click, type: INTEGER}
+      - {source: generation_upload_status, type: INTEGER}
+      - {source: possible_username_pairs, type: BLOB}
+      - {source: id, name: login_id, type: INTEGER}
+      - {source: date_last_used, type: INTEGER, time: webkit_us, meaning: 'ログインを最後に使った時刻（`date_last_used`）。フォームの送信に成功した後に更新され、既定は`date_created`'}
+      - {source: moving_blocked_for, type: BLOB}
+      - {source: date_password_modified, type: INTEGER, time: webkit_us, meaning: 'パスワードの値を最後に変えた時刻（`date_password_modified`）。古い資格情報では未設定のことがある'}
+      - {source: sender_email, type: TEXT}
+      - {source: sender_name, type: TEXT}
+      - {source: date_received, type: INTEGER, time: webkit_us, meaning: '共有機能で他の利用者からパスワードを受け取った時刻（`date_received`）。共有されたもの以外は空'}
+      - {source: sharing_notification_displayed, type: INTEGER}
+      - {source: keychain_identifier, type: BLOB}
+      - {source: sender_profile_image_url, type: TEXT}
+      - {source: preferred, type: INTEGER}
+      - {source: date_synced, type: INTEGER}
+      - {source: possible_usernames, type: BLOB}
+      - {source: actor_login_approved, type: INTEGER}
+      - {source: date_last_filled, type: INTEGER, time: webkit_us, meaning: 'ログインをサイトのフォームへ入力した時刻（`date_last_filled`）。送信の成否は問わない。版42以降の列'}
+      - {name: decrypted_password, type: TEXT}
+    default_fields: [timestamp, time_kind, origin_url, username_value, times_used, blacklisted_by_user]
+    summarizable_fields: [signon_realm, scheme, password_type, blacklisted_by_user]
+
+  - capability: chromium_autofill
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    table: autofill
+    columns:
+      - {source: name, type: TEXT}
+      - {source: value, type: TEXT}
+      - {source: value_lower, type: TEXT}
+      - {source: date_created, type: INTEGER, time: unix_s, meaning: 'その入力値を利用者が最初に入力した日時（`date_created`）'}
+      - {source: date_last_used, type: INTEGER, time: unix_s, meaning: 'その入力値を利用者が最後に入力した日時（`date_last_used`）'}
+      - {source: count, type: INTEGER}
+    default_fields: [timestamp, time_kind, name, value, count]
+    summarizable_fields: [name]
+
+  - capability: chromium_credit_cards
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    table: credit_cards
+    columns:
+      - {source: guid, type: TEXT}
+      - {source: name_on_card, type: TEXT}
+      - {source: expiration_month, type: INTEGER}
+      - {source: expiration_year, type: INTEGER}
+      - {source: card_number_encrypted, type: BLOB}
+      - {source: date_modified, type: INTEGER, time: unix_s, meaning: 'カードの項目を最後に変更した時刻（`date_modified`）'}
+      - {source: origin, type: TEXT}
+      - {source: is_user_confirmed, type: INTEGER}
+      - {source: use_count, type: INTEGER}
+      - {source: use_date, type: INTEGER, time: unix_s, meaning: 'カードをフォームの入力に最後に使った時刻（`use_date`）。版61以降の列'}
+      - {source: billing_address_id, type: TEXT}
+      - {source: nickname, type: TEXT}
+      - {name: decrypted_card_number, type: TEXT}
+    default_fields: [timestamp, time_kind, name_on_card, expiration_month, expiration_year, origin, is_user_confirmed]
+    summarizable_fields: [origin, is_user_confirmed, expiration_year]
+
+  - capability: chromium_bookmarks
+    engine: chromium
+    # Plaintext files, and the encrypted ones the runner opens with the profile's key (ADR-0147). Bookmarks.msbak is Edge's own copy.
+    files:
+      - Bookmarks
+      - Bookmarks.bak
+      - Bookmarks.msbak
+      - AccountBookmarks
+      - EncryptedBookmarks2
+      - EncryptedBookmarks2.bak
+      - EncryptedAccountBookmarks2
+      - EncryptedBookmarks
+      - EncryptedBookmarks.bak
+      - EncryptedAccountBookmarks
+    format: json
+    columns:
+      - {source: id, name: node_id, type: TEXT}
+      - {name: parent_id, type: TEXT}
+      - {name: root, type: TEXT}
+      - {name: position, type: INTEGER}
+      - {source: type, type: TEXT}
+      - {source: name, type: TEXT}
+      - {source: url, type: TEXT}
+      - {source: guid, type: TEXT}
+      - {source: meta_info, type: TEXT, json: true}
+      - {source: date_added, type: TEXT, time: webkit_us, meaning: 'ノード（ブックマークまたはフォルダ）を追加した時刻（`date_added`）'}
+      - {source: date_last_used, type: TEXT, time: webkit_us, meaning: 'ブックマークを最後に開いた時刻（`date_last_used`）。URLだけが対象で、フォルダは0で時刻なし'}
+      - {source: date_modified, type: TEXT, time: webkit_us, meaning: 'フォルダの中身を最後に変えた時刻（`date_modified`）。フォルダにだけある'}
+    default_fields: [timestamp, time_kind, type, name, url, root]
+    summarizable_fields: [root, type]
+
+  - capability: chromium_extensions
+    engine: chromium
+    files: [Secure Preferences, Preferences]
+    format: json
+    columns:
+      - {name: extension_id, type: TEXT}
+      - {name: name, type: TEXT}
+      - {name: version, type: TEXT}
+      - {name: description, type: TEXT}
+      - {name: manifest_source, type: TEXT}
+      - {source: location, type: INTEGER}
+      - {source: state, type: INTEGER}
+      - {source: disable_reasons, type: TEXT, json: true}
+      - {source: from_webstore, type: INTEGER}
+      - {source: was_installed_by_default, type: INTEGER}
+      - {source: was_installed_by_oem, type: INTEGER}
+      - {source: path, type: TEXT}
+      - {name: permissions, type: TEXT, json: true}
+      - {source: install_time, type: TEXT, time: webkit_us, meaning: '拡張機能を導入した時刻（`install_time`）。古い版のChromiumだけが書き、導入・更新のたびに書き直される。新しい版は書かない'}
+      - {source: first_install_time, type: TEXT, time: webkit_us, meaning: '拡張機能を最初に導入した時刻（`first_install_time`）。更新では書き換わらず、削除すると消える'}
+      - {source: last_update_time, type: TEXT, time: webkit_us, meaning: '拡張機能を最後に導入・更新した時刻（`last_update_time`）'}
+    default_fields: [timestamp, time_kind, extension_id, name, version, location, state, from_webstore]
+    summarizable_fields: [location, state, from_webstore, manifest_source]
+
+  - capability: chromium_profiles
+    engine: chromium
+    scope: root
+    files: [Local State]
+    format: json
+    columns:
+      - {source: name, type: TEXT}
+      - {source: user_name, type: TEXT}
+      - {source: gaia_name, type: TEXT}
+      - {source: gaia_given_name, type: TEXT}
+      - {source: gaia_id, type: TEXT}
+      - {source: hosted_domain, type: TEXT}
+      - {source: is_using_default_name, type: INTEGER}
+      - {source: is_ephemeral, type: INTEGER}
+      - {source: is_consented_primary_account, type: INTEGER}
+      - {name: is_last_used, type: INTEGER}
+      - {source: active_time, type: REAL, time: unix_s}
+    default_fields: [active_time, name, user_name, gaia_name, is_last_used]
+    summarizable_fields: [is_last_used, is_ephemeral]
+
+  - capability: chromium_shortcuts
+    engine: chromium
+    files: [Shortcuts]
+    format: sqlite
+    table: omni_box_shortcuts
+    columns:
+      - {source: id, name: shortcut_id, type: TEXT}
+      - {source: text, type: TEXT}
+      - {source: fill_into_edit, type: TEXT}
+      - {source: url, type: TEXT}
+      - {source: contents, type: TEXT}
+      - {source: contents_class, type: TEXT}
+      - {source: description, type: TEXT}
+      - {source: description_class, type: TEXT}
+      - {source: transition, type: INTEGER}
+      - {source: type, type: INTEGER}
+      - {source: keyword, type: TEXT}
+      - {source: last_access_time, type: INTEGER, time: webkit_us}
+      - {source: number_of_hits, type: INTEGER}
+      - {source: document_type, type: INTEGER}
+    default_fields: [last_access_time, text, url, contents, number_of_hits]
+    summarizable_fields: [transition, type, keyword]
+
+  - capability: chromium_top_sites
+    engine: chromium
+    files: [Top Sites]
+    format: sqlite
+    table: top_sites
+    table_versions: {since: 4}
+    columns:
+      - {source: url, type: TEXT}
+      - {source: url_rank, type: INTEGER}
+      - {source: title, type: TEXT}
+    default_fields: [url_rank, url, title]
+    summarizable_fields: []
+
+  # The table of version 3 and earlier (Chrome 72 and earlier), which Chrome 73 copied to top_sites and dropped (ADR-0159).
+  - capability: chromium_top_sites_thumbnails
+    engine: chromium
+    files: [Top Sites]
+    format: sqlite
+    table: thumbnails
+    table_versions: {before: 4}
+    columns:
+      - {source: url, type: TEXT}
+      - {source: url_rank, type: INTEGER}
+      - {source: title, type: TEXT}
+      - {source: thumbnail, type: BLOB}
+      - {source: redirects, type: TEXT}
+      - {source: boring_score, type: REAL}
+      - {source: good_clipping, type: INTEGER}
+      - {source: at_top, type: INTEGER}
+      - {source: last_updated, type: INTEGER, time: webkit_us, meaning: 'サムネイルを最後に更新（撮影）した時刻（`last_updated`）'}
+      - {source: load_completed, type: INTEGER}
+      - {source: last_forced, type: INTEGER, time: webkit_us, meaning: '強制サムネイルを最後に強制した時刻（`last_forced`）。強制でない行は0で、時刻なし'}
+    default_fields: [timestamp, time_kind, url_rank, url, title]
+    summarizable_fields: []
+
+  - capability: chromium_favicons
+    engine: chromium
+    files: [Favicons]
+    format: sqlite
+    table: icon_mapping
+    joins:
+      - {table: favicons, local: icon_id, remote: id}
+    columns:
+      - {source: id, name: mapping_id, type: INTEGER}
+      - {source: page_url, type: TEXT}
+      - {source: icon_id, type: INTEGER}
+      - {source: page_url_type, type: INTEGER}
+      - {source: url, name: icon_url, type: TEXT, join: favicons}
+      - {source: icon_type, type: INTEGER, join: favicons}
+    default_fields: [page_url, icon_url, icon_type]
+    summarizable_fields: [icon_type, page_url_type]
+
+  - capability: chromium_favicon_bitmaps
+    engine: chromium
+    files: [Favicons]
+    format: sqlite
+    table: favicon_bitmaps
+    joins:
+      - {table: favicons, local: icon_id, remote: id}
+    columns:
+      - {source: id, name: bitmap_id, type: INTEGER}
+      - {source: icon_id, type: INTEGER}
+      - {source: last_updated, type: INTEGER, time: webkit_us, meaning: 'アイコンをテーブルへ入れた（取得した）時刻（`last_updated`）。0は期限切れの扱いで、ON_DEMANDの画像は常に0'}
+      - {source: image_data, type: BLOB}
+      - {source: width, type: INTEGER}
+      - {source: height, type: INTEGER}
+      - {source: last_requested, type: INTEGER, time: webkit_us, meaning: 'アイコンを最後に要求した時刻（`last_requested`）。ON_DEMANDの画像だけが持ち、ほかは0'}
+      - {source: url, name: icon_url, type: TEXT, join: favicons}
+      - {source: icon_type, type: INTEGER, join: favicons}
+    default_fields: [timestamp, time_kind, icon_url, width, height]
+    summarizable_fields: [icon_type, width]
+
+  - capability: chromium_network_action_predictor
+    engine: chromium
+    files: [Network Action Predictor]
+    format: sqlite
+    table: network_action_predictor
+    columns:
+      - {source: id, name: predictor_id, type: TEXT}
+      - {source: user_text, type: TEXT}
+      - {source: url, type: TEXT}
+      - {source: number_of_hits, type: INTEGER}
+      - {source: number_of_misses, type: INTEGER}
+    default_fields: [user_text, url, number_of_hits, number_of_misses]
+    summarizable_fields: [user_text, url]
+
+  # The union of the columns of versions 1-11. A column renamed by a version is listed under both names.
+  - capability: chromium_dips_bounces
+    engine: chromium
+    files: [DIPS]
+    format: sqlite
+    table: bounces
+    columns:
+      - {source: site, type: TEXT}
+      - {source: first_site_storage_time, type: INTEGER, time: webkit_us, meaning: 'サイトがストレージ（Cookie等）へ書いた最初の時刻。版9まで'}
+      - {source: last_site_storage_time, type: INTEGER, time: webkit_us, meaning: 'サイトがストレージ（Cookie等）へ書いた最後の時刻。版9まで'}
+      - {source: first_user_interaction_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトで利用者が操作した最初の時刻。後の版では`first_user_activation_time`に改名された'}
+      - {source: last_user_interaction_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトで利用者が操作した最後の時刻。後の版では`last_user_activation_time`に改名された'}
+      - {source: first_user_activation_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトで利用者が操作（ユーザーアクティベーション）した最初の時刻'}
+      - {source: last_user_activation_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトで利用者が操作（ユーザーアクティベーション）した最後の時刻'}
+      - {source: first_stateful_bounce_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトを経由する転送のうち、そのサイトがストレージへ書いていたものの最初の時刻。版9まで'}
+      - {source: last_stateful_bounce_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトを経由する転送のうち、そのサイトがストレージへ書いていたものの最後の時刻。版9まで'}
+      - {source: first_stateless_bounce_time, type: INTEGER, time: webkit_us, meaning: 'ストレージへ書かない転送の最初の時刻。版1のみで、版2への移行で全転送の時刻に置き換わる'}
+      - {source: last_stateless_bounce_time, type: INTEGER, time: webkit_us, meaning: 'ストレージへ書かない転送の最後の時刻。版1のみで、版2への移行で全転送の時刻に置き換わる'}
+      - {source: first_bounce_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトを経由する転送（ストレージへ書いたものも書かないものも）の最初の時刻'}
+      - {source: last_bounce_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトを経由する転送（ストレージへ書いたものも書かないものも）の最後の時刻'}
+      - {source: first_web_authn_assertion_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトでWebAuthnの認証（assertion）が成功した最初の時刻。失敗は数えない'}
+      - {source: last_web_authn_assertion_time, type: INTEGER, time: webkit_us, meaning: 'そのサイトでWebAuthnの認証（assertion）が成功した最後の時刻。失敗は数えない'}
+    default_fields: [timestamp, time_kind, site]
+    summarizable_fields: [site]
+
+  - capability: chromium_dips_popups
+    engine: chromium
+    files: [DIPS]
+    format: sqlite
+    table: popups
+    columns:
+      - {source: opener_site, type: TEXT}
+      - {source: popup_site, type: TEXT}
+      - {source: access_id, type: INTEGER}
+      - {source: last_popup_time, type: INTEGER, time: webkit_us}
+      - {source: is_current_interaction, type: INTEGER}
+      - {source: is_authentication_interaction, type: INTEGER}
+    default_fields: [last_popup_time, opener_site, popup_site, is_authentication_interaction]
+    summarizable_fields: [opener_site, popup_site, is_authentication_interaction]
+
+  # Chromium made the times of version 77 and later WebKit microseconds; before it they were Unix seconds.
+  - capability: chromium_keywords
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    table: keywords
+    columns:
+      - {source: id, name: keyword_id, type: INTEGER}
+      - {source: short_name, type: TEXT}
+      - {source: keyword, type: TEXT}
+      - {source: favicon_url, type: TEXT}
+      - {source: url, type: TEXT}
+      - {source: show_in_default_list, type: INTEGER}
+      - {source: safe_for_autoreplace, type: INTEGER}
+      - {source: originating_url, type: TEXT}
+      - {source: date_created, type: INTEGER, time: webkit_us, time_before: {version: 77, time: unix_s}, meaning: '検索エンジンの項目を作った日時（`date_created`）。追跡を始める前の項目は0で、時刻なし'}
+      - {source: usage_count, type: INTEGER}
+      - {source: input_encodings, type: TEXT}
+      - {source: suggest_url, type: TEXT}
+      - {source: prepopulate_id, type: INTEGER}
+      - {source: created_by_policy, type: INTEGER}
+      - {source: instant_url, type: TEXT}
+      - {source: last_modified, type: INTEGER, time: webkit_us, time_before: {version: 77, time: unix_s}, meaning: '利用者が作成後に項目を最後に変更した日時（`last_modified`）。0のことがある'}
+      - {source: sync_guid, type: TEXT}
+      - {source: alternate_urls, type: TEXT}
+      - {source: search_terms_replacement_key, type: TEXT}
+      - {source: image_url, type: TEXT}
+      - {source: search_url_post_params, type: TEXT}
+      - {source: suggest_url_post_params, type: TEXT}
+      - {source: instant_url_post_params, type: TEXT}
+      - {source: image_url_post_params, type: TEXT}
+      - {source: new_tab_url, type: TEXT}
+      - {source: last_visited, type: INTEGER, time: webkit_us, time_before: {version: 77, time: unix_s}, meaning: 'その検索エンジンを最後に使った（訪れた）日時（`last_visited`）。一度も使っていなければ0で、時刻なし'}
+      - {source: created_from_play_api, type: INTEGER}
+      - {source: is_active, type: INTEGER}
+      - {source: starter_pack_id, type: INTEGER}
+      - {source: enforced_by_policy, type: INTEGER}
+      - {source: featured_by_policy, type: INTEGER}
+      - {source: url_hash, type: BLOB}
+    default_fields: [timestamp, time_kind, short_name, keyword, url, usage_count]
+    summarizable_fields: [prepopulate_id, created_by_policy, is_active, starter_pack_id]
+
+  # The four tables of the same shape: version 134's addresses, the two stores of versions 107 to 133, and Edge's (ADR-0122, ADR-0144).
+  - capability: chromium_addresses
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    tables: [addresses, local_addresses, contact_info, edge_server_addresses]
+    table_versions: {since: 107}
+    columns:
+      - {source: guid, type: TEXT}
+      - {source: use_count, type: INTEGER}
+      - {source: use_date, type: INTEGER, time: unix_s, meaning: '住所をフォームの入力に最後に使った時刻（`use_date`）'}
+      - {source: date_modified, type: INTEGER, time: unix_s, meaning: '住所を最後に変更した時刻（`date_modified`）'}
+      - {source: use_date2, type: INTEGER, time: unix_s, meaning: '住所の2番目に新しい使用時刻（`use_date2`）。版132から144のファイルだけが持ち、使用が1回なら空'}
+      - {source: use_date3, type: INTEGER, time: unix_s, meaning: '住所の3番目に新しい使用時刻（`use_date3`）。版132から144のファイルだけが持ち、使用が2回以下なら空'}
+      - {source: language_code, type: TEXT}
+      - {source: label, type: TEXT}
+      - {source: initial_creator_id, type: INTEGER}
+      - {source: last_modifier_id, type: INTEGER}
+      - {source: record_type, type: INTEGER}
+      - {source: profile_category, type: INTEGER}
+      - {source: validity_bitfield, type: INTEGER}
+      - {source: is_client_validity_states_updated, type: INTEGER}
+    default_fields: [timestamp, time_kind, guid, use_count, record_type]
+    summarizable_fields: [record_type]
+
+  - capability: chromium_address_tokens
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    tables: [address_type_tokens, local_addresses_type_tokens, contact_info_type_tokens, edge_server_addresses_type_tokens]
+    table_versions: {since: 107}
+    columns:
+      - {source: guid, type: TEXT}
+      - {source: type, type: INTEGER}
+      - {source: value, type: TEXT}
+      - {source: verification_status, type: INTEGER}
+      - {source: observations, type: BLOB}
+    default_fields: [guid, type, value, verification_status]
+    summarizable_fields: [type, verification_status]
+
+  # The address table of version 112 and earlier. The side tables that hang off it by guid are JSON columns, so the runner reads them
+  # itself (autofill_profiles.py); the columns without a source are the ones it derives (ADR-0144).
+  - capability: chromium_autofill_profiles
+    engine: chromium
+    files: [Web Data]
+    format: autofill_profiles
+    table: autofill_profiles
+    table_versions: {before: 114}
+    columns:
+      - {source: guid, type: TEXT}
+      - {source: company_name, type: TEXT}
+      - {source: street_address, type: TEXT}
+      - {source: dependent_locality, type: TEXT}
+      - {source: city, type: TEXT}
+      - {source: state, type: TEXT}
+      - {source: zipcode, type: TEXT}
+      - {source: sorting_code, type: TEXT}
+      - {source: country_code, type: TEXT}
+      - {source: origin, type: TEXT}
+      - {source: language_code, type: TEXT}
+      - {source: use_count, type: INTEGER}
+      - {source: use_date, type: INTEGER, time: unix_s, meaning: '住所プロファイルをフォームの入力に最後に使った時刻（`use_date`）。版61以降の列'}
+      - {source: date_modified, type: INTEGER, time: unix_s, meaning: '住所プロファイルを最後に変更した時刻（`date_modified`）。版30以降の列'}
+      - {source: label, type: TEXT}
+      - {source: disallow_settings_visible_updates, type: INTEGER}
+      - {source: validity_bitfield, type: INTEGER}
+      - {source: is_client_validity_states_updated, type: INTEGER}
+      - {name: names, type: TEXT, json: true}
+      - {name: emails, type: TEXT, json: true}
+      - {name: phones, type: TEXT, json: true}
+      - {name: structured_address, type: TEXT, json: true}
+      - {name: birthdates, type: TEXT, json: true}
+      - {name: in_trash, type: INTEGER}
+    default_fields: [timestamp, time_kind, guid, company_name, street_address, city, zipcode, country_code, use_count, in_trash]
+    summarizable_fields: [country_code, in_trash]
+
+  # Edge's own table: a Chrome file does not have it, and no Edge version is known to be the first that does (ADR-0148).
+  - capability: chromium_address_edge_extended
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    table: autofill_profile_edge_extended
+    table_optional: true
+    columns:
+      - {source: guid, type: TEXT}
+      - {source: date_of_birth_day, type: TEXT}
+      - {source: date_of_birth_month, type: TEXT}
+      - {source: date_of_birth_year, type: TEXT}
+      - {source: source, type: INTEGER}
+      - {source: source_id, type: TEXT}
+      - {source: digital_id_category, type: INTEGER}
+    default_fields: [guid, date_of_birth_year, date_of_birth_month, date_of_birth_day, source, digital_id_category]
+    summarizable_fields: [source, digital_id_category]
+
+  # Google Payments addresses; Chromium dropped both tables at version 121 (ADR-0144). Unlike every other address time, use_date is webkit.
+  - capability: chromium_server_addresses
+    engine: chromium
+    files: [Web Data]
+    format: sqlite
+    table: server_addresses
+    table_versions: {before: 121}
+    joins:
+      - {table: server_address_metadata, local: id, remote: id}
+    columns:
+      - {source: id, name: address_id, type: TEXT}
+      - {source: company_name, type: TEXT}
+      - {source: street_address, type: TEXT}
+      - {source: address_1, type: TEXT}
+      - {source: address_2, type: TEXT}
+      - {source: address_3, type: TEXT}
+      - {source: address_4, type: TEXT}
+      - {source: postal_code, type: TEXT}
+      - {source: sorting_code, type: TEXT}
+      - {source: country_code, type: TEXT}
+      - {source: language_code, type: TEXT}
+      - {source: recipient_name, type: TEXT}
+      - {source: phone_number, type: TEXT}
+      - {source: use_count, type: INTEGER, join: server_address_metadata}
+      - {source: use_date, type: INTEGER, time: webkit_us, join: server_address_metadata}
+      - {source: has_converted, type: INTEGER, join: server_address_metadata}
+    default_fields: [use_date, recipient_name, street_address, postal_code, country_code, phone_number, use_count]
+    summarizable_fields: [country_code]
+
+  # HSTS and Expect-CT records, one row per entry (ADR-0145). Hosts are stored hashed: host_hash is what the file holds, host is named by the
+  # runner from the same profile's History and Cookies. The keys of a version 1 entry that are not these names stay in details.
+  - capability: chromium_transport_security
+    engine: chromium
+    files: [Network/TransportSecurity, TransportSecurity]
+    format: json
+    columns:
+      - {name: record_kind, type: TEXT}
+      - {source: host, name: host_hash, type: TEXT}
+      - {name: host, type: TEXT}
+      - {source: mode, type: TEXT}
+      - {source: sts_include_subdomains, type: INTEGER}
+      - {source: sts_observed, type: REAL, time: unix_s, meaning: 'そのホストのHSTSの状態を最後に観測した（ヘッダーを受け取った）時刻（`sts_observed`）。ヘッダーを受け取るたびに書き直される'}
+      - {source: expiry, type: REAL, time: unix_s, meaning: 'HSTSの有効期限（`expiry`）。出来事の時刻ではない'}
+      - {source: pkp_include_subdomains, type: INTEGER}
+      - {source: pkp_observed, type: REAL, time: unix_s, meaning: '公開鍵ピンの状態を最後に観測した時刻（`pkp_observed`）。版1のみ（Chrome 71以前）'}
+      - {source: dynamic_spki_hashes_expiry, type: REAL, time: unix_s, meaning: '公開鍵ピンの有効期限（`dynamic_spki_hashes_expiry`）。出来事の時刻ではない。版1のみ'}
+      - {source: dynamic_spki_hashes, type: TEXT, json: true}
+      - {source: report-uri, name: report_uri, type: TEXT}
+      - {source: expect_ct_observed, type: REAL, time: unix_s, meaning: 'そのホストのExpect-CTの状態を最後に観測した時刻（`expect_ct_observed`）。Chrome 85から109'}
+      - {source: expect_ct_expiry, type: REAL, time: unix_s, meaning: 'Expect-CTの有効期限（`expect_ct_expiry`）。出来事の時刻ではない'}
+      - {source: expect_ct_enforce, type: INTEGER}
+      - {source: expect_ct_report_uri, type: TEXT}
+      - {name: network_anonymization_key, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, host, host_hash, record_kind, sts_include_subdomains]
+    summarizable_fields: [host, record_kind, mode]
+
+  # Per-site settings and counters of Preferences, one row per exceptions.<type>.<key> object (ADR-0158). The key is split by the runner into
+  # the two patterns; the times inside setting are read from its digits by the runner, and only for the two types that have them.
+  - capability: chromium_content_settings
+    engine: chromium
+    files: [Preferences]
+    format: json
+    columns:
+      - {name: content_type, type: TEXT}
+      - {name: primary_pattern, type: TEXT}
+      - {name: secondary_pattern, type: TEXT}
+      - {name: setting, type: TEXT, json: true}
+      - {name: lifetime, type: INTEGER}
+      - {source: model, type: INTEGER}
+      - {source: last_modified, type: TEXT, time: webkit_us, meaning: 'その設定を最後に書き込んだ時刻（`last_modified`）。0のときは書かれない'}
+      - {source: expiration, type: TEXT, time: webkit_us, meaning: 'その設定の有効期限（`expiration`）。出来事の時刻ではない。期限が過ぎた設定は次の読み込みで消える'}
+      - {source: last_used, type: TEXT, time: webkit_us, meaning: '許可を最後に使った時刻（`last_used`）。設定の確認や変更は使用に含まれない。24時間より古い値は読み込み時に消される'}
+      - {source: last_visit, type: TEXT, time: webkit_us, meaning: 'そのサイトを最後に訪れた時刻（`last_visit`）。自動失効の追跡を有効にした設定だけが持つ'}
+      - {name: last_engagement_time, type: TEXT, time: webkit_us, meaning: 'サイトのエンゲージメントの得点を最後に更新した時刻（`site_engagement`の`lastEngagementTime`）'}
+      - {name: last_shortcut_launch_time, type: TEXT, time: webkit_us, meaning: 'インストール済みのショートカットからそのサイトを最後に起動した時刻（`site_engagement`の`lastShortcutLaunchTime`）'}
+      - {name: last_media_playback_time, type: TEXT, time: webkit_us, meaning: 'そのサイトでメディアを最後に再生した時刻（`media_engagement`の`lastMediaPlaybackTime`）'}
+    default_fields: [timestamp, time_kind, content_type, primary_pattern, secondary_pattern]
+    summarizable_fields: [content_type, primary_pattern]
+
+  # What a user did with a permission prompt, one row per item (ADR-0158). The site is not recorded.
+  - capability: chromium_permission_actions
+    engine: chromium
+    files: [Preferences]
+    format: json
+    columns:
+      - {name: content_type, type: TEXT}
+      - {source: action, name: permission_action, type: INTEGER}
+      - {source: prompt_disposition, type: INTEGER}
+      - {source: time, type: TEXT, time: webkit_us}
+    default_fields: [time, content_type, permission_action, prompt_disposition]
+    summarizable_fields: [content_type, permission_action, prompt_disposition]
+
+  # ---- Firefox ----
+  - capability: firefox_visits
+    engine: firefox
+    files: [places.sqlite]
+    format: sqlite
+    table: moz_historyvisits
+    joins:
+      - {table: moz_places, local: place_id, remote: id}
+    columns:
+      - {source: id, name: visit_id, type: INTEGER}
+      - {source: from_visit, type: INTEGER}
+      - {source: place_id, type: INTEGER}
+      - {source: visit_date, type: INTEGER, time: unix_us}
+      - {source: visit_type, type: INTEGER}
+      - {source: session, type: INTEGER}
+      - {source: source, type: INTEGER}
+      - {source: triggeringPlaceId, type: INTEGER}
+      - {source: url, type: TEXT, join: moz_places}
+      - {source: title, type: TEXT, join: moz_places}
+    default_fields: [visit_date, url, title, visit_type, from_visit]
+    summarizable_fields: [visit_type]
+
+  - capability: firefox_url_search_terms
+    engine: firefox
+    files: [places.sqlite]
+    format: url_search
+    table: moz_historyvisits
+    joins:
+      - {table: moz_places, local: place_id, remote: id}
+    columns:
+      - {source: id, name: visit_id, type: INTEGER}
+      - {source: visit_date, type: INTEGER, time: unix_us}
+      - {source: visit_type, type: INTEGER}
+      - {source: url, type: TEXT, join: moz_places}
+      - {source: title, type: TEXT, join: moz_places}
+      - {name: engine, type: TEXT}
+      - {name: search_parameter, type: TEXT}
+      - {name: search_term, type: TEXT}
+    default_fields: [visit_date, engine, search_term, url]
+    summarizable_fields: [engine, search_term]
+
+  - capability: firefox_places
+    engine: firefox
+    files: [places.sqlite]
+    format: sqlite
+    table: moz_places
+    columns:
+      - {source: id, name: place_id, type: INTEGER}
+      - {source: url, type: TEXT}
+      - {source: title, type: TEXT}
+      - {source: rev_host, type: TEXT}
+      - {source: visit_count, type: INTEGER}
+      - {source: hidden, type: INTEGER}
+      - {source: typed, type: INTEGER}
+      - {source: frecency, type: INTEGER}
+      - {source: last_visit_date, type: INTEGER, time: unix_us}
+      - {source: guid, type: TEXT}
+      - {source: foreign_count, type: INTEGER}
+      - {source: url_hash, type: INTEGER}
+      - {source: description, type: TEXT}
+      - {source: preview_image_url, type: TEXT}
+      - {source: site_name, type: TEXT}
+      - {source: origin_id, type: INTEGER}
+      - {source: recalc_frecency, type: INTEGER}
+      - {source: alt_frecency, type: INTEGER}
+      - {source: recalc_alt_frecency, type: INTEGER}
+    default_fields: [last_visit_date, url, title, visit_count, typed]
+    summarizable_fields: [hidden, typed]
+
+  # The downloads of Firefox 26 and later are annotations of the page (moz_annos); the runner pairs the
+  # destinationFileURI annotation of a place with its metaData annotation (10.11「Firefoxのダウンロード」).
+  - capability: firefox_downloads
+    engine: firefox
+    files: [places.sqlite]
+    format: sqlite
+    table: moz_annos
+    columns:
+      - {name: place_id, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: title, type: TEXT}
+      - {name: destination_file_uri, type: TEXT}
+      - {name: meta_data, type: TEXT, json: true}
+      - {name: date_added, type: INTEGER, time: unix_us, meaning: '保存先の注釈（`downloads/destinationFileURI`）の行を書いた時刻（`moz_annos.dateAdded`）。ダウンロードの開始時刻そのものではない'}
+      - {name: end_time, type: INTEGER, time: unix_ms, meaning: 'ダウンロードが終了・失敗・取消しで止まった時刻（`downloads/metaData`の`endTime`）'}
+    default_fields: [timestamp, time_kind, destination_file_uri, url]
+    summarizable_fields: []
+
+  # The downloads of Firefox 25 and earlier; each version of the file added columns, which an older file lacks (ADR-0159).
+  - capability: firefox_legacy_downloads
+    engine: firefox
+    files: [downloads.sqlite]
+    format: sqlite
+    table: moz_downloads
+    columns:
+      - {source: id, name: download_id, type: INTEGER}
+      - {source: name, type: TEXT}
+      - {source: source, type: TEXT}
+      - {source: target, type: TEXT}
+      - {source: tempPath, type: TEXT}
+      - {source: startTime, type: INTEGER, time: unix_us, meaning: 'ダウンロードを始めた時刻（`startTime`）'}
+      - {source: endTime, type: INTEGER, time: unix_us, meaning: 'ダウンロードの行を最後に更新したときの時刻（`mLastUpdate`）。完了時に現在時刻が入り、途中は進捗の通知の時刻で、最初の挿入時は開始時刻と同じ'}
+      - {source: state, type: INTEGER}
+      - {source: referrer, type: TEXT}
+      - {source: entityID, type: TEXT}
+      - {source: currBytes, type: INTEGER}
+      - {source: maxBytes, type: INTEGER}
+      - {source: mimeType, type: TEXT}
+      - {source: preferredApplication, type: TEXT}
+      - {source: preferredAction, type: INTEGER}
+      - {source: autoResume, type: INTEGER}
+      - {source: guid, type: TEXT}
+    default_fields: [timestamp, time_kind, name, source, target, state]
+    summarizable_fields: [state, mime_type]
+
+  - capability: firefox_input_history
+    engine: firefox
+    files: [places.sqlite]
+    format: sqlite
+    table: moz_inputhistory
+    joins:
+      - {table: moz_places, local: place_id, remote: id}
+    columns:
+      - {source: place_id, type: INTEGER}
+      - {source: input, type: TEXT}
+      - {source: use_count, type: REAL}
+      - {source: url, type: TEXT, join: moz_places}
+      - {source: title, type: TEXT, join: moz_places}
+    default_fields: [input, url, use_count]
+    summarizable_fields: []
+
+  - capability: firefox_bookmarks
+    engine: firefox
+    files: [places.sqlite]
+    format: sqlite
+    table: moz_bookmarks
+    joins:
+      - {table: moz_places, local: fk, remote: id}
+    columns:
+      - {source: id, name: bookmark_id, type: INTEGER}
+      - {source: type, type: INTEGER}
+      - {source: fk, name: place_id, type: INTEGER}
+      - {source: parent, name: parent_id, type: INTEGER}
+      - {source: position, type: INTEGER}
+      - {source: title, type: TEXT}
+      - {source: keyword_id, type: INTEGER}
+      - {source: folder_type, type: TEXT}
+      - {source: dateAdded, type: INTEGER, time: unix_us, meaning: '項目を追加した時刻（`dateAdded`）'}
+      - {source: lastModified, type: INTEGER, time: unix_us, meaning: '項目を最後に変更した時刻（`lastModified`）。フォルダは子が変わったときにも動く'}
+      - {source: guid, type: TEXT}
+      - {source: syncStatus, type: INTEGER}
+      - {source: syncChangeCounter, type: INTEGER}
+      - {source: url, type: TEXT, join: moz_places}
+    default_fields: [timestamp, time_kind, type, title, url]
+    summarizable_fields: [type, parent_id]
+
+  - capability: firefox_cookies
+    engine: firefox
+    files: [cookies.sqlite]
+    format: sqlite
+    table: moz_cookies
+    columns:
+      - {source: id, name: cookie_id, type: INTEGER}
+      - {source: baseDomain, type: TEXT}
+      - {source: originAttributes, type: TEXT}
+      - {source: name, type: TEXT}
+      - {source: value, type: TEXT}
+      - {source: host, type: TEXT}
+      - {source: path, type: TEXT}
+      - {source: expiry, type: INTEGER, time: unix_ms, time_before: {version: 16, time: unix_s}, meaning: 'Cookieの有効期限（`expiry`）。出来事の時刻ではない。セッションCookieも値を持つ'}
+      - {source: lastAccessed, type: INTEGER, time: unix_us, meaning: 'Cookieを最後に作成・変更・サーバーへ送信した時刻（`lastAccessed`）。概算のことがある'}
+      - {source: creationTime, type: INTEGER, time: unix_us, meaning: 'Cookieを最初に作った時刻（`creationTime`）'}
+      - {source: isSecure, type: INTEGER}
+      - {source: isHttpOnly, type: INTEGER}
+      - {source: inBrowserElement, type: INTEGER}
+      - {source: sameSite, type: INTEGER}
+      - {source: schemeMap, type: INTEGER}
+      - {source: isPartitionedAttributeSet, type: INTEGER}
+      - {source: updateTime, type: INTEGER, time: unix_us, meaning: 'Cookieを最後に更新（置き換え）した時刻（`updateTime`）。新規なら`creation_time`と同じ。スキーマ17へ移行した時点で既にあった行は、すべて移行した時刻'}
+    default_fields: [timestamp, time_kind, host, name, path]
+    summarizable_fields: [host, is_secure, is_http_only, same_site]
+
+  - capability: firefox_form_history
+    engine: firefox
+    files: [formhistory.sqlite]
+    format: sqlite
+    table: moz_formhistory
+    columns:
+      - {source: id, name: entry_id, type: INTEGER}
+      - {source: fieldname, type: TEXT}
+      - {source: value, type: TEXT}
+      - {source: timesUsed, type: INTEGER}
+      - {source: firstUsed, type: INTEGER, time: unix_us, meaning: '入力値の項目を最初に作った時刻（`firstUsed`）'}
+      - {source: lastUsed, type: INTEGER, time: unix_us, meaning: '入力値を最後に使った時刻（`lastUsed`）'}
+      - {source: guid, type: TEXT}
+    default_fields: [timestamp, time_kind, fieldname, value, times_used]
+    summarizable_fields: [fieldname]
+
+  - capability: firefox_logins
+    engine: firefox
+    files: [logins.json]
+    format: json
+    columns:
+      - {source: id, name: login_id, type: INTEGER}
+      - {source: hostname, type: TEXT}
+      - {source: httpRealm, type: TEXT}
+      - {source: formSubmitURL, type: TEXT}
+      - {source: usernameField, type: TEXT}
+      - {source: passwordField, type: TEXT}
+      - {source: encryptedUsername, type: TEXT}
+      - {source: encryptedPassword, type: TEXT}
+      - {source: guid, type: TEXT}
+      - {source: encType, type: INTEGER}
+      - {source: timeCreated, type: INTEGER, time: unix_ms, meaning: 'ログインを最初に作った時刻（`timeCreated`）'}
+      - {source: timeLastUsed, type: INTEGER, time: unix_ms, meaning: 'ログインをフォームの送信またはHTTP認証の開始に最後に使った時刻（`timeLastUsed`）'}
+      - {source: timePasswordChanged, type: INTEGER, time: unix_ms, meaning: 'ログインを最後に変更した時刻（`timePasswordChanged`）。名前に反し、パスワードだけでなくユーザー名の変更でも動く'}
+      - {source: timesUsed, type: INTEGER}
+      - {name: decrypted_username, type: TEXT}
+      - {name: decrypted_password, type: TEXT}
+      - {name: decrypted_with_unverified_key, type: INTEGER}
+    default_fields: [timestamp, time_kind, hostname, form_submit_url, times_used]
+    summarizable_fields: [hostname, enc_type]
+
+  # The sites logins.json lists under disabledHosts (Firefox 50 and earlier): one row per string (ADR-0159).
+  - capability: firefox_disabled_hosts
+    engine: firefox
+    files: [logins.json]
+    format: json
+    columns:
+      - {name: hostname, type: TEXT}
+    default_fields: [hostname]
+    summarizable_fields: []
+
+  # The logins of Firefox 3.5 to 31. The values are encrypted with the key of key3.db, which is not decrypted (ADR-0159).
+  - capability: firefox_signons
+    engine: firefox
+    files: [signons.sqlite]
+    format: sqlite
+    table: moz_logins
+    columns:
+      - {source: id, name: login_id, type: INTEGER}
+      - {source: hostname, type: TEXT}
+      - {source: httpRealm, type: TEXT}
+      - {source: formSubmitURL, type: TEXT}
+      - {source: usernameField, type: TEXT}
+      - {source: passwordField, type: TEXT}
+      - {source: encryptedUsername, type: TEXT}
+      - {source: encryptedPassword, type: TEXT}
+      - {source: guid, type: TEXT}
+      - {source: encType, type: INTEGER}
+      - {source: timeCreated, type: INTEGER, time: unix_ms, meaning: 'ログインを作った時刻（`timeCreated`）。追加時に現在時刻が入る'}
+      - {source: timeLastUsed, type: INTEGER, time: unix_ms, meaning: 'ログインを最後に使った時刻（`timeLastUsed`）。追加時に現在時刻が入る'}
+      - {source: timePasswordChanged, type: INTEGER, time: unix_ms, meaning: 'パスワードを最後に変えた時刻（`timePasswordChanged`）。追加時に現在時刻が入り、パスワードが変わるときに更新される'}
+      - {source: timesUsed, type: INTEGER}
+    default_fields: [timestamp, time_kind, hostname, form_submit_url, times_used]
+    summarizable_fields: [hostname, enc_type]
+
+  - capability: firefox_signons_disabled_hosts
+    engine: firefox
+    files: [signons.sqlite]
+    format: sqlite
+    table: moz_disabledHosts
+    columns:
+      - {source: id, name: host_id, type: INTEGER}
+      - {source: hostname, type: TEXT}
+    default_fields: [hostname]
+    summarizable_fields: []
+
+  - capability: firefox_signons_deleted_logins
+    engine: firefox
+    files: [signons.sqlite]
+    format: sqlite
+    table: moz_deleted_logins
+    table_versions: {since: 5}
+    columns:
+      - {source: id, name: deleted_id, type: INTEGER}
+      - {source: guid, type: TEXT}
+      - {source: timeDeleted, type: INTEGER, time: unix_ms}
+    default_fields: [time_deleted, guid]
+    summarizable_fields: []
+
+  - capability: firefox_extensions
+    engine: firefox
+    files: [extensions.json]
+    format: json
+    columns:
+      - {source: id, name: addon_id, type: TEXT}
+      - {source: syncGUID, type: TEXT}
+      - {source: defaultLocale.name, name: name, type: TEXT}
+      - {source: defaultLocale.description, name: description, type: TEXT}
+      - {source: defaultLocale.creator, name: creator, type: TEXT}
+      - {source: version, type: TEXT}
+      - {source: type, type: TEXT}
+      - {source: visible, type: INTEGER}
+      - {source: active, type: INTEGER}
+      - {source: userDisabled, type: INTEGER}
+      - {source: appDisabled, type: INTEGER}
+      - {source: softDisabled, type: INTEGER}
+      - {source: foreignInstall, type: INTEGER}
+      - {source: installDate, type: INTEGER, time: unix_ms, meaning: 'アドオンを最初にインストールした時刻（`installDate`）。更新しても変わらない。プロファイルが見つけただけのアドオンはファイルの更新時刻'}
+      - {source: updateDate, type: INTEGER, time: unix_ms, meaning: 'アドオンを最後にインストール・更新した時刻（`updateDate`）。初回は`install_date`と同じで、見つけただけのものはファイルの更新時刻'}
+      - {source: location, type: TEXT}
+      - {source: path, type: TEXT}
+      - {source: sourceURI, type: TEXT}
+      - {source: signedState, type: INTEGER}
+      - {source: signedDate, type: INTEGER}
+    default_fields: [timestamp, time_kind, addon_id, name, version, type, active]
+    summarizable_fields: [type, location, active, user_disabled, signed_state]
+
+  - capability: firefox_favicons
+    engine: firefox
+    files: [favicons.sqlite]
+    format: sqlite
+    table: moz_icons_to_pages
+    joins:
+      - {table: moz_pages_w_icons, local: page_id, remote: id}
+      - {table: moz_icons, local: icon_id, remote: id}
+    columns:
+      - {source: page_id, type: INTEGER}
+      - {source: icon_id, type: INTEGER}
+      - {source: expire_ms, type: INTEGER, time: unix_ms}
+      - {source: page_url, type: TEXT, join: moz_pages_w_icons}
+      - {source: icon_url, type: TEXT, join: moz_icons}
+    default_fields: [expire_ms, page_url, icon_url]
+    summarizable_fields: []
+
+  - capability: firefox_favicon_icons
+    engine: firefox
+    files: [favicons.sqlite]
+    format: sqlite
+    table: moz_icons
+    columns:
+      - {source: id, name: icon_id, type: INTEGER}
+      - {source: icon_url, type: TEXT}
+      - {source: fixed_icon_url_hash, type: INTEGER}
+      - {source: width, type: INTEGER}
+      - {source: root, type: INTEGER}
+      - {source: color, type: INTEGER}
+      - {source: expire_ms, type: INTEGER, time: unix_ms}
+      - {source: data, type: BLOB}
+      - {source: flags, type: INTEGER}
+    default_fields: [expire_ms, icon_url, width, root]
+    summarizable_fields: [root, width]
+
+  - capability: firefox_permissions
+    engine: firefox
+    files: [permissions.sqlite]
+    format: sqlite
+    table: moz_perms
+    table_versions: {since: 7}
+    columns:
+      - {source: id, name: permission_id, type: INTEGER}
+      - {source: origin, type: TEXT}
+      - {source: type, type: TEXT}
+      - {source: permission, type: INTEGER}
+      - {source: expireType, type: INTEGER}
+      - {source: expireTime, type: INTEGER, time: unix_ms, meaning: '許可の有効期限（`expireTime`）。期限付きの許可だけが持ち、0は期限なし'}
+      - {source: modificationTime, type: INTEGER, time: unix_ms, meaning: '許可を最後に書き込んだ時刻（`modificationTime`）。列を足したスキーマ変更の前からある行は0'}
+    default_fields: [timestamp, time_kind, origin, type, permission]
+    summarizable_fields: [origin, type, permission, expire_type]
+
+  # The table before version 7, kept as a copy in versions 7 and 8 (ADR-0159).
+  - capability: firefox_host_permissions
+    engine: firefox
+    files: [permissions.sqlite]
+    format: sqlite
+    table: moz_hosts
+    columns:
+      - {source: id, name: permission_id, type: INTEGER}
+      - {source: host, type: TEXT}
+      - {source: type, type: TEXT}
+      - {source: permission, type: INTEGER}
+      - {source: expireType, type: INTEGER}
+      - {source: expireTime, type: INTEGER, time: unix_ms, meaning: '許可の有効期限（`expireTime`）。期限付きの許可だけが持ち、0は期限なし'}
+      - {source: modificationTime, type: INTEGER, time: unix_ms, meaning: '許可を最後に書き込んだ時刻（`modificationTime`）。列を足したスキーマ変更の前からある行は0'}
+      - {source: appId, type: INTEGER}
+      - {source: isInBrowserElement, type: INTEGER}
+    default_fields: [timestamp, time_kind, host, type, permission]
+    summarizable_fields: [host, type, permission, expire_type]
+
+  - capability: firefox_origin_interactions
+    engine: firefox
+    files: [permissions.sqlite]
+    format: sqlite
+    table: moz_origin_interactions
+    table_versions: {since: 13}
+    columns:
+      - {source: origin, type: TEXT}
+      - {source: lastInteractionTime, type: INTEGER, time: unix_ms}
+    default_fields: [last_interaction_time, origin]
+    summarizable_fields: []
+
+  # The Local Storage before LSNG. storage/ls-archive.sqlite keeps the rows LSNG has not yet taken over.
+  - capability: firefox_webappsstore
+    engine: firefox
+    files: [webappsstore.sqlite, storage/ls-archive.sqlite]
+    format: sqlite
+    table: webappsstore2
+    columns:
+      - {source: originAttributes, type: TEXT}
+      - {source: originKey, type: TEXT}
+      - {source: scope, type: TEXT}
+      - {source: key, type: TEXT}
+      - {source: value, type: TEXT}
+    default_fields: [origin_key, key, value]
+    summarizable_fields: [origin_key, origin_attributes]
+
+  - capability: firefox_sessions
+    engine: firefox
+    files: [sessionstore.jsonlz4, "sessionstore-backups/*.jsonlz4", "sessionstore-backups/*.baklz4", "sessionstore-backups/upgrade.jsonlz4-*"]
+    format: mozlz4
+    columns:
+      - {name: window_index, type: INTEGER}
+      - {name: window_closed, type: INTEGER}
+      - {name: tab_index, type: INTEGER}
+      - {name: tab_closed, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: title, type: TEXT}
+      - {name: entries, type: TEXT, json: true}
+      - {source: pinned, type: INTEGER}
+      - {source: hidden, type: INTEGER}
+      - {source: userContextId, type: INTEGER}
+      - {source: userTypedValue, type: TEXT}
+      - {source: userTypedClear, type: INTEGER}
+      - {source: formdata, type: TEXT, json: true}
+      - {source: storage, type: TEXT, json: true}
+      - {source: lastAccessed, type: INTEGER, time: unix_ms, meaning: 'タブを最後に選択した時刻（`lastAccessed`）'}
+      - {name: closed_at, type: INTEGER, time: unix_ms, meaning: 'タブ（閉じたウィンドウのタブはウィンドウ）を閉じた時刻（`closedAt`）'}
+    default_fields: [timestamp, time_kind, url, title, tab_closed, window_closed]
+    summarizable_fields: [tab_closed, window_closed]
+
+  - capability: firefox_session_files
+    engine: firefox
+    files: [sessionstore.jsonlz4, "sessionstore-backups/*.jsonlz4", "sessionstore-backups/*.baklz4", "sessionstore-backups/upgrade.jsonlz4-*"]
+    format: mozlz4
+    columns:
+      - {source: session.startTime, type: INTEGER, time: unix_ms, meaning: 'セッションの開始時刻（`session.startTime`）。セッションを復元したときは前のセッションの値を引き継ぐので、1回のブラウザ起動の時刻とは限らない'}
+      - {source: session.lastUpdate, type: INTEGER, time: unix_ms, meaning: 'Firefoxがこのセッションの状態を組み立てて書いた時刻（`session.lastUpdate`）'}
+      - {source: session.recentCrashes, type: INTEGER}
+    default_fields: [timestamp, time_kind, recent_crashes]
+    summarizable_fields: []
+
+  # ---- Chromium session files (SNSS, ADR-0094) ----
+  - capability: chromium_session_navigations
+    engine: chromium
+    files:
+      - "Sessions/Session_*"
+      - "Sessions/Apps_*"
+      - "Sessions/Tabs_*"
+      - "Sessions_Encrypted/Session_*"
+      - "Sessions_Encrypted/Apps_*"
+      - "Sessions_Encrypted/Tabs_*"
+      - Current Session
+      - Last Session
+      - Current Tabs
+      - Last Tabs
+    format: snss
+    columns:
+      - {name: file_kind, type: TEXT}
+      - {name: command_offset, type: INTEGER}
+      - {name: in_initial_state, type: INTEGER}
+      - {name: tab_id, type: INTEGER}
+      - {name: nav_index, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: title, type: TEXT}
+      - {name: page_state, type: TEXT}
+      - {name: transition, type: INTEGER}
+      - {name: type_mask, type: INTEGER}
+      - {name: referrer_url, type: TEXT}
+      - {name: obsolete_referrer_policy, type: INTEGER}
+      - {name: original_request_url, type: TEXT}
+      - {name: is_overriding_user_agent, type: INTEGER}
+      - {name: navigation_time, type: INTEGER, time: webkit_us}
+      - {name: search_terms, type: TEXT}
+      - {name: http_status_code, type: INTEGER}
+      - {name: referrer_policy, type: INTEGER}
+      - {name: extended_info, type: TEXT, json: true}
+      - {name: task_id, type: INTEGER}
+      - {name: parent_task_id, type: INTEGER}
+      - {name: root_task_id, type: INTEGER}
+      - {name: children_task_ids, type: TEXT, json: true}
+    default_fields: [navigation_time, file_kind, tab_id, url, title, transition]
+    summarizable_fields: [file_kind, transition, http_status_code, in_initial_state]
+
+  # The page_state of each navigation (ADR-0124): one row per frame, and one per saved form control.
+  - capability: chromium_session_frames
+    engine: chromium
+    files:
+      - "Sessions/Session_*"
+      - "Sessions/Apps_*"
+      - "Sessions/Tabs_*"
+      - "Sessions_Encrypted/Session_*"
+      - "Sessions_Encrypted/Apps_*"
+      - "Sessions_Encrypted/Tabs_*"
+      - Current Session
+      - Last Session
+      - Current Tabs
+      - Last Tabs
+    format: snss
+    columns:
+      - {name: file_kind, type: TEXT}
+      - {name: command_offset, type: INTEGER}
+      - {name: tab_id, type: INTEGER}
+      - {name: nav_index, type: INTEGER}
+      - {name: navigation_time, type: INTEGER, time: webkit_us}
+      - {name: nav_row_id, type: INTEGER}
+      - {name: page_state_version, type: INTEGER}
+      - {name: frame_index, type: INTEGER}
+      - {name: parent_frame_index, type: INTEGER}
+      - {name: depth, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: referrer, type: TEXT}
+      - {name: target, type: TEXT}
+      - {name: initiator_origin, type: TEXT}
+      - {name: initiator_base_url, type: TEXT}
+      - {name: referrer_policy, type: INTEGER}
+      - {name: scroll_restoration_type, type: INTEGER}
+      - {name: item_sequence_number, type: INTEGER}
+      - {name: document_sequence_number, type: INTEGER}
+      - {name: scroll_x, type: INTEGER}
+      - {name: scroll_y, type: INTEGER}
+      - {name: visual_viewport_x, type: REAL}
+      - {name: visual_viewport_y, type: REAL}
+      - {name: page_scale_factor, type: REAL}
+      - {name: scroll_anchor_selector, type: TEXT}
+      - {name: navigation_api_key, type: TEXT}
+      - {name: navigation_api_id, type: TEXT}
+      - {name: navigation_api_state, type: TEXT}
+      - {name: state_object, type: TEXT, json: true}
+      - {name: http_content_type, type: TEXT}
+      - {name: http_body, type: TEXT, json: true}
+      - {name: contains_passwords, type: INTEGER}
+      - {name: referenced_files, type: TEXT, json: true}
+      - {name: form_control_count, type: INTEGER}
+      - {name: fields, type: TEXT, json: true}
+    default_fields: [navigation_time, tab_id, depth, url, http_content_type, form_control_count]
+    summarizable_fields: [file_kind, page_state_version, depth, contains_passwords]
+
+  - capability: chromium_session_form_controls
+    engine: chromium
+    files:
+      - "Sessions/Session_*"
+      - "Sessions/Apps_*"
+      - "Sessions/Tabs_*"
+      - "Sessions_Encrypted/Session_*"
+      - "Sessions_Encrypted/Apps_*"
+      - "Sessions_Encrypted/Tabs_*"
+      - Current Session
+      - Last Session
+      - Current Tabs
+      - Last Tabs
+    format: snss
+    columns:
+      - {name: file_kind, type: TEXT}
+      - {name: tab_id, type: INTEGER}
+      - {name: nav_index, type: INTEGER}
+      - {name: navigation_time, type: INTEGER, time: webkit_us}
+      - {name: nav_row_id, type: INTEGER}
+      - {name: frame_index, type: INTEGER}
+      - {name: frame_url, type: TEXT}
+      - {name: form_key, type: TEXT}
+      - {name: control_index, type: INTEGER}
+      - {name: name, type: TEXT}
+      - {name: type, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: values, type: TEXT, json: true}
+    default_fields: [navigation_time, frame_url, name, type, value]
+    summarizable_fields: [file_kind, type, name, form_key]
+
+  - capability: chromium_session_commands
+    engine: chromium
+    files:
+      - "Sessions/Session_*"
+      - "Sessions/Apps_*"
+      - "Sessions/Tabs_*"
+      - "Sessions_Encrypted/Session_*"
+      - "Sessions_Encrypted/Apps_*"
+      - "Sessions_Encrypted/Tabs_*"
+      - Current Session
+      - Last Session
+      - Current Tabs
+      - Last Tabs
+    format: snss
+    columns:
+      - {name: file_kind, type: TEXT}
+      - {name: command_offset, type: INTEGER}
+      - {name: in_initial_state, type: INTEGER}
+      - {name: command_id, type: INTEGER}
+      - {name: command, type: TEXT}
+      - {name: tab_id, type: INTEGER}
+      - {name: window_id, type: INTEGER}
+      - {name: command_time, type: INTEGER, time: webkit_us}
+      - {name: fields, type: TEXT, json: true}
+      - {name: payload, type: TEXT}
+    default_fields: [command_time, file_kind, command, tab_id, window_id]
+    summarizable_fields: [file_kind, command, command_id, in_initial_state]
+
+  # ---- Chromium Local Storage and Session Storage (LevelDB, ADR-0096) ----
+  - capability: chromium_local_storage
+    engine: chromium
+    files: ["Local Storage/leveldb"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: storage_key, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: top_level_site, type: TEXT}
+      - {name: key, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: size_bytes, type: INTEGER}
+      - {name: last_modified, type: INTEGER, time: webkit_us, meaning: 'そのオリジンのLocal Storageへ最後に書き込んだ時刻（`META:`レコードの`last_modified`）。キーや値を書くたびに更新される'}
+      - {name: last_accessed, type: INTEGER, time: webkit_us, meaning: 'そのオリジンのLocal Storageを最後に読み込んだ（開いた）時刻（`METAACCESS:`レコードの`last_accessed`）。1回のマップの読み込みにつき1回記録される'}
+    default_fields: [timestamp, time_kind, record_kind, origin, key, value, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, top_level_site]
+
+  - capability: chromium_session_storage
+    engine: chromium
+    files: ["Session Storage"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: storage_key, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: top_level_site, type: TEXT}
+      - {name: namespace_id, type: TEXT}
+      - {name: map_id, type: INTEGER}
+      - {name: key, type: TEXT}
+      - {name: value, type: TEXT}
+    default_fields: [record_kind, namespace_id, origin, map_id, key, value, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, top_level_site]
+
+  # ---- Chromium IndexedDB (LevelDB, ADR-0097) ----
+  - capability: chromium_indexeddb
+    engine: chromium
+    files: ["IndexedDB/*.indexeddb.leveldb", "WebStorage/*/IndexedDB/indexeddb.leveldb"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: bucket_id, type: INTEGER}
+      - {name: origin, type: TEXT}
+      - {name: database_id, type: INTEGER}
+      - {name: database_name, type: TEXT}
+      - {name: object_store_id, type: INTEGER}
+      - {name: object_store_name, type: TEXT}
+      - {name: index_id, type: INTEGER}
+      - {name: index_name, type: TEXT}
+      - {name: meta_field, type: TEXT}
+      - {name: primary_key, type: TEXT}
+      - {name: index_key, type: TEXT}
+      - {name: record_version, type: INTEGER}
+      - {name: value, type: TEXT}
+      - {name: blink_version, type: INTEGER}
+      - {name: v8_version, type: INTEGER}
+      - {name: wrapping, type: TEXT}
+      - {name: blob_path, type: TEXT}
+    default_fields: [record_kind, origin, database_name, object_store_name, primary_key, value, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, database_name, object_store_name, wrapping]
+
+  # ---- Chromium extension storage (LevelDB, ADR-0098) ----
+  - capability: chromium_extension_storage
+    engine: chromium
+    files:
+      - "Local Extension Settings/*"
+      - "Sync Extension Settings/*"
+      - "Managed Extension Settings/*"
+      - "Local App Settings/*"
+      - "Sync App Settings/*"
+      - "Extension State"
+      - "Extension Rules"
+      - "Extension Scripts"
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: area, type: TEXT}
+      - {name: extension_id, type: TEXT}
+      - {name: key, type: TEXT}
+      - {name: value, type: TEXT}
+    default_fields: [area, extension_id, key, value, is_latest]
+    summarizable_fields: [area, extension_id, record_kind, operation, is_latest]
+
+  # ---- Chromium Service Workers (LevelDB, ADR-0098) ----
+  - capability: chromium_service_workers
+    engine: chromium
+    files: ["Service Worker/Database"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: storage_key, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: top_level_site, type: TEXT}
+      - {name: registration_id, type: INTEGER}
+      - {name: version_id, type: INTEGER}
+      - {name: resource_id, type: INTEGER}
+      - {name: scope_url, type: TEXT}
+      - {name: script_url, type: TEXT}
+      - {name: is_active, type: INTEGER}
+      - {name: has_fetch_handler, type: INTEGER}
+      - {name: last_update_check_time, type: INTEGER, time: webkit_us, meaning: 'Service Workerの更新を最後に確かめた時刻（`last_update_check_time`）'}
+      - {name: script_response_time, type: INTEGER, time: webkit_us, meaning: 'ブラウザがService Workerのメインスクリプトを受け取った時刻（`script_response_time`）。古い記録には無い'}
+      - {name: resources_total_size_bytes, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: size_bytes, type: INTEGER}
+      - {name: sha256_checksum, type: TEXT}
+      - {name: user_data_name, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: fields, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, record_kind, origin, scope_url, script_url, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, top_level_site, is_active]
+
+  # ---- Chromium notifications (LevelDB, ADR-0098) ----
+  - capability: chromium_notifications
+    engine: chromium
+    files: ["Platform Notifications"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: notification_id, type: TEXT}
+      - {name: persistent_notification_id, type: INTEGER}
+      - {name: service_worker_registration_id, type: INTEGER}
+      - {name: replaced_existing_notification, type: INTEGER}
+      - {name: num_clicks, type: INTEGER}
+      - {name: num_action_button_clicks, type: INTEGER}
+      - {name: creation_time, type: INTEGER, time: webkit_us, meaning: '通知を最初に表示するよう要求された時刻（`creation_time_millis`）。名前はミリ秒だが、値は1601年からのマイクロ秒'}
+      - {name: time_until_first_click_millis, type: INTEGER}
+      - {name: time_until_last_click_millis, type: INTEGER}
+      - {name: time_until_close_millis, type: INTEGER}
+      - {name: closed_reason, type: INTEGER}
+      - {name: title, type: TEXT}
+      - {name: body, type: TEXT}
+      - {name: lang, type: TEXT}
+      - {name: tag, type: TEXT}
+      - {name: direction, type: INTEGER}
+      - {name: image, type: TEXT}
+      - {name: icon, type: TEXT}
+      - {name: badge, type: TEXT}
+      - {name: notification_time, type: INTEGER, time: webkit_us, meaning: '通知に保存されたタイムスタンプ（`NotificationOptions.timestamp`）。サイトが指定でき、指定が無いときはChromiumが通知を作った時刻を入れる。通知を表示した時刻ではない'}
+      - {name: show_trigger_time, type: INTEGER, time: webkit_us, meaning: '通知を表示する予定の時刻（`show_trigger_timestamp`）。時刻を指定した通知だけが持つ'}
+      - {name: renotify, type: INTEGER}
+      - {name: silent, type: INTEGER}
+      - {name: require_interaction, type: INTEGER}
+      - {name: vibration_pattern, type: TEXT, json: true}
+      - {name: actions, type: TEXT, json: true}
+      - {name: data, type: TEXT}
+      - {name: has_triggered, type: INTEGER}
+      - {name: is_shown_by_browser, type: INTEGER}
+      - {name: serialized_metadata, type: TEXT, json: true}
+      - {name: resource_image, type: TEXT}
+      - {name: resource_icon, type: TEXT}
+      - {name: resource_badge, type: TEXT}
+      - {name: resource_action_icons, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, record_kind, origin, title, body, num_clicks, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, closed_reason]
+
+  # ---- Chromium site characteristics (LevelDB, ADR-0099) ----
+  - capability: chromium_site_characteristics
+    engine: chromium
+    files: ["Site Characteristics Database"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: host_md5, type: TEXT}
+      - {name: last_loaded, type: INTEGER, time: unix_s, meaning: 'そのサイト（ホストのMD5）が最後に読み込み済みの状態だった時刻（`last_loaded`）'}
+      - {name: updates_favicon_in_background_time, type: INTEGER, time: unix_s, meaning: 'サイトがバックグラウンドでファビコンを更新するのを最後に観察した時刻（`use_timestamp`）。0は未観察'}
+      - {name: updates_title_in_background_time, type: INTEGER, time: unix_s, meaning: 'サイトがバックグラウンドでタイトルを更新するのを最後に観察した時刻（`use_timestamp`）。0は未観察'}
+      - {name: uses_audio_in_background_time, type: INTEGER, time: unix_s, meaning: 'サイトがバックグラウンドで音声を出すのを最後に観察した時刻（`use_timestamp`）。0は未観察'}
+      - {name: uses_notifications_in_background_time, type: INTEGER, time: unix_s, meaning: 'サイトがバックグラウンドで通知を使うのを最後に観察した時刻（`use_timestamp`）。この項目は廃止済みで、新しい版は書かない。0は未観察'}
+      - {name: updates_favicon_in_background_observed_s, type: INTEGER}
+      - {name: updates_title_in_background_observed_s, type: INTEGER}
+      - {name: uses_audio_in_background_observed_s, type: INTEGER}
+      - {name: uses_notifications_in_background_observed_s, type: INTEGER}
+      - {name: load_time_estimates, type: TEXT, json: true}
+      - {name: value, type: TEXT}
+    default_fields: [timestamp, time_kind, record_kind, host_md5, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest]
+
+  # ---- Chromium GCM store (LevelDB, ADR-0099) ----
+  # The LevelDB several Chromium features share (ADR-0125): DownloadDB, DownloadService and FeatureEngagement are decoded, the rest is hexadecimal.
+  - capability: chromium_shared_proto_db
+    engine: chromium
+    files: ["shared_proto_db", "shared_proto_db/metadata"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: client_id, type: INTEGER}
+      - {name: client, type: TEXT}
+      - {name: entry_key, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: download_guid, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: url_chain, type: TEXT, json: true}
+      - {name: referrer_url, type: TEXT}
+      - {name: tab_url, type: TEXT}
+      - {name: tab_referrer_url, type: TEXT}
+      - {name: mime_type, type: TEXT}
+      - {name: original_mime_type, type: TEXT}
+      - {name: current_path, type: TEXT}
+      - {name: target_path, type: TEXT}
+      - {name: download_id, type: INTEGER}
+      - {name: total_bytes, type: INTEGER}
+      - {name: received_bytes, type: INTEGER}
+      - {name: state, type: INTEGER}
+      - {name: danger_type, type: INTEGER}
+      - {name: interrupt_reason, type: INTEGER}
+      - {name: feature_name, type: TEXT}
+      - {name: download_start_time, type: INTEGER, time: webkit_ms, meaning: 'ダウンロードを最初に開始した時刻（DownloadDBの`start_time`）。-1は時刻なし'}
+      - {name: download_end_time, type: INTEGER, time: webkit_ms, meaning: 'ダウンロードが完了状態になった時刻（DownloadDBの`end_time`）。-1は時刻なし'}
+      - {name: entry_create_time, type: INTEGER, time: webkit_us, meaning: 'ダウンロードサービス（バックグラウンドダウンロード）が記録を作った時刻（`create_time`）'}
+      - {name: entry_completion_time, type: INTEGER, time: webkit_us, meaning: 'ダウンロードサービスの記録が完了になった時刻（`completion_time`）。完了前は0で、時刻なし'}
+      - {name: fields, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, record_kind, client, entry_key, url, target_path, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, client, state, danger_type]
+
+  - capability: chromium_gcm_store
+    engine: chromium
+    files: ["GCM Store", "GCM Store/Encryption"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: app_id, type: TEXT}
+      - {name: authorized_entity, type: TEXT}
+      - {name: scope, type: TEXT}
+      - {name: sender_ids, type: TEXT}
+      - {name: registration_id, type: TEXT}
+      - {name: persistent_id, type: TEXT}
+      - {name: name, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: last_validated, type: INTEGER, time: webkit_us, meaning: '登録（registration）またはInstance IDトークンを最後に検証した時刻。キーの値の`#`の後にある。`#`が無い古い形では無い'}
+      - {name: expiration_time, type: INTEGER, time: webkit_us, meaning: '受信した未確認メッセージの保持期限（`incoming-`レコードの`<persistent id>|<期限>`）。受信時刻に7日を足した値で、出来事の時刻ではない'}
+      - {name: last_checkin_time, type: INTEGER, time: webkit_us, meaning: 'GCMへ最後にチェックインした時刻（`last_checkin_time`キー）'}
+      - {name: last_token_fetch_time, type: INTEGER, time: webkit_us, meaning: 'Chromeがトークンを最後に取得した時刻（廃止された`last_token_fetch_time`キー）。新しい版は書かず、古いプロファイルにだけ残る'}
+    default_fields: [timestamp, time_kind, record_kind, app_id, authorized_entity, persistent_id, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, app_id, authorized_entity]
+
+  # ---- Chromium sync data (LevelDB, ADR-0100) ----
+  - capability: chromium_sync_data
+    engine: chromium
+    files: ["Sync Data/LevelDB"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: data_type, type: TEXT}
+      - {name: account_storage, type: INTEGER}
+      - {name: storage_key, type: TEXT}
+      - {name: raw_storage_key, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: client_tag_hash, type: TEXT}
+      - {name: server_id, type: TEXT}
+      - {name: specifics_hash, type: TEXT}
+      - {name: is_deleted, type: INTEGER}
+      - {name: sequence_number, type: INTEGER}
+      - {name: acked_sequence_number, type: INTEGER}
+      - {name: server_version, type: INTEGER}
+      - {name: creation_time, type: INTEGER, time: unix_ms, meaning: '同期エンティティをクライアントが作成した時刻（メタデータの`creation_time`）'}
+      - {name: modification_time, type: INTEGER, time: unix_ms, meaning: '同期エンティティをクライアントが最後に変更した時刻（メタデータの`modification_time`）'}
+      - {name: cache_guid, type: TEXT}
+      - {name: client_name, type: TEXT}
+      - {name: sync_user_agent, type: TEXT}
+      - {name: chrome_version, type: TEXT}
+      - {name: signin_scoped_device_id, type: TEXT}
+      - {name: model, type: TEXT}
+      - {name: manufacturer, type: TEXT}
+      - {name: full_hardware_class, type: TEXT}
+      - {name: device_type, type: INTEGER}
+      - {name: os_type, type: INTEGER}
+      - {name: device_form_factor, type: INTEGER}
+      - {name: last_updated_time, type: INTEGER, time: unix_ms, meaning: 'その端末のデバイス情報を最後に更新した時刻（`DeviceInfoSpecifics.last_updated_timestamp`）。定期的に現在時刻へ更新され、ほかの項目が変わるたびにも更新される'}
+      - {name: session_tag, type: TEXT}
+      - {name: tab_node_id, type: INTEGER}
+      - {name: session_start_time, type: INTEGER, time: unix_ms, meaning: 'その端末で同期のセッションを始めた（サインインした、またはセッションの型を有効にした）時刻。M130より前に始めたセッションには無い'}
+      - {name: tab_id, type: INTEGER}
+      - {name: window_id, type: INTEGER}
+      - {name: last_active_time, type: INTEGER, time: unix_ms, meaning: 'そのタブを最後にアクティブにした時刻（セッションのタブの`last_active_time_unix_epoch_millis`）'}
+      - {name: pref_name, type: TEXT}
+      - {name: pref_value, type: TEXT}
+      - {name: extension_id, type: TEXT}
+      - {name: setting_key, type: TEXT}
+      - {name: setting_value, type: TEXT}
+      - {name: title, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: date_created, type: INTEGER, time: webkit_us, meaning: '検索エンジンの項目を作った時刻（検索エンジンの同期データの`date_created`）'}
+      - {name: last_modified, type: INTEGER, time: webkit_us, meaning: '検索エンジンの項目を利用者が最後に変更した時刻（検索エンジンの同期データの`last_modified`）'}
+      - {name: first_install_time, type: INTEGER, time: unix_ms, meaning: 'Webアプリを最初に導入した時刻（`WebApp.first_install_time`）'}
+      - {name: latest_install_time, type: INTEGER, time: unix_ms, meaning: 'フルインストールの一部としてWebアプリを更新した時刻（`WebApp.latest_install_time`。例: ポリシーが既に入っているアプリを上書きしたとき）'}
+      - {name: last_launch_time, type: INTEGER, time: unix_ms, meaning: 'Webアプリを最後に起動した時刻（`WebApp.last_launch_time`）'}
+      - {name: last_badging_time, type: INTEGER, time: unix_ms, meaning: 'WebアプリがBadging APIを最後に使った時刻（`WebApp.last_badging_time`）'}
+      - {name: manifest_update_time, type: INTEGER, time: unix_ms, meaning: 'Webアプリのマニフェストを更新した時刻（`WebApp.manifest_update_time`）'}
+      - {name: tab_group_creation_time, type: INTEGER, time: webkit_us, meaning: '保存したタブグループ（またはそのタブ）の項目を作った時刻（`creation_time_windows_epoch_micros`）'}
+      - {name: tab_group_update_time, type: INTEGER, time: webkit_us, meaning: '保存したタブグループ（またはそのタブ）の項目を最後に更新した時刻（`update_time_windows_epoch_micros`）'}
+      - {name: client_consent_time, type: INTEGER, time: webkit_us, meaning: '利用者が同意した時刻（`client_consent_time_usec`）。クライアントが測った値で、オフライン中の同意があるので端末の時計の値'}
+      - {name: event_time, type: INTEGER, time: webkit_us, meaning: 'ユーザーイベントが起きた時刻（`event_time_usec`）。クライアントが測った値'}
+      - {name: fields, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, record_kind, data_type, client_name, session_tag, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, data_type, account_storage]
+
+  - capability: chromium_sync_navigations
+    engine: chromium
+    files: ["Sync Data/LevelDB"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: is_latest, type: INTEGER}
+      - {name: nav_index, type: INTEGER}
+      - {name: session_tag, type: TEXT}
+      - {name: tab_node_id, type: INTEGER}
+      - {name: tab_id, type: INTEGER}
+      - {name: window_id, type: INTEGER}
+      - {name: url, type: TEXT}
+      - {name: referrer, type: TEXT}
+      - {name: title, type: TEXT}
+      - {name: transition, type: INTEGER}
+      - {name: redirect_type, type: INTEGER}
+      - {name: unique_id, type: INTEGER}
+      - {name: global_id, type: INTEGER}
+      - {name: navigation_time, type: INTEGER, time: unix_ms}
+      - {name: http_status_code, type: INTEGER}
+      - {name: favicon_url, type: TEXT}
+      - {name: fields, type: TEXT, json: true}
+    default_fields: [navigation_time, session_tag, tab_id, url, title, transition, is_latest]
+    summarizable_fields: [is_latest, session_tag, transition, http_status_code]
+
+  # ---- Chromium File System and storage buckets (ADR-0116) ----
+  - capability: chromium_file_system_origins
+    engine: chromium
+    files: ["File System/Origins"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: folder, type: TEXT}
+      - {name: last_path_number, type: INTEGER}
+      - {name: folder_present, type: INTEGER}
+    default_fields: [record_kind, origin, folder, folder_present, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, origin, folder_present]
+
+  - capability: chromium_file_system_entries
+    engine: chromium
+    files: ["File System/*/*/Paths", "WebStorage/*/FileSystem/*/Paths"]
+    format: leveldb
+    columns:
+      - {name: record_offset, type: INTEGER}
+      - {name: sequence, type: INTEGER}
+      - {name: operation, type: TEXT}
+      - {name: is_latest, type: INTEGER}
+      - {name: record_kind, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: storage_type, type: TEXT}
+      - {name: folder, type: TEXT}
+      - {name: bucket_id, type: INTEGER}
+      - {name: origin, type: TEXT}
+      - {name: top_level_site, type: TEXT}
+      - {name: file_id, type: INTEGER}
+      - {name: parent_id, type: INTEGER}
+      - {name: name, type: TEXT}
+      - {name: is_directory, type: INTEGER}
+      - {name: data_path, type: TEXT}
+      - {name: modification_time, type: INTEGER, time: webkit_us}
+      - {name: path, type: TEXT}
+      - {name: data_file, type: TEXT}
+      - {name: data_file_exists, type: INTEGER}
+      - {name: data_file_size, type: INTEGER}
+      - {name: counter, type: INTEGER}
+    default_fields: [modification_time, record_kind, origin, path, is_directory, data_file_size, is_latest]
+    summarizable_fields: [record_kind, operation, is_latest, storage_type, origin, top_level_site, is_directory]
+
+  - capability: chromium_storage_buckets
+    engine: chromium
+    files: ["WebStorage/QuotaManager"]
+    format: sqlite
+    table: buckets
+    columns:
+      - {source: id, name: bucket_id, type: INTEGER}
+      - {source: storage_key, type: TEXT}
+      # Split from storage_key, and whether WebStorage/<id> is in the artifact: the runner adds them.
+      - {name: origin, type: TEXT}
+      - {name: top_level_site, type: TEXT}
+      - {source: host, type: TEXT}
+      - {source: name, type: TEXT}
+      - {source: use_count, type: INTEGER}
+      - {source: quota, type: INTEGER}
+      - {source: persistent, type: INTEGER}
+      - {source: durability, type: INTEGER}
+      - {source: last_accessed, type: INTEGER, time: webkit_us, meaning: 'バケットを最後に使った（開いた）時刻。使うたびに`use_count`も増える'}
+      - {source: last_modified, type: INTEGER, time: webkit_us, meaning: 'バケットのデータを最後に変更した時刻。保存の仕組みを問わず、バケット全体の値'}
+      - {source: expiration, type: INTEGER, time: webkit_us, meaning: 'バケットの有効期限（Storage Buckets APIで指定した値）。出来事の時刻ではない。0は期限なしで、期限を過ぎたバケットは更新されない'}
+      - {name: folder_present, type: INTEGER}
+    default_fields: [timestamp, time_kind, origin, top_level_site, name, use_count, folder_present]
+    summarizable_fields: [origin, top_level_site, name, persistent, durability, folder_present]
+
+  # ---- Chromium HTTP cache (blockfile, ADR-0101) and simple-format caches (ADR-0119) ----
+  - capability: chromium_cache
+    engine: chromium
+    files: ["Cache/Cache_Data", "Cache", "Service Worker/ScriptCache"]
+    format: blockfile
+    columns:
+      - {name: record_kind, type: TEXT}
+      - {name: cache_key, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: isolation_key, type: TEXT}
+      - {name: cache_format, type: TEXT}
+      - {name: entry_address, type: INTEGER}
+      - {name: entry_hash, type: TEXT}
+      - {name: service_worker_resource_id, type: INTEGER}
+      - {name: key_hash, type: INTEGER}
+      - {name: reuse_count, type: INTEGER}
+      - {name: refetch_count, type: INTEGER}
+      - {name: entry_state, type: INTEGER}
+      - {name: entry_flags, type: INTEGER}
+      - {name: creation_time, type: INTEGER, time: webkit_us, meaning: 'キャッシュのエントリを作った時刻。blockfile形式だけが持ち、simple形式は持たない'}
+      - {name: last_used, type: INTEGER, time: webkit_us, meaning: 'エントリを最後に使った時刻。blockfileはランキングノードの値、simpleは索引の値。0は時刻なし'}
+      - {name: no_longer_used_last_modified, type: INTEGER, time: webkit_us, meaning: 'ランキングノードの2つ目の時刻。名前は最後に変更した時刻だが、現行のChromiumは`last_used`と同じ値を書く'}
+      - {name: request_time, type: INTEGER, time: webkit_us, meaning: 'このキャッシュ応答を得た要求を出した時刻。キャッシュから返した応答では最後に再検証した時刻'}
+      - {name: response_time, type: INTEGER, time: webkit_us, meaning: '応答ヘッダーを受け取った時刻。キャッシュから返した応答では最後に再検証した時刻'}
+      - {name: original_response_time, type: INTEGER, time: webkit_us, meaning: '再検証を除いた、元の応答ヘッダーを受け取った時刻'}
+      - {name: response_info_flags, type: INTEGER}
+      - {name: http_status_code, type: INTEGER}
+      - {name: response_headers, type: TEXT}
+      - {name: content_type, type: TEXT}
+      - {name: content_encoding, type: TEXT}
+      - {name: content_length, type: TEXT}
+      - {name: socket_address, type: TEXT}
+      - {name: socket_port, type: INTEGER}
+      - {name: alpn_protocol, type: TEXT}
+      - {name: connection_info, type: INTEGER}
+      - {name: cert_status, type: INTEGER}
+      - {name: ssl_connection_status, type: INTEGER}
+      - {name: certificate_sha256, type: TEXT, json: true}
+      - {name: dns_aliases, type: TEXT, json: true}
+      - {name: streams, type: TEXT, json: true}
+      - {name: body_size, type: INTEGER}
+      - {name: body_sha256, type: TEXT}
+    default_fields: [timestamp, time_kind, url, http_status_code, content_type, body_size]
+    summarizable_fields: [record_kind, cache_format, http_status_code, content_type, socket_address, alpn_protocol]
+
+  # ---- Chromium code cache (simple format, ADR-0119) ----
+  - capability: chromium_code_cache
+    engine: chromium
+    files: ["Code Cache/js", "Code Cache/wasm", "Code Cache/webui_js"]
+    format: simple
+    columns:
+      - {name: cache_type, type: TEXT}
+      - {name: record_kind, type: TEXT}
+      - {name: cache_key, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: origin_lock, type: TEXT}
+      - {name: isolation_key, type: TEXT}
+      - {name: entry_hash, type: TEXT}
+      - {name: key_hash, type: INTEGER}
+      - {name: response_time, type: INTEGER, time: webkit_us, meaning: 'コードを作ったときのスクリプトの応答の時刻（エントリの頭に書かれた値）'}
+      - {name: last_used, type: INTEGER, time: webkit_us, meaning: 'エントリを最後に使った時刻（simple形式の索引の値）。版9の索引には無い'}
+      - {name: data_size, type: INTEGER}
+      - {name: data_kind, type: TEXT}
+      - {name: data_checksum, type: TEXT}
+      - {name: streams, type: TEXT, json: true}
+    default_fields: [timestamp, time_kind, cache_type, url, origin_lock, data_size]
+    summarizable_fields: [cache_type, record_kind, origin_lock, data_kind]
+
+  # ---- Chromium Cache Storage (simple format, ADR-0119) ----
+  - capability: chromium_cache_storage
+    engine: chromium
+    files: ["Service Worker/CacheStorage/*/*", "WebStorage/*/CacheStorage/*"]
+    format: simple
+    columns:
+      - {name: storage_key, type: TEXT}
+      - {name: bucket_id, type: INTEGER}
+      - {name: cache_name, type: TEXT}
+      - {name: cache_dir, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: entry_hash, type: TEXT}
+      - {name: key_hash, type: INTEGER}
+      - {name: request_method, type: TEXT}
+      - {name: request_headers, type: TEXT, json: true}
+      - {name: response_status_code, type: INTEGER}
+      - {name: response_status_text, type: TEXT}
+      - {name: response_type, type: INTEGER}
+      - {name: response_headers, type: TEXT, json: true}
+      - {name: response_url_list, type: TEXT, json: true}
+      - {name: mime_type, type: TEXT}
+      - {name: response_time, type: INTEGER, time: webkit_us, meaning: '保存した応答のヘッダーを受け取った時刻（`CacheResponse.response_time`）'}
+      - {name: entry_time, type: INTEGER, time: webkit_us, meaning: 'エントリ（Cacheへの書き込み）を作った時刻（`CacheMetadata.entry_time`）'}
+      - {name: last_used, type: INTEGER, time: webkit_us, meaning: 'エントリを最後に使った時刻（simple形式の索引の値）。版9の索引には無い'}
+      - {name: connection_info, type: INTEGER}
+      - {name: alpn_protocol, type: TEXT}
+      - {name: padding, type: INTEGER}
+      - {name: streams, type: TEXT, json: true}
+      - {name: body_size, type: INTEGER}
+      - {name: body_sha256, type: TEXT}
+    default_fields: [timestamp, time_kind, storage_key, cache_name, url, response_status_code, mime_type, body_size]
+    summarizable_fields: [storage_key, cache_name, request_method, response_status_code, mime_type]
+
+  # ---- Firefox cache2 (ADR-0102) ----
+  - capability: firefox_cache
+    engine: firefox
+    files: ["cache2"]
+    format: cache2
+    columns:
+      - {name: record_kind, type: TEXT}
+      - {name: location, type: TEXT}
+      - {name: entry_hash, type: TEXT}
+      - {name: cache_key, type: TEXT}
+      - {name: raw_key, type: TEXT}
+      - {name: url, type: TEXT}
+      - {name: anonymous, type: INTEGER}
+      - {name: private_browsing, type: INTEGER}
+      - {name: origin_attributes, type: TEXT}
+      - {name: id_enhance, type: TEXT}
+      - {name: cache_version, type: INTEGER}
+      - {name: fetch_count, type: INTEGER}
+      - {name: frecency, type: INTEGER}
+      - {name: entry_flags, type: INTEGER}
+      - {name: last_fetched, type: INTEGER, time: unix_s, meaning: 'エントリを最後に開いた（取得した）時刻。ファイルに書かれた値は古いことがある'}
+      - {name: last_modified, type: INTEGER, time: unix_s, meaning: 'エントリを最後に書き換えた時刻。HTTPの`Last-Modified`ではない'}
+      - {name: expiration_time, type: INTEGER, time: unix_s, meaning: 'キャッシュが有効と見なせる期限。出来事の時刻ではない。0xFFFFFFFFは期限なし'}
+      - {name: request_method, type: TEXT}
+      - {name: http_status_code, type: INTEGER}
+      - {name: response_head, type: TEXT}
+      - {name: content_type, type: TEXT}
+      - {name: content_encoding, type: TEXT}
+      - {name: content_length, type: TEXT}
+      - {name: elements, type: TEXT, json: true}
+      - {name: data_size, type: INTEGER}
+      - {name: data_sha256, type: TEXT}
+      - {name: index_last_fetched, type: INTEGER, time: unix_s, meaning: '`cache2/index`（と`index.log`）に記録された、エントリを最後に取得した時刻'}
+      - {name: index_fetch_count, type: INTEGER}
+      - {name: index_frecency, type: INTEGER}
+      - {name: index_content_type, type: INTEGER}
+      - {name: index_flags, type: INTEGER}
+    default_fields: [timestamp, time_kind, url, http_status_code, content_type, data_size, location]
+    summarizable_fields: [record_kind, location, http_status_code, content_type, request_method]
+
+  # ---- Firefox IndexedDB (SQLite, ADR-0103) ----
+  - capability: firefox_indexeddb
+    engine: firefox
+    files: ["storage/*/*/idb/*.sqlite"]
+    format: firefox_idb
+    columns:
+      - {name: record_kind, type: TEXT}
+      - {name: storage, type: TEXT}
+      - {name: origin, type: TEXT}
+      - {name: database_name, type: TEXT}
+      - {name: object_store_id, type: INTEGER}
+      - {name: object_store_name, type: TEXT}
+      - {name: index_id, type: INTEGER}
+      - {name: index_name, type: TEXT}
+      - {name: primary_key, type: TEXT}
+      - {name: index_key, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: key_path, type: TEXT}
+      - {name: auto_increment, type: INTEGER}
+      - {name: unique_index, type: INTEGER}
+      - {name: multi_entry, type: INTEGER}
+      - {name: locale, type: TEXT}
+      - {name: database_version, type: INTEGER}
+      - {name: last_vacuum_time, type: INTEGER, time: unix_us, meaning: 'データベースを作った時刻、またはFirefoxが最後にVACUUMした時刻。`database`表にFirefox自身が書く値で、SQLiteの保守の時刻ではない'}
+      - {name: last_analyze_time, type: INTEGER, time: unix_us, meaning: '`database`表の予約列（`last_analyze_time`）。Firefoxは値を書かず、0のままである'}
+      - {name: last_vacuum_size, type: INTEGER}
+      - {name: file_ids, type: TEXT}
+      - {name: value_storage, type: TEXT}
+      - {name: files, type: TEXT, json: true}
+    default_fields: [record_kind, origin, database_name, object_store_name, primary_key, value]
+    summarizable_fields: [record_kind, storage, origin, database_name, object_store_name, value_storage]
+
+  # The Local Storage of LSNG: one database per origin (ADR-0122). The values are decoded by firefox_ls.py.
+  - capability: firefox_local_storage
+    engine: firefox
+    files: ["storage/default/*/ls/data.sqlite"]
+    format: firefox_ls
+    columns:
+      - {name: origin, type: TEXT}
+      - {name: key, type: TEXT}
+      - {name: value, type: TEXT}
+      - {name: utf16_length, type: INTEGER}
+      - {name: conversion_type, type: INTEGER}
+      - {name: compression_type, type: INTEGER}
+      - {name: last_access_time, type: INTEGER}
+      - {name: usage, type: INTEGER}
+      - {name: last_vacuum_size, type: INTEGER}
+      - {name: last_vacuum_time, type: INTEGER, time: unix_us, meaning: '`database`表にFirefoxが書く時刻（`last_vacuum_time`）。データベースを新しく作ったときの時刻で、既存のデータベースのVACUUMでは更新されない'}
+      - {name: last_analyze_time, type: INTEGER, time: unix_us, meaning: '`database`表の予約列（`last_analyze_time`）。Firefoxは値を書かず、0のままである'}
+    default_fields: [origin, key, value]
+    summarizable_fields: [origin, conversion_type, compression_type]
+
+  # ---- Internet Explorer ----
+  # The index.dat of Internet Explorer 4 to 9, one row per URL, REDR or LEAK record the hash tables lead to (ADR-0160). The runner fills
+  # every column by its name. The secondary time of a daily or weekly history, and the FAT date times, are local and kept as text.
+  - capability: ie_index_dat
+    engine: ie
+    files: ["**/index.dat"]
+    format: msiecf
+    columns:
+      - {name: record_type, type: TEXT}
+      - {name: allocation_state, type: TEXT}
+      - {name: location, type: TEXT}
+      - {name: filename, type: TEXT}
+      - {name: cache_directory, type: TEXT}
+      - {name: cached_file_size, type: INTEGER}
+      - {name: hit_count, type: INTEGER}
+      - {name: cache_entry_flags, type: INTEGER}
+      - {name: data, type: BLOB}
+      - {name: primary_time, type: INTEGER, time: filetime, meaning: 'レコードの主の時刻。ファイルの種類で意味が変わる: キャッシュは最後に使った時刻、履歴（全体・日ごと）は最後に訪れた時刻、週ごとの履歴は`index.dat`の作成時刻、Cookieは最後に使った時刻'}
+      - {name: secondary_time, type: INTEGER, time: filetime, meaning: 'レコードの副の時刻。ファイルの種類で意味が変わる: キャッシュはサーバー上の更新時刻、履歴（全体）は最後に訪れた時刻、Cookieは更新時刻。日ごと・週ごとの履歴の副の時刻は現地時刻で、この時刻としては格納せず`local_secondary_time`列に入る'}
+      - {name: expiration_time, type: INTEGER, time: filetime, meaning: 'キャッシュ項目の有効期限（版4.7のレコードだけが持つ）。出来事の時刻ではない。0は未設定'}
+      - {name: local_secondary_time, type: TEXT}
+      - {name: expiration_time_fat, type: TEXT}
+      - {name: last_checked_time_fat, type: TEXT}
+      - {name: last_sync_time_fat, type: TEXT}
+    default_fields: [timestamp, time_kind, record_type, location, hit_count]
+    summarizable_fields: [record_type, allocation_state, cache_directory]
+
+  # WebCacheV01.dat of Internet Explorer 10 and 11, legacy Edge and the apps that use WinINet: an ESE database (ADR-0160). Every row of every
+  # Container_<id> the Containers table names; a column with a source is the table's own, the others the runner derives.
+  - capability: ie_webcache_entries
+    engine: ie
+    files: ["AppData/Local/Microsoft/Windows/WebCache/WebCacheV*.dat"]
+    format: webcache
+    columns:
+      - {name: container_id, type: INTEGER}
+      - {name: container_name, type: TEXT}
+      - {name: container_directory, type: TEXT}
+      - {name: partition_id, type: TEXT}
+      - {source: EntryId, type: INTEGER}
+      - {source: CacheId, type: INTEGER}
+      - {source: UrlHash, type: INTEGER}
+      - {source: SecureDirectory, type: INTEGER}
+      - {source: FileSize, type: INTEGER}
+      - {source: Type, type: INTEGER}
+      - {source: Flags, type: INTEGER}
+      - {source: AccessCount, type: INTEGER}
+      - {source: SyncCount, type: INTEGER}
+      - {source: ExemptionDelta, type: INTEGER}
+      - {source: Url, type: TEXT}
+      - {source: Filename, type: TEXT}
+      - {source: FileExtension, type: TEXT}
+      - {source: RedirectUrl, type: TEXT}
+      - {source: RequestHeaders, type: BLOB}
+      - {source: ResponseHeaders, type: BLOB}
+      - {source: Group, type: BLOB}
+      - {source: ExtraData, type: BLOB}
+      - {name: download_referrer, type: TEXT}
+      - {name: download_mime_type, type: TEXT}
+      - {name: download_publisher, type: TEXT}
+      - {name: download_temp_path, type: TEXT}
+      - {name: download_url, type: TEXT}
+      - {name: download_target_path, type: TEXT}
+      - {source: SyncTime, type: INTEGER, time: filetime}
+      - {source: CreationTime, type: INTEGER, time: filetime}
+      - {source: ExpiryTime, type: INTEGER, time: filetime}
+      - {source: ModifiedTime, name: modified_time, type: INTEGER, time: filetime}
+      - {source: AccessedTime, type: INTEGER, time: filetime}
+      - {source: PostCheckTime, type: INTEGER, time: filetime}
+      - {name: local_modified_time, type: TEXT}
+    default_fields: [timestamp, time_kind, container_name, url, access_count, download_url, download_target_path]
+    summarizable_fields: [container_name, partition_id, type]
+
+  - capability: ie_webcache_cookies
+    engine: ie
+    files: ["AppData/Local/Microsoft/Windows/WebCache/WebCacheV*.dat"]
+    format: webcache
+    columns:
+      - {source: EntryId, type: INTEGER}
+      - {source: Flags, type: INTEGER}
+      - {source: RDomain, name: rdomain, type: TEXT}
+      - {source: Path, type: TEXT}
+      - {source: Name, type: TEXT}
+      - {source: Value, type: TEXT}
+      - {source: CookieHash, type: BLOB}
+      - {source: Reserved, type: INTEGER}
+      - {source: MinimizedRDomainHash, name: minimized_rdomain_hash, type: INTEGER}
+      - {source: MinimizedRDomainLength, name: minimized_rdomain_length, type: INTEGER}
+      - {source: Expires, type: INTEGER, time: filetime}
+      - {source: LastModified, type: INTEGER, time: filetime}
+    default_fields: [timestamp, time_kind, rdomain, name, path]
+    summarizable_fields: [rdomain]
+
+  - capability: ie_webcache_hsts
+    engine: ie
+    files: ["AppData/Local/Microsoft/Windows/WebCache/WebCacheV*.dat"]
+    format: webcache
+    columns:
+      - {source: EntryId, type: INTEGER}
+      - {source: RDomain, name: rdomain, type: TEXT}
+      - {source: IncludeSubdomains, type: INTEGER}
+      - {source: MinimizedRDomainHash, name: minimized_rdomain_hash, type: INTEGER}
+      - {source: MinimizedRDomainLength, name: minimized_rdomain_length, type: INTEGER}
+      - {source: Expires, type: INTEGER, time: filetime}
+      - {source: LastTimeUsed, type: INTEGER, time: filetime}
+    default_fields: [timestamp, time_kind, rdomain, include_subdomains]
+    summarizable_fields: [include_subdomains]

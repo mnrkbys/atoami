@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""``preserve_paths`` targets of the extraction profiles (BRW-053, the extraction part; docs/design/15-disk-image-extraction.md 15.4, ADR-0120).
+
+The key material here is made-up bytes; what is checked is which files are taken and where they land.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from atoami.extract import extractor
+from atoami.extract.manifest import MANIFEST_FILENAME
+from atoami.extract.profile import ExtractTarget, load_profile
+from tests.synthetic_image import build_disk_image, build_tar_filesystem
+from tests.test_extract_trees import CASE_ID, HOST_ID, _extract, _manifest, _prepare
+
+PROTECT = "Windows/System32/Microsoft/Protect/S-1-5-18"
+KEYS = "ProgramData/Microsoft/Crypto/Keys"
+USER_PROTECT = "AppData/Roaming/Microsoft/Protect"
+
+FILES = {
+    "Windows/System32/config/SYSTEM": b"system-hive",
+    "Windows/System32/config/SYSTEM.LOG1": b"system-log1",
+    "Windows/System32/config/SECURITY": b"security-hive",
+    f"{PROTECT}/Preferred": b"preferred",
+    f"{PROTECT}/aaaa-guid": b"master-a",
+    f"{PROTECT}/User/bbbb-guid": b"master-b",
+    f"{PROTECT}/User/deep/er/cccc-guid": b"master-c",
+    f"{KEYS}/abc_key": b"ksp-key",
+    f"Users/alice/{USER_PROTECT}/S-1-5-21-1/dddd-guid": b"alice-master",
+    f"Users/alice/{USER_PROTECT}/S-1-5-21-1/Preferred": b"alice-preferred",
+    f"Users/bob/{USER_PROTECT}/S-1-5-21-2/eeee-guid": b"bob-master",
+    "Users/carol/NTUSER.DAT": b"carol-has-no-protect",
+}
+
+
+def _profile(tmp_path: Path, target: dict[str, Any]) -> Path:
+    directory = tmp_path / "profiles"
+    directory.mkdir()
+    profile = {
+        "schema_version": "1.0",
+        "name": "preserve-test",
+        "os": "windows",
+        "detect": {"require_paths": ["/Windows/System32/config/SYSTEM"]},
+        "targets": [{"artifact_type": "windows_dpapi_dir", **target}],
+    }
+    (directory / "preserve-test.yaml").write_text(yaml.safe_dump(profile), encoding="utf-8")
+    return directory
+
+
+def _run(tmp_path: Path, target: dict[str, Any], files: dict[str, bytes] = FILES) -> tuple[Path, dict[str, Any]]:
+    cases_dir = _prepare(tmp_path, build_disk_image(build_tar_filesystem(files)))
+    assert _extract(cases_dir, "--profiles-dir", str(_profile(tmp_path, target))) == 0
+    extracted = cases_dir / CASE_ID / HOST_ID / "extracted" / "disk_image-001"
+    manifest = json.loads((extracted / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    return extracted, manifest
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def _out(extracted: Path) -> Path:
+    return next(extracted.glob("p*/windows_dpapi_dir"))
+
+
+def _warnings(manifest: dict[str, Any]) -> list[str]:
+    # The other partitions of the synthetic disk have no filesystem; that is not what is under test.
+    return [warning for volume in manifest["volumes"] for warning in volume["warnings"] if not warning.startswith("W_EXTRACT_UNSUPPORTED_FS")]
+
+
+TARGET = {
+    "preserve_paths": True,
+    "paths": ["/Windows/System32/config/SYSTEM", "/Windows/System32/config/SECURITY"],
+    "optional_paths": ["/Windows/System32/config/SYSTEM.LOG1", f"/{PROTECT}/**", f"/{KEYS}/**", "/Windows/ServiceProfiles/LocalService/Keys/**"],
+    "per_user_paths": [f"/Users/{{username}}/{USER_PROTECT}/**"],
+}
+
+
+def test_the_default_is_to_flatten_and_the_key_is_a_boolean() -> None:
+    assert ExtractTarget(artifact_type="windows_dpapi_dir", paths=["/a/b"]).preserve_paths is False
+    assert ExtractTarget(artifact_type="windows_dpapi_dir", paths=["/a/b"], preserve_paths=True).preserve_paths is True
+    with pytest.raises(ValidationError):
+        ExtractTarget(artifact_type="windows_dpapi_dir", paths=["/a/b"], preserve_paths="yes")
+
+
+def test_a_generate_target_cannot_preserve_paths() -> None:
+    with pytest.raises(ValidationError, match="preserve_paths"):
+        ExtractTarget(artifact_type="registry_dir", generate="x", preserve_paths=True)
+
+
+def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it() -> None:
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+
+    target = next(target for target in profile.targets if target.artifact_type == "windows_dpapi_dir")
+    assert target.preserve_paths is True
+    assert target.paths == ["/Windows/System32/config/SYSTEM", "/Windows/System32/config/SECURITY"]
+    assert target.per_user_paths == ["/Users/{username}/AppData/Roaming/Microsoft/Protect/**"]
+    assert all(other.preserve_paths is False for other in profile.targets if other is not target)
+
+
+def test_files_are_kept_at_their_volume_relative_paths_at_every_depth(tmp_path: Path) -> None:
+    extracted, manifest = _run(tmp_path, TARGET)
+
+    assert _tree(_out(extracted)) == {
+        "Windows/System32/config/SYSTEM": b"system-hive",
+        "Windows/System32/config/SYSTEM.LOG1": b"system-log1",
+        "Windows/System32/config/SECURITY": b"security-hive",
+        f"{PROTECT}/Preferred": b"preferred",
+        f"{PROTECT}/aaaa-guid": b"master-a",
+        f"{PROTECT}/User/bbbb-guid": b"master-b",
+        f"{PROTECT}/User/deep/er/cccc-guid": b"master-c",
+        f"{KEYS}/abc_key": b"ksp-key",
+        f"Users/alice/{USER_PROTECT}/S-1-5-21-1/dddd-guid": b"alice-master",
+        f"Users/alice/{USER_PROTECT}/S-1-5-21-1/Preferred": b"alice-preferred",
+        f"Users/bob/{USER_PROTECT}/S-1-5-21-2/eeee-guid": b"bob-master",
+    }
+    assert _warnings(manifest) == []
+
+
+def test_the_user_map_names_the_user_and_the_kept_folder(tmp_path: Path) -> None:
+    _run(tmp_path, TARGET)
+
+    artifacts = [a for a in _manifest(tmp_path / "cases")["hosts"][0]["artifacts"] if a["type"] == "windows_dpapi_dir"]
+    assert [a["metadata"]["user_map"] for a in artifacts] == [
+        [{"username": "alice", "folder": "Users/alice"}, {"username": "bob", "folder": "Users/bob"}]
+    ]
+
+
+def test_a_pattern_with_no_match_is_silent_when_optional_and_a_warning_when_required(tmp_path: Path) -> None:
+    files = {key: value for key, value in FILES.items() if "SECURITY" not in key and PROTECT not in key and KEYS not in key}
+
+    _, manifest = _run(tmp_path, TARGET, files)
+
+    warnings = _warnings(manifest)
+    assert len(warnings) == 1
+    assert warnings[0].startswith("W_EXTRACT_TARGET_MISSING")
+    assert "SECURITY" in warnings[0]
+
+
+def test_a_file_that_two_patterns_reach_is_taken_once(tmp_path: Path) -> None:
+    target = {**TARGET, "optional_paths": [*TARGET["optional_paths"], f"/{PROTECT}/**", f"/{PROTECT}/User/**", f"/{PROTECT}/aaaa-guid"]}
+
+    extracted, manifest = _run(tmp_path, target)
+
+    assert len(_tree(_out(extracted))) == 11
+    assert _warnings(manifest) == []
+
+
+def test_a_path_the_output_cannot_hold_is_refused_and_the_rest_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = extractor._unsafe_output_path  # noqa: SLF001 -- the rule under which a name is refused
+
+    def refuse_deep(relative_path: str) -> str | None:
+        return "refused for the test" if "/deep/" in relative_path else real(relative_path)
+
+    monkeypatch.setattr(extractor, "_unsafe_output_path", refuse_deep)
+
+    extracted, manifest = _run(tmp_path, TARGET)
+
+    unsafe = [warning for warning in _warnings(manifest) if warning.startswith("W_EXTRACT_UNSAFE_PATH")]
+    assert len(unsafe) == 1
+    assert f"{PROTECT}/User/deep/er/cccc-guid" in unsafe[0]
+    assert f"{PROTECT}/User/deep/er/cccc-guid" not in _tree(_out(extracted))
+    assert f"{PROTECT}/aaaa-guid" in _tree(_out(extracted))
+
+
+def test_a_target_without_preserve_paths_still_flattens(tmp_path: Path) -> None:
+    target = {
+        "paths": [f"/{PROTECT}/aaaa-guid", "/Windows/System32/config/SYSTEM"],
+        "per_user_paths": [f"/Users/{{username}}/{USER_PROTECT}/S-1-5-21-1/dddd-guid"],
+    }
+
+    extracted, _ = _run(tmp_path, target)
+
+    assert _tree(_out(extracted)) == {"aaaa-guid": b"master-a", "SYSTEM": b"system-hive", "alice/dddd-guid": b"alice-master"}
+    artifacts = [a for a in _manifest(tmp_path / "cases")["hosts"][0]["artifacts"] if a["type"] == "windows_dpapi_dir"]
+    assert [a["metadata"]["user_map"] for a in artifacts] == [[{"username": "alice", "folder": "alice"}]]
+
+
+def test_a_dir_placeholder_is_still_expanded_in_a_preserving_target(tmp_path: Path) -> None:
+    target = {"preserve_paths": True, "paths": ["/Windows/System32/config/SYSTEM"], "optional_paths": [f"/{PROTECT}/{{dir}}/*"]}
+
+    extracted, manifest = _run(tmp_path, target)
+
+    assert _tree(_out(extracted)) == {"Windows/System32/config/SYSTEM": b"system-hive", f"{PROTECT}/User/bbbb-guid": b"master-b"}
+    assert _warnings(manifest) == []
+
+
+def test_the_user_map_follows_where_each_kind_of_per_user_file_was_put(tmp_path: Path) -> None:
+    files = {
+        **FILES,
+        "Users/alice/token": b"alice-token",
+        "Users/alice/AppData/Local/Vendor/prefs": b"alice-prefs",
+        "Users/bob/AppData/Local/Vendor/prefs": b"bob-prefs",
+    }
+    target = {
+        "preserve_paths": True,
+        "paths": ["/Windows/System32/config/SYSTEM"],
+        "per_user_paths": ["/Users/{username}/token"],
+        "per_user_trees": ["/Users/{username}/AppData/Local/Vendor"],
+    }
+
+    extracted, _ = _run(tmp_path, target, files)
+
+    assert _tree(_out(extracted)) == {
+        "Windows/System32/config/SYSTEM": b"system-hive",
+        "Users/alice/token": b"alice-token",
+        "alice/AppData/Local/Vendor/prefs": b"alice-prefs",
+        "bob/AppData/Local/Vendor/prefs": b"bob-prefs",
+    }
+    artifacts = [a for a in _manifest(tmp_path / "cases")["hosts"][0]["artifacts"] if a["type"] == "windows_dpapi_dir"]
+    assert [a["metadata"]["user_map"] for a in artifacts] == [
+        [
+            {"username": "alice", "folder": "Users/alice"},
+            {"username": "alice", "folder": "alice"},
+            {"username": "bob", "folder": "bob"},
+        ]
+    ]
+
+
+def test_per_user_patterns_with_different_roots_each_keep_their_own_folder(tmp_path: Path) -> None:
+    files = {**FILES, "Profiles/dave/secret": b"dave-secret", "Users/alice/secret": b"alice-secret"}
+    target = {
+        "preserve_paths": True,
+        "paths": ["/Windows/System32/config/SYSTEM"],
+        "per_user_paths": ["/Users/{username}/secret", "/Profiles/{username}/secret"],
+    }
+
+    _run(tmp_path, target, files)
+
+    artifacts = [a for a in _manifest(tmp_path / "cases")["hosts"][0]["artifacts"] if a["type"] == "windows_dpapi_dir"]
+    assert [a["metadata"]["user_map"] for a in artifacts] == [
+        [{"username": "alice", "folder": "Users/alice"}, {"username": "dave", "folder": "Profiles/dave"}]
+    ]

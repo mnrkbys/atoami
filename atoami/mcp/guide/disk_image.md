@@ -1,0 +1,32 @@
+# ディスクイメージに固有のこと（disk_image）
+
+`disk_image`（E01・raw等）は、そのままでは解析しない。extractが抽出プロファイルに従ってファイルを取り出し、形式ごとの派生アーティファクト（`evtx_dir`・`registry_dir`・`ntfs_metadata_dir`等）として登録し、それをRunnerが解析する。解析済みの行の調べ方は`topic="windows_artifacts"`。ここでは、抽出の範囲と、その外にあるものの調べ方を扱う。
+
+## 1. 何が抽出されたか
+
+- `list_artifacts`で、`disk_image`から派生したアーティファクトの型を見る。プロファイルの対象が無かった型は登録されない
+- `get_case_status`の結果には、Runnerを持たない型（`disk_image`・`unallocated_strings`・`file_collection`等）のアーティファクトは出ない。失敗ではない。`list_artifacts`の型と見比べて、どれが解析されたかを確かめる
+- OSの入っていないボリューム（EFI・回復パーティション等）は抽出の対象外になる。抽出の警告（対象のパスが無い、読めないファイルシステム等）は、そのボリュームで見えない範囲を示す
+
+## 2. 抽出しなかったファイルを取り出す
+
+- プロファイルの外のファイル（攻撃者が置いた実行ファイル・スクリプト、ユーザーの文書、対応外のログ）は、`start_extraction`の`paths`でイメージ内のパスを指定して取り出す。先に`dry_run`で一致するファイルを確かめる
+- 取り出したファイルは`file_collection`型の派生アーティファクトに加わる（既にあれば同じアーティファクトに追加される）。`get_operation_status`の結果で、その操作の`operations[]`の要素が`completed`になったら、その要素の`derived_artifact_ids`が示すアーティファクトを`artifact_id`として`list_evidence_files`・`read_evidence_file`・`search_strings`・アドホックの解析（`topic="adhoc"`）に渡す
+- `E_EVIDENCE_NOT_MATERIALIZED`は、ファイルが抽出されていないか、実体が消されていることを示す
+- どのパスにファイルがあったかは、`mft_entries`（パスと削除済みかどうか）と`usn_journal`で先に確かめると、取り出しの空振りが減る。削除済みのファイルは取り出せないことがある
+
+## 3. 未確保領域の文字列
+
+- extractは、NTFSの未使用のクラスタから文字列を取り出し、`unallocated_strings`として登録する。`search_strings`の`artifact_id`にこれを渡すと、削除されたファイルや上書きされていない断片の文字列を探せる
+- 結果の`offset`は、文字列の先頭のボリューム上のバイト位置である。前後の文字列は、同じ`path`に`offset_from`・`offset_to`を付けて読む
+- ファイルの名前・時刻は持たない。どのファイルのものだったかは、文字列の中身と、`usn_journal`・`mft_entries`の時刻・名前から推定する（推定であることを報告に書く）
+
+## 4. ディスクから取り出したファイルを調べる
+
+- 実行ファイル・DLL・スクリプトには、ファイルを対象にするアドホックの解析（YARA・PEの情報・Detect It Easy・capa・FLOSS）を当てる（`topic="adhoc"`）。ファイル全体のSHA-256は`read_evidence_file`の応答の`sha256`（ファイルを対象にするアドホックの解析なら`get_adhoc_result`の入力の`sha256`）で得る。`amcache_file_entries`は`sha1`と`sha256`の列を持つ。比べるのは同じ方式のハッシュどうしで、`sha1`をSHA-256と比べない。値が欠けていれば、推測で補わない
+- 文書・設定ファイル・ログは`read_evidence_file`で読む
+
+## 読むときの注意
+
+- ディスクイメージの取得は、ある瞬間のディスクの状態である。取得の前に消されたファイルは、`usn_journal`・`logfile_transactions`・未確保領域に痕跡が残るだけのことがある
+- 抽出しなかったもの、取り出せなかったものは、調べられなかった範囲として報告に書く

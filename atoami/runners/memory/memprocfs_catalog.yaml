@@ -1,0 +1,643 @@
+# The MemProcFS catalog: the CSVs its forensic mode writes, each as one capability, with their columns and types
+# (docs/design/10-normalized-schema.md 10.12, ADR-0208). Written by hand: a CSV carries no types.
+#
+# Facts for MemProcFS 5.19.4, taken from the CSVs it wrote for the reference images IR03 (DESKTOP-SDN1RPT, build 19041) and
+# IR01 (CLIENT-02); the four CSVs both left empty (prefetch, netdns, amcache_driver_packages, virtualmachines) and the one
+# neither wrote (yara) follow the format strings of MemProcFS's source (m_fc_*.c, vmmyarautil.c). Revisit when the pin changes.
+#
+# csv         the CSV's file name without the extension; the capability is mpfs_<csv>
+# coverage    full | detection_filtered | config_scoped | class_scoped (docs/mcp/02-query-contract.md)
+# optional    true when the pinned version writes no such CSV under some condition (an old Windows build, no YARA rules);
+#             a missing optional CSV is an empty capability, a missing other one is a failure
+# columns     the header row, in order. type: text | integer | hex_integer | address | datetime | boolean
+#   hex_integer  a number MemProcFS writes in hexadecimal without 0x; stored as INTEGER
+#   address      a hexadecimal address or offset; stored as 0x plus 16 lowercase digits
+#   datetime     UTC; format is the strptime format of this column; null_values are the texts that mean "no time"
+#
+# meaning     optional, on a datetime column: one line saying what the field is (ADR-0251). Verified against MemProcFS's source (m_*.c)
+#             and output, never guessed.
+#
+# Header spellings are kept as MemProcFS writes them (prefetch RunTim8, modules #Imports).
+
+csvs:
+  - csv: amcache_applications
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Index', type: integer}
+      - {header: 'FileCount', type: integer}
+      - {header: 'ShortcutCount', type: integer}
+      - {header: 'ProgramId', type: text}
+      - {header: 'ProgramInstanceId', type: text}
+      - {header: 'Name', type: text}
+      - {header: 'Publisher', type: text}
+      - {header: 'Version', type: text}
+      - {header: 'RootDirPath', type: text}
+      - {header: 'RegistryKeyPath', type: text}
+      - {header: 'UninstallString', type: text}
+      - {header: 'InstallDate', type: text}
+      - {header: 'InstallDateMsi', type: text}
+      - {header: 'InstallDateFromLinkFile', type: text}
+      - {header: 'Source', type: text}
+      - {header: 'Type', type: text}
+      - {header: 'PackageFullName', type: text}
+      - {header: 'MsiProductCode', type: text}
+      - {header: 'MsiPackageCode', type: text}
+      - {header: 'ManifestPath', type: text}
+      - {header: 'RegistrySubKey', type: text}
+      - {header: 'ProgramIdFromKey', type: boolean}
+      - {header: 'DuplicateProgramId', type: boolean}
+  - csv: amcache_device_containers
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Index', type: integer}
+      - {header: 'DeviceCount', type: integer}
+      - {header: 'Categories', type: text}
+      - {header: 'DiscoveryMethod', type: text}
+      - {header: 'FriendlyName', type: text}
+      - {header: 'Icon', type: text}
+      - {header: 'Manufacturer', type: text}
+      - {header: 'ModelId', type: text}
+      - {header: 'ModelName', type: text}
+      - {header: 'ModelNumber', type: text}
+      - {header: 'PrimaryCategory', type: text}
+      - {header: 'State', type: text}
+      - {header: 'IsActive', type: boolean}
+      - {header: 'IsConnected', type: boolean}
+      - {header: 'IsMachineContainer', type: boolean}
+      - {header: 'IsNetworked', type: boolean}
+      - {header: 'IsPaired', type: boolean}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: amcache_devices_pnp
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Index', type: integer}
+      - {header: 'DeviceContainerIndex', type: integer}
+      - {header: 'DriverBinaryIndex', type: integer}
+      - {header: 'DriverPackageIndex', type: integer}
+      - {header: 'BusReportedDescription', type: text}
+      - {header: 'Class', type: text}
+      - {header: 'ClassGuid', type: text}
+      - {header: 'COMPID', type: text}
+      - {header: 'ContainerId', type: text}
+      - {header: 'Description', type: text}
+      - {header: 'DeviceState', type: integer}
+      - {header: 'DriverId', type: text}
+      - {header: 'DriverName', type: text}
+      - {header: 'DriverPackageStrongName', type: text}
+      - {header: 'DriverVerDate', type: text}
+      - {header: 'DriverVerVersion', type: text}
+      - {header: 'Enumerator', type: text}
+      - {header: 'HWID', type: text}
+      - {header: 'Inf', type: text}
+      - {header: 'InstallState', type: integer}
+      - {header: 'Manufacturer', type: text}
+      - {header: 'MatchingID', type: text}
+      - {header: 'Model', type: text}
+      - {header: 'ParentId', type: text}
+      - {header: 'ProblemCode', type: integer}
+      - {header: 'Provider', type: text}
+      - {header: 'Service', type: text}
+      - {header: 'STACKID', type: text}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: amcache_driver_binaries
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: '項目のキーの最終書き込み時刻'}
+      - {header: 'Index', type: integer}
+      - {header: 'DriverPackageIndex', type: integer}
+      - {header: 'DeviceCount', type: integer}
+      - {header: 'DriverId', type: text}
+      - {header: 'DriverName', type: text}
+      - {header: 'DriverCompany', type: text}
+      - {header: 'DriverPackageStrongName', type: text}
+      - {header: 'Service', type: text}
+      - {header: 'Inf', type: text}
+      - {header: 'Product', type: text}
+      - {header: 'ProductVersion', type: text}
+      - {header: 'DriverVersion', type: text}
+      - {header: 'DriverLastWriteTime', type: datetime, format: '%m/%d/%Y %H:%M:%S', meaning: 'ドライバのファイルの最終書き込み時刻（Amcacheの`DriverLastWriteTime`）'}
+      - {header: 'DriverCheckSum', type: integer}
+      - {header: 'DriverTimeStamp', type: integer}
+      - {header: 'DriverType', type: text}
+      - {header: 'ImageSize', type: integer}
+      - {header: 'WdfVersion', type: text}
+      - {header: 'DriverInBox', type: boolean}
+      - {header: 'DriverIsKernelMode', type: boolean}
+      - {header: 'DriverSigned', type: boolean}
+      - {header: 'COMPID', type: text}
+      - {header: 'HWID', type: text}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: amcache_driver_packages
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Index', type: integer}
+      - {header: 'DriverBinaryCount', type: integer}
+      - {header: 'DeviceCount', type: integer}
+      - {header: 'Class', type: text}
+      - {header: 'ClassGuid', type: text}
+      - {header: 'Date', type: text}
+      - {header: 'Directory', type: text}
+      - {header: 'Inf', type: text}
+      - {header: 'Provider', type: text}
+      - {header: 'Version', type: text}
+      - {header: 'FlightIds', type: text}
+      - {header: 'RecoveryIds', type: text}
+      - {header: 'SubmissionId', type: text}
+      - {header: 'HWIDs', type: text}
+      - {header: 'SYSFILE', type: text}
+      - {header: 'DriverInBox', type: boolean}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: amcache_files
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: '項目のキーの最終書き込み時刻'}
+      - {header: 'Index', type: integer}
+      - {header: 'ApplicationIndex', type: integer}
+      - {header: 'ApplicationMatched', type: boolean}
+      - {header: 'FileId', type: text}
+      - {header: 'ProgramId', type: text}
+      - {header: 'LowerCaseLongPath', type: text}
+      - {header: 'Name', type: text}
+      - {header: 'Publisher', type: text}
+      - {header: 'ProductName', type: text}
+      - {header: 'ProductVersion', type: text}
+      - {header: 'Version', type: text}
+      - {header: 'BinFileVersion', type: text}
+      - {header: 'BinProductVersion', type: text}
+      - {header: 'BinaryType', type: text}
+      - {header: 'Language', type: text}
+      - {header: 'LinkDate', type: datetime, format: '%m/%d/%Y %H:%M:%S', null_values: ['01/01/1970 00:00:00'], meaning: '実行ファイルのPEヘッダに記録されているリンク日時（Amcacheの`LinkDate`）。1970-01-01は時刻なし'}
+      - {header: 'Description', type: text}
+      - {header: 'OriginalFileName', type: text}
+      - {header: 'Size', type: integer}
+      - {header: 'Usn', type: integer}
+      - {header: 'IsPeFile', type: boolean}
+      - {header: 'IsOsComponent', type: boolean}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: amcache_shortcuts
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'KeyLastWrite', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Index', type: integer}
+      - {header: 'ApplicationIndex', type: integer}
+      - {header: 'ApplicationMatched', type: boolean}
+      - {header: 'ShortcutProgramId', type: text}
+      - {header: 'ShortcutPath', type: text}
+      - {header: 'ShortcutTargetPath', type: text}
+      - {header: 'RegistrySubKey', type: text}
+  - csv: devices
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Name', type: text}
+      - {header: 'ObjectAddress', type: address}
+      - {header: 'Depth', type: integer}
+      - {header: 'AttachedDeviceAddress', type: address}
+      - {header: 'DriverName', type: text}
+      - {header: 'DriverPath', type: text}
+      - {header: 'DriverObjectAddress', type: address}
+      - {header: 'ExtraInfo', type: text}
+  - csv: drivers
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Name', type: text}
+      - {header: 'ObjectAddress', type: address}
+      - {header: 'Size', type: hex_integer}
+      - {header: 'Start', type: address}
+      - {header: 'End', type: address}
+      - {header: 'ServiceKey', type: text}
+      - {header: 'DriverName', type: text}
+      - {header: 'DriverPath', type: text}
+  - csv: eventlog
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Log', type: text}
+      - {header: 'RecordID', type: integer}
+      - {header: 'TimeCreated', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'イベントのXMLの`System/TimeCreated`の`SystemTime`'}
+      - {header: 'RecordTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'EVTXのレコードヘッダが持つ時刻'}
+      - {header: 'EventID', type: integer}
+      - {header: 'Qualifiers', type: integer}
+      - {header: 'Version', type: integer}
+      - {header: 'Level', type: integer}
+      - {header: 'Task', type: integer}
+      - {header: 'Opcode', type: integer}
+      - {header: 'Keywords', type: address}
+      - {header: 'PID', type: integer}
+      - {header: 'TID', type: integer}
+      - {header: 'Provider', type: text}
+      - {header: 'ProviderGuid', type: text}
+      - {header: 'EventSource', type: text}
+      - {header: 'Channel', type: text}
+      - {header: 'Computer', type: text}
+      - {header: 'UserSID', type: text}
+      - {header: 'ActivityID', type: text}
+      - {header: 'RelatedActivityID', type: text}
+      - {header: 'FileOffset', type: address}
+      - {header: 'ChunkHeaderCRC', type: boolean}
+      - {header: 'ChunkDataCRC', type: boolean}
+      - {header: 'Payload', type: text}
+  - csv: eventlog_data
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Log', type: text}
+      - {header: 'RecordID', type: integer}
+      - {header: 'EventIndex', type: integer}
+      - {header: 'Ordinal', type: integer}
+      - {header: 'Path', type: text}
+      - {header: 'Name', type: text}
+      - {header: 'Type', type: text}
+      - {header: 'Value', type: text}
+  - csv: eventlog_summary
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Log', type: text}
+      - {header: 'Path', type: text}
+      - {header: 'FileSize', type: integer}
+      - {header: 'Chunks', type: integer}
+      - {header: 'ChunkHeaderCRCValid', type: integer}
+      - {header: 'ChunkDataCRCValid', type: integer}
+      - {header: 'RecordCandidates', type: integer}
+      - {header: 'RecordsParsed', type: integer}
+      - {header: 'RecordsSkipped', type: integer}
+      - {header: 'FirstTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'そのログで解析できたイベントのうち最も古い時刻（`TimeCreated`、無ければレコードヘッダの時刻）'}
+      - {header: 'LastTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'そのログで解析できたイベントのうち最も新しい時刻（`TimeCreated`、無ければレコードヘッダの時刻）'}
+  - csv: files
+    coverage: full
+    columns:
+      - {header: 'Object', type: address}
+      - {header: 'Type', type: text}
+      - {header: 'SignInfo', type: text}
+      - {header: 'Size', type: integer}
+      - {header: 'File', type: text}
+      - {header: 'Path', type: text}
+  - csv: findevil
+    coverage: detection_filtered
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'ProcessName', type: text}
+      - {header: 'Type', type: text}
+      - {header: 'Address', type: address}
+      - {header: 'Description', type: text}
+  - csv: handles
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'Handle', type: address}
+      - {header: 'Object', type: address}
+      - {header: 'Access', type: hex_integer}
+      - {header: 'Type', type: text}
+      - {header: 'Tag', type: text}
+      - {header: 'HandleCount', type: hex_integer}
+      - {header: 'Device', type: text}
+      - {header: 'Description', type: text}
+  - csv: modules
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'Process', type: text}
+      - {header: 'Name', type: text}
+      - {header: 'Wow64', type: boolean}
+      - {header: 'Size', type: hex_integer}
+      - {header: 'Start', type: address}
+      - {header: 'End', type: address}
+      - {header: '#Imports', type: integer}
+      - {header: '#Exports', type: integer}
+      - {header: '#Sections', type: integer}
+      - {header: 'Path', type: text}
+      - {header: 'KernelPath', type: text}
+      - {header: 'VerCompanyName', type: text}
+      - {header: 'VerFileDescription', type: text}
+      - {header: 'VerFileVersion', type: text}
+      - {header: 'VerInternalName', type: text}
+      - {header: 'VerLegalCopyright', type: text}
+      - {header: 'VerOriginalFilename', type: text}
+      - {header: 'VerProductName', type: text}
+      - {header: 'VerProductVersion', type: text}
+      - {header: 'PdbPath', type: text}
+      - {header: 'PdbAge', type: integer}
+      - {header: 'PdbHexGUID', type: text}
+      - {header: 'PdbSymbolServer', type: text}
+  - csv: net
+    coverage: full
+    columns:
+      - {header: 'Proto', type: text}
+      - {header: 'State', type: text}
+      - {header: 'SrcAddr', type: text}
+      - {header: 'SrcPort', type: integer}
+      - {header: 'DstAddr', type: text}
+      - {header: 'DstPort', type: integer}
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S UTC', null_values: ['1970-01-01 00:00:00 UTC']}
+      - {header: 'Object', type: address}
+      - {header: 'PID', type: integer}
+      - {header: 'Process', type: text}
+      - {header: 'ProcessPath', type: text}
+  - csv: netdns
+    coverage: full
+    columns:
+      - {header: 'Address', type: address}
+      - {header: 'Type', type: text}
+      - {header: 'Flags', type: hex_integer}
+      - {header: 'TTL', type: integer}
+      - {header: 'Name', type: text}
+      - {header: 'Data', type: text}
+  - csv: prefetch
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Process', type: text}
+      - {header: 'RunCount', type: integer}
+      - {header: 'FileCount', type: integer}
+      - {header: 'PrefetchFile', type: text}
+      - {header: 'RunTime1', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の1番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime2', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の2番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime3', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の3番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime4', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の4番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime5', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の5番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime6', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の6番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTime7', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の7番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'RunTim8', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'Prefetchファイルが記録する実行時刻の配列の8番目（最大8個）。範囲外の値は時刻なし'}
+      - {header: 'FileObjectAddress', type: address}
+  - csv: process
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'PPID', type: integer}
+      - {header: 'State', type: integer}
+      - {header: 'ShortName', type: text}
+      - {header: 'Name', type: text}
+      - {header: 'IntegrityLevel', type: text}
+      - {header: 'User', type: text}
+      - {header: 'CreateTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'プロセスの作成時刻（EPROCESSの`CreateTime`）'}
+      - {header: 'ExitTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'プロセスの終了時刻（EPROCESSの`ExitTime`）。終了していないプロセスは0で、時刻なし'}
+      - {header: 'Wow64', type: boolean}
+      - {header: 'EPROCESS', type: address}
+      - {header: 'PEB', type: address}
+      - {header: 'PEB32', type: address}
+      - {header: 'DTB', type: address}
+      - {header: 'UserDTB', type: address}
+      - {header: 'UserPath', type: text}
+      - {header: 'KernelPath', type: text}
+      - {header: 'CommandLine', type: text}
+      - {header: 'Flag', type: text}
+  - csv: services
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'Ordinal', type: integer}
+      - {header: 'ServiceName', type: text}
+      - {header: 'DisplayName', type: text}
+      - {header: 'User', type: text}
+      - {header: 'StartType', type: text}
+      - {header: 'State', type: text}
+      - {header: 'Type1', type: text}
+      - {header: 'Type2', type: text}
+      - {header: 'ObjectAddress', type: address}
+      - {header: 'ImagePath', type: text}
+      - {header: 'DriverpathOrCmdline', type: text}
+  - csv: tasks
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'GUID', type: text}
+      - {header: 'TaskName', type: text}
+      - {header: 'TaskPath', type: text}
+      - {header: 'User', type: text}
+      - {header: 'TimeMostRecent', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: '`TimeReg`・`TimeCreate`・`TimeLastRun`・`TimeCompleted`のうち最も新しい時刻。MemProcFSが求めた値で、タスクが記録した時刻ではない'}
+      - {header: 'CommandLine', type: text}
+      - {header: 'Parameters', type: text}
+      - {header: 'TimeReg', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'タスクのキーの最終書き込み時刻。通常は`TaskCache\Tree`のタスクのキーのもの。同じタスクを指すキーが複数あるときは新しい方で、Treeに無いタスクは`TaskCache\Tasks\{GUID}`のキーのもの。タスクの実行や`TaskCache\Tasks\{GUID}`の値の書き込みの時刻とは限らない'}
+      - {header: 'TimeCreate', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'タスクの作成時刻（DynamicInfoの1番目のFILETIME）'}
+      - {header: 'TimeLastRun', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'タスクの最終実行時刻（DynamicInfoの2番目のFILETIME）'}
+      - {header: 'TimeCompleted', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'タスクの最後に完了した実行の時刻（DynamicInfoの`LastSuccessTime`の位置の値）'}
+  - csv: threads
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'TID', type: integer}
+      - {header: 'ETHREAD', type: address}
+      - {header: 'State', type: text}
+      - {header: 'WaitReason', type: text}
+      - {header: 'CreateTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'スレッドの作成時刻（ETHREADの`CreateTime`）'}
+      - {header: 'ExitTime', type: datetime, format: '%Y-%m-%d %H:%M:%S', meaning: 'スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし'}
+      - {header: 'Running', type: boolean}
+      - {header: 'BasePriority', type: hex_integer}
+      - {header: 'Priority', type: hex_integer}
+      - {header: 'ExitStatus', type: hex_integer}
+      - {header: 'StartAddress', type: address}
+      - {header: 'Win32StartAddress', type: address}
+      - {header: 'IP', type: address}
+      - {header: 'SP', type: address}
+      - {header: 'TEB', type: address}
+      - {header: 'StackBaseUser', type: address}
+      - {header: 'StackLimitUser', type: address}
+      - {header: 'StackBaseKernel', type: address}
+      - {header: 'StackLimitKernel', type: address}
+      - {header: 'TrapFrame', type: address}
+      - {header: 'ImpersonationToken', type: address}
+  - csv: timeline_all
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_amcache
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_eventlog
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_kernelobject
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_net
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_ntfs
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_prefetch
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_process
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_registry
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_task
+    coverage: full
+    optional: true
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_thread
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: timeline_web
+    coverage: full
+    columns:
+      - {header: 'Time', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Type', type: text}
+      - {header: 'Action', type: text}
+      - {header: 'PID', type: integer}
+      - {header: 'Value32', type: hex_integer}
+      - {header: 'Value64', type: address}
+      - {header: 'Text', type: text}
+      - {header: 'Pad', type: text}
+  - csv: unloaded_modules
+    coverage: full
+    columns:
+      - {header: 'PID', type: integer}
+      - {header: 'Process', type: text}
+      - {header: 'ModuleName', type: text}
+      - {header: 'UnloadTime', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'Wow64', type: boolean}
+      - {header: 'Size', type: hex_integer}
+      - {header: 'Start', type: address}
+      - {header: 'End', type: address}
+  - csv: virtualmachines
+    coverage: full
+    columns:
+      - {header: 'Name', type: text}
+      - {header: 'Type', type: text}
+      - {header: 'MaxGPA', type: address}
+      - {header: 'Build', type: integer}
+      - {header: 'SystemType', type: text}
+      - {header: 'PartitionID', type: integer}
+      - {header: 'IsActive', type: boolean}
+      - {header: 'IsReadonly', type: boolean}
+      - {header: 'IsPhysicalOnly', type: boolean}
+      - {header: 'VmmemPID', type: integer}
+      - {header: 'MountID', type: integer}
+  - csv: yara   # from vmmyarautil.h VMMYARAUTIL_CSV_HEADER and vmmyarautil.c (no sample: written only with rules)
+    coverage: detection_filtered
+    optional: true
+    columns:
+      - {header: 'MatchIndex', type: integer}
+      - {header: 'Tags', type: text}
+      - {header: 'Description', type: text}
+      - {header: 'RuleAuthor', type: text}
+      - {header: 'RuleVersion', type: text}
+      - {header: 'MemoryType', type: text}
+      - {header: 'MemoryTag', type: text}
+      - {header: 'MemoryBaseAddress', type: address}
+      - {header: 'ObjectAddress', type: address}
+      - {header: 'PID', type: integer}
+      - {header: 'ProcessName', type: text}
+      - {header: 'ProcessPath', type: text}
+      - {header: 'CommandLine', type: text}
+      - {header: 'User', type: text}
+      - {header: 'Created', type: datetime, format: '%Y-%m-%d %H:%M:%S'}
+      - {header: 'AddressCount', type: integer}
+      - {header: 'String0', type: text}
+      - {header: 'Address0', type: address}
+      - {header: 'String1', type: text}
+      - {header: 'Address1', type: address}
+      - {header: 'String2', type: text}
+      - {header: 'Address2', type: address}
+      - {header: 'String3', type: text}
+      - {header: 'Address3', type: address}
+      - {header: 'String4', type: text}
+      - {header: 'Address4', type: address}

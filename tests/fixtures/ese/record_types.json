@@ -1,0 +1,883 @@
+{
+ "types": {
+  "0": {
+   "name": "NOP",
+   "class": "skip",
+   "scenarios": []
+  },
+  "1": {
+   "name": "Init",
+   "class": "skip",
+   "scenarios": []
+  },
+  "2": {
+   "name": "Term",
+   "class": "skip",
+   "scenarios": []
+  },
+  "3": {
+   "name": "MS",
+   "class": "skip",
+   "scenarios": []
+  },
+  "4": {
+   "name": "End",
+   "class": "skip",
+   "scenarios": []
+  },
+  "5": {
+   "name": "Begin",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "6": {
+   "name": "Commit",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "7": {
+   "name": "Rollback",
+   "class": "delimit",
+   "scenarios": [
+    "nested",
+    "rollback"
+   ]
+  },
+  "8": {
+   "name": "Begin0",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "9": {
+   "name": "Commit0",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "10": {
+   "name": "Refresh",
+   "class": "delimit",
+   "scenarios": []
+  },
+  "11": {
+   "name": "MacroBegin",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "12": {
+   "name": "MacroCommit",
+   "class": "delimit",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "13": {
+   "name": "MacroAbort",
+   "class": "delimit",
+   "scenarios": []
+  },
+  "14": {
+   "name": "CreateDB",
+   "class": "attach",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "15": {
+   "name": "AttachDB",
+   "class": "attach",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "16": {
+   "name": "DetachDB",
+   "class": "attach",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "17": {
+   "name": "RecoveryUndo",
+   "class": "skip",
+   "scenarios": []
+  },
+  "18": {
+   "name": "RecoveryQuit",
+   "class": "skip",
+   "scenarios": []
+  },
+  "19": {
+   "name": "FullBackup",
+   "class": "skip",
+   "scenarios": []
+  },
+  "20": {
+   "name": "IncBackup",
+   "class": "skip",
+   "scenarios": []
+  },
+  "21": {
+   "name": "JetOp",
+   "class": "skip",
+   "scenarios": []
+  },
+  "22": {
+   "name": "Trace",
+   "class": "skip",
+   "scenarios": []
+  },
+  "23": {
+   "name": "ShutDownMark",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "24": {
+   "name": "CreateMultipleExtentFDP",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "25": {
+   "name": "CreateSingleExtentFDP",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "26": {
+   "name": "ConvertFDP",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "27": {
+   "name": "Split",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "28": {
+   "name": "Merge",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "29": {
+   "name": "Insert",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "30": {
+   "name": "FlagInsert",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "31": {
+   "name": "FlagInsertAndReplaceData",
+   "class": "apply",
+   "scenarios": [
+    "vm"
+   ]
+  },
+  "32": {
+   "name": "FlagDelete",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "33": {
+   "name": "Replace",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "34": {
+   "name": "ReplaceD",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "35": {
+   "name": "Delete",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "36": {
+   "name": "UndoInfo",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "move",
+    "rollback",
+    "shrink",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "37": {
+   "name": "Delta",
+   "class": "apply",
+   "scenarios": [
+    "open",
+    "rollback",
+    "twodb",
+    "update"
+   ]
+  },
+  "38": {
+   "name": "SetExternalHeader",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "39": {
+   "name": "Undo",
+   "class": "apply",
+   "scenarios": [
+    "nested",
+    "rollback"
+   ]
+  },
+  "42": {
+   "name": "Checksum",
+   "class": "skip",
+   "scenarios": []
+  },
+  "45": {
+   "name": "ExtRestore",
+   "class": "skip",
+   "scenarios": []
+  },
+  "46": {
+   "name": "Backup",
+   "class": "skip",
+   "scenarios": []
+  },
+  "48": {
+   "name": "EmptyTree",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "49": {
+   "name": "Init2",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "50": {
+   "name": "Term2",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "51": {
+   "name": "RecoveryUndo2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "52": {
+   "name": "RecoveryQuit2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "53": {
+   "name": "BeginDT",
+   "class": "delimit",
+   "scenarios": []
+  },
+  "54": {
+   "name": "PrepCommit",
+   "class": "delimit",
+   "scenarios": []
+  },
+  "55": {
+   "name": "PrepRollback",
+   "class": "delimit",
+   "scenarios": []
+  },
+  "57": {
+   "name": "ForceWriteLog",
+   "class": "skip",
+   "scenarios": []
+  },
+  "58": {
+   "name": "ConvertFDP2",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "59": {
+   "name": "ExtRestore2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "60": {
+   "name": "Backup2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "61": {
+   "name": "ForceLogRollover",
+   "class": "skip",
+   "scenarios": []
+  },
+  "62": {
+   "name": "Split2",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "63": {
+   "name": "Merge2",
+   "class": "apply",
+   "scenarios": [
+    "rollback",
+    "vm"
+   ]
+  },
+  "64": {
+   "name": "Scrub",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "65": {
+   "name": "PageMove",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "66": {
+   "name": "PagePatchRequest",
+   "class": "skip",
+   "scenarios": []
+  },
+  "67": {
+   "name": "MacroInfo",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "68": {
+   "name": "ExtendDB",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "69": {
+   "name": "CommitCtx",
+   "class": "skip",
+   "scenarios": []
+  },
+  "70": {
+   "name": "ScanCheck",
+   "class": "skip",
+   "scenarios": []
+  },
+  "71": {
+   "name": "NOP2",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "72": {
+   "name": "ReAttach",
+   "class": "skip",
+   "scenarios": []
+  },
+  "73": {
+   "name": "MacroInfo2",
+   "class": "skip",
+   "scenarios": [
+    "twodb"
+   ]
+  },
+  "74": {
+   "name": "FreeFDP",
+   "class": "skip",
+   "scenarios": [
+    "vm"
+   ]
+  },
+  "75": {
+   "name": "Ignored9",
+   "class": "skip",
+   "scenarios": []
+  },
+  "76": {
+   "name": "FragmentBegin",
+   "class": "skip",
+   "scenarios": []
+  },
+  "77": {
+   "name": "Fragment",
+   "class": "skip",
+   "scenarios": []
+  },
+  "78": {
+   "name": "ShrinkDB",
+   "class": "skip",
+   "scenarios": []
+  },
+  "79": {
+   "name": "CreateDBFinish",
+   "class": "attach",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "80": {
+   "name": "RecoveryQuitKeepAttachments",
+   "class": "skip",
+   "scenarios": []
+  },
+  "81": {
+   "name": "TrimDB",
+   "class": "skip",
+   "scenarios": [
+    "move",
+    "shrink"
+   ]
+  },
+  "82": {
+   "name": "Ignored10",
+   "class": "skip",
+   "scenarios": []
+  },
+  "83": {
+   "name": "Ignored11",
+   "class": "skip",
+   "scenarios": []
+  },
+  "84": {
+   "name": "Ignored12",
+   "class": "skip",
+   "scenarios": []
+  },
+  "85": {
+   "name": "Ignored13",
+   "class": "skip",
+   "scenarios": []
+  },
+  "86": {
+   "name": "Ignored14",
+   "class": "skip",
+   "scenarios": []
+  },
+  "87": {
+   "name": "Ignored15",
+   "class": "skip",
+   "scenarios": []
+  },
+  "88": {
+   "name": "Ignored16",
+   "class": "skip",
+   "scenarios": []
+  },
+  "89": {
+   "name": "Ignored17",
+   "class": "skip",
+   "scenarios": []
+  },
+  "90": {
+   "name": "Ignored18",
+   "class": "skip",
+   "scenarios": []
+  },
+  "91": {
+   "name": "Ignored19",
+   "class": "skip",
+   "scenarios": []
+  },
+  "92": {
+   "name": "SetDbVersion",
+   "class": "skip",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "93": {
+   "name": "Delta64",
+   "class": "apply",
+   "scenarios": [
+    "update"
+   ]
+  },
+  "94": {
+   "name": "ShrinkDB2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "95": {
+   "name": "NewPage",
+   "class": "apply",
+   "scenarios": [
+    "delete",
+    "drop",
+    "insert",
+    "move",
+    "nested",
+    "open",
+    "rollback",
+    "shrink",
+    "twodb",
+    "update",
+    "values",
+    "vm"
+   ]
+  },
+  "96": {
+   "name": "RootPageMove",
+   "class": "unsupported",
+   "scenarios": []
+  },
+  "97": {
+   "name": "SignalAttachDb",
+   "class": "attach",
+   "scenarios": []
+  },
+  "98": {
+   "name": "ScanCheck2",
+   "class": "skip",
+   "scenarios": []
+  },
+  "99": {
+   "name": "ShrinkDB3",
+   "class": "skip",
+   "scenarios": []
+  },
+  "100": {
+   "name": "ExtentFreed",
+   "class": "skip",
+   "scenarios": []
+  },
+  "101": {
+   "name": "ExtentFreed2",
+   "class": "skip",
+   "scenarios": [
+    "vm"
+   ]
+  }
+ }
+}

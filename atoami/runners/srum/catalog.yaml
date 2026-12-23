@@ -1,0 +1,216 @@
+# The tables of SRUDB.dat that SrumRunner knows (docs/design/10-normalized-schema.md 10.8, ADR-0071).
+#
+# Written by hand from two databases: a Windows 10 host (2026-08) and a Windows 11 host (build 26200, 2026-10).
+# Each table lists the union of the columns the two show, in the order the database gives them, with the ESE type
+# of each. The first four are the columns every provider table starts with. A provider is named by
+# SOFTWARE\Microsoft\Windows NT\CurrentVersion\SRUM\Extensions\{GUID}; the name here is for the reader only.
+#
+# filetime_columns: LongLong columns that hold a FILETIME. The ESE type cannot tell them from counters.
+# utf16_columns: Text columns whose code page is not Unicode but whose values are UTF-16LE.
+# default_fields: columns the MCP default projection shows after timestamp, app_name, app_id_type and user_sid.
+tables:
+  - table: "{D10CA2FE-6FCF-4F6D-848E-B2E99266FA89}"
+    provider: Application Resource Usage Provider
+    capability: srum_app_resource_usage
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      ForegroundCycleTime: LongLong
+      BackgroundCycleTime: LongLong
+      FaceTime: LongLong
+      ForegroundContextSwitches: Long
+      BackgroundContextSwitches: Long
+      ForegroundBytesRead: LongLong
+      ForegroundBytesWritten: LongLong
+      ForegroundNumReadOperations: Long
+      ForegroundNumWriteOperations: Long
+      ForegroundNumberOfFlushes: Long
+      BackgroundBytesRead: LongLong
+      BackgroundBytesWritten: LongLong
+      BackgroundNumReadOperations: Long
+      BackgroundNumWriteOperations: Long
+      BackgroundNumberOfFlushes: Long
+    default_fields: [foreground_cycle_time, background_cycle_time, face_time, foreground_bytes_read, foreground_bytes_written, background_bytes_read, background_bytes_written]
+
+  - table: "{973F5D5C-1D90-4944-BE8E-24B94231A174}"
+    provider: Windows Network Data Usage Monitor
+    capability: srum_network_usage
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      InterfaceLuid: LongLong
+      L2ProfileId: Long
+      L2ProfileFlags: Long
+      BytesSent: LongLong
+      BytesRecvd: LongLong
+      WakeCount: Long
+    default_fields: [interface_luid, l2_profile_id, l2_profile_ssid, bytes_sent, bytes_recvd]
+
+  - table: "{DD6636C4-8929-4683-974E-22C046A43763}"
+    provider: Windows Network Connectivity Usage Monitor
+    capability: srum_network_connectivity
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      InterfaceLuid: LongLong
+      L2ProfileId: Long
+      ConnectedTime: Long
+      ConnectStartTime: LongLong
+      L2ProfileFlags: Long
+    filetime_columns: [ConnectStartTime]
+    default_fields: [interface_luid, l2_profile_id, l2_profile_ssid, connected_time]
+
+  - table: "{5C8CF1C7-7257-4F13-B223-970EF5939312}"
+    provider: App Timeline Provider
+    capability: srum_app_timeline
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      Flags: Long
+      EndTime: LongLong
+      DurationMS: Long
+      SpanMS: Long
+      TimelineEnd: Long
+      InFocusTimeline: LongLong
+      UserInputTimeline: LongLong
+      CompRenderedTimeline: LongLong
+      CompDirtiedTimeline: LongLong
+      CompPropagatedTimeline: LongLong
+      AudioInTimeline: LongLong
+      AudioOutTimeline: LongLong
+      CpuTimeline: LongLong
+      DiskTimeline: LongLong
+      NetworkTimeline: LongLong
+      MBBTimeline: LongLong
+      InFocusS: Long
+      PSMForegroundS: Long
+      UserInputS: Long
+      CompRenderedS: Long
+      CompDirtiedS: Long
+      CompPropagatedS: Long
+      AudioInS: Long
+      AudioOutS: Long
+      Cycles: LongLong
+      CyclesBreakdown: LongLong
+      CyclesAttr: LongLong
+      CyclesAttrBreakdown: LongLong
+      CyclesWOB: LongLong
+      CyclesWOBBreakdown: LongLong
+      DiskRaw: LongLong
+      NetworkTailRaw: LongLong
+      NetworkBytesRaw: LongLong
+      MBBTailRaw: LongLong
+      MBBBytesRaw: LongLong
+      DisplayRequiredS: Long
+      DisplayRequiredTimeline: LongLong
+      KeyboardInputTimeline: LongLong
+      KeyboardInputS: Long
+      MouseInputS: Long
+    filetime_columns: [EndTime]
+    default_fields: [duration_ms, in_focus_s, user_input_s]
+
+  - table: "{D10CA2FE-6FCF-4F6D-848E-B2E99266FA86}"
+    provider: WPN SRUM Provider
+    capability: srum_push_notifications
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      NotificationType: Long
+      PayloadSize: Long
+      NetworkType: Long
+      ConnectionType: Long
+    default_fields: [notification_type, payload_size, network_type]
+
+  - table: "{7ACBBAA3-D029-4BE4-9A7A-0885927F1D8F}"
+    provider: vfuprov
+    capability: srum_vfu
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      Flags: Long
+      StartTime: LongLong
+      EndTime: LongLong
+      Usage: Binary
+    filetime_columns: [StartTime, EndTime]
+    default_fields: [flags]
+
+  - table: "{FEE4E14F-02A9-4550-B5CE-5FA2DA202E37}"
+    provider: Energy Usage Provider
+    capability: srum_energy_usage
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      EventTimestamp: LongLong
+      StateTransition: Long
+      DesignedCapacity: Long
+      FullChargedCapacity: Long
+      ChargeLevel: Long
+      CycleCount: Long
+      ConfigurationHash: LongLong
+      BatteryCount: Long
+      BatteryChargeLimited: Long
+    filetime_columns: [EventTimestamp]
+    default_fields: [state_transition, charge_level, designed_capacity, full_charged_capacity]
+
+  - table: "{FEE4E14F-02A9-4550-B5CE-5FA2DA202E37}LT"
+    provider: Energy Usage Provider (long term)
+    capability: srum_energy_usage_long_term
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      ActiveAcTime: Long
+      CsAcTime: Long
+      ActiveDcTime: Long
+      CsDcTime: Long
+      ActiveDischargeTime: Long
+      CsDischargeTime: Long
+      ActiveEnergy: Long
+      CsEnergy: Long
+      DesignedCapacity: Long
+      FullChargedCapacity: Long
+      CycleCount: Long
+      ConfigurationHash: LongLong
+      BatteryCount: Long
+      BatteryChargeLimited: Long
+    default_fields: [active_ac_time, active_dc_time, cs_ac_time, cs_dc_time]
+
+  - table: "{B6D82AF1-F780-4E17-8077-6CB9AD8A6FC4}"
+    provider: Tagged Energy Provider
+    capability: srum_tagged_energy
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      Metadata: LongLong
+      Energy Data: Binary
+      Tag: Text
+    utf16_columns: [Tag]
+    default_fields: [tag, metadata]
+
+  - table: "{DA73FB89-2BEA-4DDC-86B8-6E048C6DA477}"
+    provider: Energy Estimation Provider
+    capability: srum_energy_estimation
+    columns:
+      AutoIncId: Long
+      TimeStamp: DateTime
+      AppId: Long
+      UserId: Long
+      BinaryData: Binary
+    default_fields: []

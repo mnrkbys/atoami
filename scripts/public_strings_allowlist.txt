@@ -1,0 +1,30 @@
+# Allowlist of scripts/check_public_strings.py.
+#   name <profile name> [path glob]   a made-up user name that may follow /home/, /Users/ or C:\Users\
+#   literal <text> [path glob]        a match of a private rule that is allowed in the files the glob matches
+
+# Made-up profile names of examples and tests.
+name alice
+name bob
+name jdoe
+name john
+name asmith
+name someone
+name victim
+name user
+name username
+name test
+name x
+name a
+name link
+name root
+name disk.raw
+name Chief
+name Public
+name Default
+
+# Fictional Windows profile from DFIR Madness Case 001.
+name mortysmith docs/examples/dfirmadness-case001-szechuan-sauce.md
+name mortysmith docs/examples/dfirmadness-case001-szechuan-sauce.ja.md
+
+# Used by tests/test_check_public_strings.py.
+name carol tests/test_check_public_strings.py
