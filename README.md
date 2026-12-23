@@ -281,6 +281,43 @@ Read the sample report for **DFIR Madness Case 001 (The Stolen Szechuan Sauce)**
 in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
 [Japanese](docs/examples/dfirmadness-case001-szechuan-sauce.ja.md).
 
+#### Save and reopen an investigation
+
+Reports are not saved automatically. Unless you ask for an investigation record,
+they remain only in your client's conversation history.
+
+The record is `investigation-<generation>.sqlite` in the case directory. It holds
+the full text of each saved report, findings, supporting observations, coverage,
+and your questions with their answers. Do not edit the file. Deleting the case
+deletes the record too; it is not copied to the audit archive. The record can
+quote evidence, so protect it as you protect the case.
+
+Ask for the record when you start the investigation (in Claude Code, start the
+line with `/forensic-triage`):
+
+```text
+$forensic-triage Investigate case demo using atoami. Keep an investigation record as you go and save every report in it.
+```
+
+A new conversation, or another client, can read the record through an atoami
+server that uses the same cases directory. For example:
+
+```text
+Using atoami, list the investigation records of case demo and show the full text of the latest report.
+```
+
+```text
+$forensic-triage Resume the investigation of case demo from its record. Check the latest report and the changes after it, then continue and keep saving.
+```
+
+You can also ask for an earlier report or for the changes after a given report.
+There is currently no command or tool that exports a record to an HTML or Word
+file.
+
+See [`record_investigation`](docs/mcp/07-tool-catalog.md#record_investigation)
+and [`get_investigation_record`](docs/mcp/07-tool-catalog.md#get_investigation_record),
+and the [triage workflow](docs/forensic-triage.md) (all in Japanese).
+
 ## How it works
 
 ```mermaid
