@@ -178,7 +178,7 @@ def test_a_writer_that_holds_the_lock_costs_one_busy_timeout_not_many(tmp_path: 
     from atoami.mcp import access_log  # noqa: PLC0415
 
     append_access_entry(tmp_path, _entry())  # the file exists and is in WAL mode
-    monkeypatch.setattr(access_log, "ACCESS_LOG_BUSY_TIMEOUT_MS", 150)
+    monkeypatch.setattr(access_log, "ACCESS_LOG_BUSY_TIMEOUT_MS", 1000)
     holder = sqlite3.connect(access_log_path(tmp_path), isolation_level=None)
     holder.execute("BEGIN IMMEDIATE")
     try:
@@ -189,5 +189,6 @@ def test_a_writer_that_holds_the_lock_costs_one_busy_timeout_not_many(tmp_path: 
     finally:
         holder.execute("ROLLBACK")
         holder.close()
-    assert elapsed < 0.15 * 3, f"waited {elapsed:.2f}s for a lock that was never going to be free"
+    # Waiting twice over would take 2 s or more; the rest is room for a loaded machine.
+    assert elapsed < 1.9, f"waited {elapsed:.2f}s for a lock that was never going to be free"
     append_access_entry(tmp_path, _entry())  # once it is free, appending works again

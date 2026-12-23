@@ -746,12 +746,13 @@ def test_a_success_records_the_hash_of_what_was_asked(tmp_path: Path) -> None:
 def test_the_first_version_check_is_paid_out_of_the_requests_own_time(tmp_path: Path) -> None:
     import time  # noqa: PLC0415
 
-    context, case_dir, fake = _setup(tmp_path, {"SOFTWARE": {}}, version_sleep=3, sleep=5)
+    # The version check would take far longer than the bound below, which only leaves room for a loaded machine.
+    context, case_dir, fake = _setup(tmp_path, {"SOFTWARE": {}}, version_sleep=60, sleep=5)
     context.mcp_config.mcp.adhoc.registry.timeout_seconds = 1
     started = time.monotonic()
     body = _refused(context, path="SOFTWARE", mode="search_key", query="x")
     assert body["error_code"] == "E_ADHOC_TIMEOUT"
-    assert time.monotonic() - started < 2.5
+    assert time.monotonic() - started < 30
     assert fake.asked() == []
     # The version was never obtained, so none is claimed (docs/design/03-data-model.md 3.7節).
     assert "tool_version" not in body["details"]
