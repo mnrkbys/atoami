@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import datetime
+import datetime as dt
 import hashlib
 import importlib.util
 import json
@@ -731,7 +731,7 @@ def _print_headers(parse: Any, process: Any, vad: dict[str, Any], stretches: lis
         return bytes(data) if len(data) == length else None
 
     for offset, header, layout in parse.find_headers(read_at, stretches):
-        stamp = datetime.datetime.fromtimestamp(header.time_date_stamp, datetime.UTC)
+        stamp = dt.datetime.fromtimestamp(header.time_date_stamp, dt.UTC)
         row = {
             "pid": process.pid,
             "process_name": process.name,

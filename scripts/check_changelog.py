@@ -11,7 +11,7 @@ hold at least one entry (the notes of the version being prepared).
 """
 
 import argparse
-import datetime
+import datetime as dt
 import re
 import sys
 from itertools import pairwise
@@ -48,7 +48,7 @@ def _heading_problems(headings: list[tuple[str, str | None, int]]) -> tuple[list
     """The problems of the headings, and the versions they name."""
     found: list[str] = []
     versions: list[str] = []
-    dates: list[datetime.date] = []
+    dates: list[dt.date] = []
     for name, date, number in headings:
         if name == "Unreleased":
             if date is not None:
@@ -64,7 +64,7 @@ def _heading_problems(headings: list[tuple[str, str | None, int]]) -> tuple[list
         try:
             if date is None or DATE.fullmatch(date) is None:
                 raise ValueError(date)  # noqa: TRY301 -- one handler for both kinds of bad date
-            dates.append(datetime.date.fromisoformat(date))
+            dates.append(dt.date.fromisoformat(date))
         except ValueError:
             found.append(f"line {number}: the section {name} needs a date, '## [{name}] - YYYY-MM-DD'")
     if any(later > earlier for earlier, later in pairwise(dates)):

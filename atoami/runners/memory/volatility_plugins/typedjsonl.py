@@ -15,7 +15,7 @@ for a value Volatility could not provide. Dates keep their time zone, bytes are 
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import json
 import sys
 
@@ -45,7 +45,7 @@ def _value(value: object) -> object:
 
 def _text_form(value: object) -> str | None:
     """The string a datetime, bytes or display-only value is written as, or None for a type this renderer does not know."""
-    if isinstance(value, datetime.datetime):
+    if isinstance(value, dt.datetime):
         return value.isoformat()
     # MultiTypeData is a bytes subclass that Volatility shows as text, so it has to be tried before bytes.
     if isinstance(value, format_hints.MultiTypeData):
