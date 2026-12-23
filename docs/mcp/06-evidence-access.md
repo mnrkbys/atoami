@@ -1862,7 +1862,7 @@ PEのヘッダー・セクション・インポート等を、YARA-Xのモジュ
 
 - 操作は1〜32件、レシピをJSONにした大きさは`mcp.adhoc.cyberchef.max_recipe_bytes`（既定16 KiB）までとする。超える依頼は、受理記録・参照ログに本文を書く前に拒否する（`E_ADHOC_PARAM_INVALID`）
 - レシピの本文は`job.json`と結果（`get_adhoc_result`の`args`）にだけ残す。引数に鍵が入りうるため、受理記録・終了記録・参照ログ・登録する定義には、本文に代えて操作の名前の並びとレシピのsha256・バイト数を残す
-- 操作名は、固定した版のCyberChefのNode APIが持つ操作のうち、次を除いたものに限る。除く操作の一覧はコード（`atoami/runners/files/cyberchef_ops.py`）が持ち、版を上げるときに増えた操作を見直す
+- 操作名は、固定した版のCyberChefのNode APIが持つ操作のうち、次を除いたものに限る。除く操作の一覧はコード（`atoami/runners/files/cyberchef_ops.py`）が持ち、版を上げるときに増えた操作を見直す（見直しの記録は`docs/design/11-entrypoints.md`「CyberChef」）
   - 外部へ通信する操作: `HTTP request`・`DNS over HTTPS`
   - Node APIが持たない操作（制御の操作`Fork`・`Merge`・`Jump`・`Conditional Jump`・`Label`・`Comment`、JavaScriptの整形・構文解析、`Syntax highlighter`）
 - 名前の無い・除いた操作は受理しない（`E_ADHOC_PARAM_INVALID`。`details.field`は`recipe`、`details.unknown_ops`に名前）。選択肢の決まった引数（CyberChefの`option`型と`argSelector`型。`SHA2`の`Size`、`Decode text`の文字コード等）は、受理のときに確かめる。選択肢の文字列のどれかと一致しない値は、型が違うだけの場合（`SHA2`の`256`は数で、`"256"`は文字列）も含めて受理せず、`E_ADHOC_PARAM_INVALID`とする（`details.field`は`recipe`、`details.op`・`arg_index`・`arg_name`・`received`・`received_type`・`valid_choices`（先頭50件。全件の数は`valid_choices_total`）。ADR-0246）。CyberChefはこの比較を`===`で行い、一致しなければ誤りにせず別の選択肢として実行するため、数の`256`は160ラウンドのSHA-256という標準でないハッシュを返す。選択肢はサーバが持つ一覧（`cyberchef_operations.json`の`choices`）による。ほかの引数の型・数はCyberChefが実行時に確かめ、合わなければジョブを`failed`と`E_TOOL_EXEC_FAILED`で終える（CyberChefの文面は`get_operation_status`の`tool_error`で返す。下記「ジョブの実行」の手順3）

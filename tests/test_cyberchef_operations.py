@@ -8,7 +8,9 @@ against the real package (skipped without it), so a version cannot be pinned wit
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -28,7 +30,12 @@ from atoami.runners.files.cyberchef_ops import (
 from tests.cyberchef_support import installed
 
 LIMITS = cyberchef.Limits(max_input_bytes=65536, max_file_bytes=2**28, max_recipe_bytes=2**20)
-PACKAGE_JSON = Path(__file__).resolve().parents[1] / "config" / "cyberchef" / "package.json"
+_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_JSON = _ROOT / "config" / "cyberchef" / "package.json"
+
+#: SHA-256 of the roster's operation names as last reviewed: none that a recipe may name reaches the network.
+#: Change it only after that review (the test below says how); regenerating the roster alone must not pass.
+REVIEWED_OPERATIONS_SHA256 = "32d327ee20640d5b44bb65095e0f252edee441f02e901421ae7aaeced8a02acf"
 
 requires_cyberchef = pytest.mark.skipif(installed() is None, reason="Node.js and CyberChef are not installed (setup-tools install --tool cyberchef)")
 
@@ -48,6 +55,28 @@ def test_the_roster_is_for_the_cyberchef_version_the_repository_pins() -> None:
     pinned = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))["dependencies"]["cyberchef"]
 
     assert pinned_version() == pinned
+
+
+def test_the_operations_of_the_roster_have_been_reviewed() -> None:
+    """CCF-010 (without the package): an operation new to the roster is accepted in a recipe as it is, so someone has to look at it first."""
+    operations = roster()["operations"]
+    assert isinstance(operations, dict)
+
+    digest = hashlib.sha256("\n".join(sorted(operations.values())).encode("utf-8")).hexdigest()
+
+    assert digest == REVIEWED_OPERATIONS_SHA256, (
+        f"The operations of {ROSTER.name} changed. Look at each added one (git diff of the file) in the CyberChef source and add the "
+        f"ones that reach the network to NETWORK_OPERATIONS; then set REVIEWED_OPERATIONS_SHA256 to {digest}."
+    )
+
+
+def test_the_third_party_notice_names_the_pinned_version() -> None:
+    """The roster is CyberChef's data, so the notice says which version it was taken from."""
+    notice = (_ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+
+    named = re.findall(r"extracted from CyberChef (\d+\.\d+\.\d+)", notice)
+
+    assert named == [json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))["dependencies"]["cyberchef"]]
 
 
 def test_every_operation_of_the_roster_but_the_excluded_ones_is_accepted_under_its_shown_name() -> None:
