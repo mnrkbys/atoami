@@ -22,6 +22,13 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   are gone; `_truncated` and `array_offset` handle long arrays as for any other
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 
+### Security
+
+- The lock file takes opentelemetry-api 1.46.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg). In
+  2026.12.0a1 an MCP client, over stdio or HTTP, could keep the server busy with an oversized
+  `tracestate` in a request's `_meta`. Run `uv sync` after updating; an environment installed
+  another way needs opentelemetry-api 1.45.2 or later.
+
 ## [2026.12.0a1] - 2026-12-23
 
 The first public alpha. Until the first stable release, interfaces, case stores and
