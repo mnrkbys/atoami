@@ -164,6 +164,11 @@ Register them directly and skip disk extraction.
 Check failed and skipped tasks before interpreting an empty result. After fixing
 a failure, run the same `run` command again to process unfinished work.
 
+One failed task makes `run` exit with code 1 (`E_CASE_RUN_FAILED`) and `status`
+report the whole case as `failed`. The results of the completed tasks are still
+usable. Some failures repeat on the same input: for example, with Volatility 3
+2.28.2, `vol_windows_desktops` fails on some memory images.
+
 ### Query the case over MCP
 
 Choose one client. From the repository root, register a local stdio server.
