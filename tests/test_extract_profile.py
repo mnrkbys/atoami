@@ -343,7 +343,7 @@ def test_ads_hosted_prefetch_is_planned_with_the_carrier_file_in_its_name() -> N
     ads_file = files["HOST.TXT__PAYLOAD.EXE-A1B2C3D4.pf"]
     assert ads_file.stream == "PAYLOAD.EXE-A1B2C3D4.pf"
     assert ads_file.source_path == "/Windows/Prefetch/HOST.TXT:PAYLOAD.EXE-A1B2C3D4.pf"
-    # PECmd reads a directory of *.pf files, so the output name has to keep the suffix.
+    # The Prefetch runner reads a directory of *.pf files, so the output name has to keep the suffix.
     assert ads_file.relative_path.endswith(".pf")
 
 
@@ -391,7 +391,7 @@ def test_stream_glob_is_skipped_with_a_reason_on_non_ntfs_volumes() -> None:
 
 
 def test_ads_hosted_prefetch_is_materialized_next_to_ordinary_prefetch(tmp_path: Path) -> None:
-    """PECmd reads one directory of *.pf files, so both kinds must land side by side."""
+    """The Prefetch runner reads one directory of *.pf files, so both kinds must land side by side."""
     image = _AdsImage(
         {
             "/Windows/Prefetch/NOTEPAD.EXE-1234ABCD.pf": [],

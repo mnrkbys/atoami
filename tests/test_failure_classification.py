@@ -41,7 +41,7 @@ CLASSIFICATIONS = [
     ),
     # A store failure carries the STORE default; the point of the code is that the message
     # no longer falls back to E_TOOL_EXEC_FAILED and blames the external tool.
-    ("E_NORMALIZED_WRITE_FAILED: pecmd merge failed on C:/cases/normalized.sqlite: file is not a database", "E_NORMALIZED_WRITE_FAILED", True),
+    ("E_NORMALIZED_WRITE_FAILED: scca merge failed on C:/cases/normalized.sqlite: file is not a database", "E_NORMALIZED_WRITE_FAILED", True),
     # ARTIFACT is not a category, so these only classify through the explicit table.
     ("E_ARTIFACT_NOT_MATERIALIZED: extracted files were pruned", "E_ARTIFACT_NOT_MATERIALIZED", False),
 ]
@@ -74,7 +74,7 @@ def _sqlite_error(errorcode: int) -> sqlite3.Error:
 
 def _wrapped(exc: BaseException, *, via_cause: bool) -> RuntimeError:
     """A runner-style wrapper that hides the space failure behind its own exception."""
-    wrapper = RuntimeError("E_NORMALIZED_WRITE_FAILED: pecmd merge failed")
+    wrapper = RuntimeError("E_NORMALIZED_WRITE_FAILED: scca merge failed")
     if via_cause:
         wrapper.__cause__ = exc
     else:

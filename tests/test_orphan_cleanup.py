@@ -28,7 +28,8 @@ from tests.mcp_harness import host_entry, write_case, write_prefetch_store, writ
 
 EVENTS = "atoami.runners.disk.ntfs_logfile.runners.LogFileEventsRunner"
 RETIRED = "atoami.runners.disk.ntfs_log_tracker.NtfsLogTrackerRunner"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+#: A Runner this version no longer has (ADR-0274); a case analyzed by an older version still holds its rows.
+RETIRED_PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
 SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 CAPABILITY = "logfile_transactions"
 
@@ -306,10 +307,10 @@ class TestPatternB:
     def test_the_parent_rows_and_their_events_of_an_orphan_are_deleted(self, tmp_path):
         case_dir = write_case(tmp_path / "cases", "IR-1", hosts=[host_entry("H1", artifacts=(("pf-001", "prefetch_dir"),))])
         file = {"events": [("EXECUTE", "2026-01-01T00:00:00.000000Z", 1767225600000, "last_run")], "path": "A.EXE-1.pf"}
-        write_prefetch_store(case_dir, "H1", "pf-001", [{**file, "executable_name": "A.EXE"}], source=SCCA)
+        write_prefetch_store(case_dir, "H1", "pf-001", [{**file, "executable_name": "A.EXE"}], source=RETIRED_PECMD)
         store = case_dir / "H1" / "pf-001" / "prefetch_execution" / "normalized.sqlite"
 
-        config = mapping("prefetch_execution", "prefetch_dir", runner(PECMD))
+        config = mapping("prefetch_execution", "prefetch_dir", runner(SCCA))
         run_cleanup(case_dir, config)
 
         with closing(sqlite3.connect(store)) as conn:
@@ -317,7 +318,7 @@ class TestPatternB:
             events = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         assert (parents, events) == (0, 0)
         (event,) = events_of(case_dir)
-        assert event["details"]["sources"][SCCA] == {"records": 1, "parent_records": 1}
+        assert event["details"]["sources"][RETIRED_PECMD] == {"records": 1, "parent_records": 1}
 
 
 class TestRaw:

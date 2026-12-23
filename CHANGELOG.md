@@ -10,6 +10,19 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Changed
+
+- Prefetch is read by the in-house reader on Windows too. Rows hold every volume a
+  file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
+  with PECmd keeps those rows until you run `run` or `reanalyze` again; until then
+  `source=PECmdRunner` and the short row references issued for them are rejected.
+
+### Removed
+
+- PECmd and PECmdRunner. `setup-tools` no longer installs PECmd, and a `tools.pecmd`
+  line in `tools.yaml` is ignored. If you keep your own `config.yaml`, remove the
+  PECmdRunner entry and drop `run_on` from the SccaPrefetchRunner entry.
+
 ## [2026.12.0a1] - 2026-12-23
 
 The first public alpha. Until the first stable release, interfaces, case stores and

@@ -19,14 +19,14 @@ from atoami.runners import source_files
 from atoami.runners.base import RunContext
 from atoami.runners.jumplist.jlecmd import CSVF_PREFIX, JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
-from atoami.runners.prefetch.pecmd import PECmdRunner
+from atoami.runners.prefetch._scca_reader import parse_prefetch
 from atoami.runners.prefetch.scca import SccaPrefetchRunner
 from atoami.runners.schema import CHILD_TABLE_SPECS
 from atoami.runners.source_files import W_SOURCE_FILE_OUTSIDE_ARTIFACT
 from atoami.vocabulary import ArtifactType
 from tests.fake_tool import patch_tool_launch
 from tests.synthetic_prefetch import Prefetch, build
-from tests.tool_output import jlecmd_destlist_row, lecmd_row, pecmd_path_list_row
+from tests.tool_output import jlecmd_destlist_row, lecmd_row
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,24 +50,6 @@ def _printed(root: Path, outside: Path) -> list[str]:
 
 
 EXPECTED = ["a.ext", "b.ext", "alice/c.ext"]
-
-
-def _run_pecmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, printed: Callable[[Path], list[str]]) -> tuple[RunContext, list[str]]:
-    root = tmp_path / "prefetch"
-    root.mkdir()
-    rows = [pecmd_path_list_row(SourceFilename=path, Hash=str(index)) for index, path in enumerate(printed(root))]
-
-    def _fake(command: list[str], stdout: object) -> tuple[int, str, str]:
-        _ = stdout
-        (Path(command[command.index("--json") + 1]) / command[command.index("--jsonf") + 1]).write_text(json.dumps(rows), encoding="utf-8")
-        return 0, "", ""
-
-    tool = tmp_path / "PECmd.exe"
-    tool.write_text("", encoding="utf-8")
-    patch_tool_launch(monkeypatch, _fake)
-    context = _context(tmp_path, "prefetch_execution", ArtifactType.PREFETCH_DIR)
-    db_path = PECmdRunner().run(context=context, tool_path=tool, artifact_path=root)
-    return context, _stored_files(db_path, "prefetch_execution")
 
 
 def _run_lecmd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, printed: Callable[[Path], list[str]]) -> tuple[RunContext, list[str]]:
@@ -117,7 +99,7 @@ def _stored_files(db_path: Path, capability: str) -> list[str]:
         return [row[0] for row in conn.execute(f"SELECT source_file FROM {PARENT_TABLES[capability]} ORDER BY id")]  # noqa: S608
 
 
-@pytest.mark.parametrize("run", [_run_pecmd, _run_lecmd, _run_jlecmd], ids=["PECmd", "LECmd", "JLECmd"])
+@pytest.mark.parametrize("run", [_run_lecmd, _run_jlecmd], ids=["LECmd", "JLECmd"])
 def test_the_tools_paths_become_paths_in_the_artifact_and_the_outside_one_is_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Callable[..., tuple[RunContext, list[str]]]
 ) -> None:
@@ -132,7 +114,7 @@ def test_the_tools_paths_become_paths_in_the_artifact_and_the_outside_one_is_cou
     assert warning.endswith(f"count=1 first={outside / 'd.ext'}")
 
 
-@pytest.mark.parametrize("run", [_run_pecmd, _run_lecmd, _run_jlecmd], ids=["PECmd", "LECmd", "JLECmd"])
+@pytest.mark.parametrize("run", [_run_lecmd, _run_jlecmd], ids=["LECmd", "JLECmd"])
 def test_every_path_under_the_root_records_no_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Callable[..., tuple[RunContext, list[str]]]
 ) -> None:
@@ -264,15 +246,14 @@ def test_a_store_made_with_the_old_ddl_is_rebuilt_on_the_next_run(tmp_path: Path
     context = _context(tmp_path, "prefetch_execution", ArtifactType.PREFETCH_DIR)
     db_path = tmp_path / "out" / "prefetch_execution" / "normalized.sqlite"
     db_path.parent.mkdir(parents=True)
-    runner = PECmdRunner()
+    runner = SccaPrefetchRunner()
     with closing(sqlite3.connect(db_path)) as conn:
         runner._ensure_tables(conn, CHILD_TABLE_SPECS["prefetch_execution"])
         conn.execute("DROP INDEX ux_pf_files")
         conn.execute("CREATE UNIQUE INDEX ux_pf_files ON pf_files(_host_id, _artifact_id, _source, executable_name, pf_hash, source_file)")
         conn.commit()
-    record = runner._prefetch_record(
-        {"ExecutableName": "A.EXE", "SourceFilename": "A.EXE-1.pf", "Hash": "1", "LastRun": "2026-06-09 02:04:19"}, context
-    )
+    parsed = parse_prefetch(build(Prefetch(executable="A.EXE", run_times=[134_000_000_000_000_000])))
+    record = runner._record(parsed=parsed, source_file="A.EXE-1.pf", context=context)
 
     runner._merge_records(normalized_db_path=db_path, incoming=[record], context=context)
 

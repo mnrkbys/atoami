@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""PECmd, LECmd, JLECmd, AmcacheParser and MFTECmd's $SDS read their output as a stream (14章 MEM-001..MEM-003, MEM-005, MEM-006).
+"""LECmd, JLECmd, AmcacheParser and MFTECmd's $SDS read their output as a stream (14章 MEM-001..MEM-003, MEM-005, MEM-006).
 
 Each test starts from a large synthetic output file in the tool's own form, built from the rows recorded in
 ``tests/tool_output.py``, and runs what the Runner does after the tool has finished: read, convert, merge.
@@ -24,7 +24,6 @@ import pytest
 from atoami.runners.base import BaseRunner, RunContext
 from atoami.runners.jumplist.jlecmd import JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
-from atoami.runners.prefetch.pecmd import PECmdRunner
 from atoami.runners.registry import amcache_catalog
 from atoami.runners.registry.amcache_parser import (
     AmcacheParserChildTableRunner,
@@ -34,7 +33,7 @@ from atoami.runners.registry.amcache_parser import (
     _pattern_b_records,
 )
 from atoami.vocabulary import ArtifactType
-from tests.tool_output import amcache_device_row, amcache_driver_row, amcache_file_entry_row, jlecmd_destlist_row, lecmd_row, pecmd_path_list_row
+from tests.tool_output import amcache_device_row, amcache_driver_row, amcache_file_entry_row, jlecmd_destlist_row, lecmd_row
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -99,27 +98,6 @@ def _write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 # ---------------------------------------------------------------------------
 # One case per Runner: (build the output, read + convert + merge it)
 # ---------------------------------------------------------------------------
-
-
-def _pecmd(tmp_path: Path, rows: int) -> Callable[[], Path]:
-    output = tmp_path / "pecmd_output.json"
-    with output.open("w", encoding="utf-8") as handle:
-        for index in range(rows):
-            handle.write(
-                json.dumps(
-                    pecmd_path_list_row(
-                        SourceFilename=f"C:\\Windows\\Prefetch\\APP{index}.EXE-{index:08X}.pf", Hash=f"{index:08X}", ExecutableName=f"APP{index}.EXE"
-                    )
-                )
-                + "\n"
-            )
-    context = _context(tmp_path, "prefetch_execution", ArtifactType.PREFETCH_DIR)
-
-    def run() -> Path:
-        runner = PECmdRunner()
-        return runner._merge_and_export(context=context, incoming=runner.build_prefetch_execution_records(runner.read_pecmd_records(output), context))  # noqa: SLF001
-
-    return run
 
 
 def _lecmd(tmp_path: Path, rows: int) -> Callable[[], Path]:
@@ -201,11 +179,10 @@ def _stamped(runner: BaseRunner, context: RunContext, records: Iterator[dict[str
 
 
 #: Case -> (builder, table counted, what the peak may grow by per extra output row, in bytes; None: not at all).
-#: The parent/child Runners (PECmd, LECmd, JLECmd) remember one 16-byte digest per parent and per event to count
+#: The parent/child Runners (LECmd, JLECmd) remember one 16-byte digest per parent and per event to count
 #: repeated keys, which costs about a hundred bytes a row; the budget is a few times that and far below what
 #: holding the output costs (several kilobytes a row).
 _CASES: dict[str, tuple[Callable[[Path, int], Callable[[], Path]], str, int | None]] = {
-    "pecmd": (_pecmd, "records", 600),
     "lecmd": (_lecmd, "records", 600),
     "jlecmd": (_jlecmd, "records", 600),
     "amcache": (_amcache, "records", 600),

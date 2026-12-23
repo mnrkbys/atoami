@@ -60,9 +60,8 @@ each with the decision record that explains it:
   ([ADR-0015](docs/adr/0015-dirty-hive-detection.md),
   [ADR-0013](docs/adr/0013-registry-transaction-logs-in-extract.md),
   [ADR-0199](docs/adr/0199-replay-a-single-transaction-log-in-shellbag-runner.md)).
-- **Compressed Prefetch files.** On a Linux analysis machine, the compressed Prefetch
-  files of Windows 10 and 11 are decompressed with an in-house MS-XCA decoder; a Windows
-  analysis machine uses PECmd
+- **Prefetch files.** They are read in-house, and the compressed files of Windows 10 and 11
+  are decompressed with an in-house MS-XCA decoder
   ([ADR-0030](docs/adr/0030-decode-mam-prefetch-with-an-in-house-ms-xca-decoder.md)).
 - **Chromium session, LevelDB and IndexedDB data.** Session files, LevelDB stores
   (Local Storage, Session Storage) and IndexedDB values are decoded from the format.

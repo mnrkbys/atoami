@@ -23,12 +23,11 @@ from atoami.runners.catalog import RUNNER_DISPATCH_TABLE
 from atoami.runners.disk.mftecmd import MFTECmdRunner
 from atoami.runners.jumplist.jlecmd import CSVF_PREFIX, JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
-from atoami.runners.prefetch.pecmd import PECmdRunner
 from atoami.runners.registry.amcache_parser import AmcacheParserChildTableRunner, AmcacheParserRunner, _run_amcache_parser
 from atoami.runners.registry.recmd import RECmdRunner
 from atoami.vocabulary import ArtifactType
 from tests.fake_tool import patch_tool_launch
-from tests.tool_output import jlecmd_destlist_row, lecmd_row, pecmd_path_list_row
+from tests.tool_output import jlecmd_destlist_row, lecmd_row
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -68,15 +67,9 @@ def _write_jlecmd(raw_dir: Path, command: list[str]) -> None:
         writer.writerow(row.values())
 
 
-def _write_pecmd(raw_dir: Path, command: list[str]) -> None:
-    row = pecmd_path_list_row(SourceFilename=f"{_input_dir(command)}/a.pf")
-    (raw_dir / command[command.index("--jsonf") + 1]).write_text(json.dumps([row]), encoding="utf-8")
-
-
 _TOOLS = [
     _Tool("LECmd", LECmdRunner, ArtifactType.LNK_DIR, "lnk_access", "--json", "W_LECMD_ERROR", _write_lecmd),
     _Tool("JLECmd", JLECmdRunner, ArtifactType.JUMPLIST_DIR, "jumplist_access", "--csv", "W_JLECMD_ERROR", _write_jlecmd),
-    _Tool("PECmd", PECmdRunner, ArtifactType.PREFETCH_DIR, "prefetch_execution", "--json", "W_PECMD_ERROR", _write_pecmd),
 ]
 
 
@@ -168,11 +161,11 @@ def test_incomplete_leaves_out_console_log_when_the_tool_wrote_none(tmp_path: Pa
 
 @pytest.mark.parametrize("tool", _TOOLS, ids=lambda tool: tool.name)
 def test_exit_code_1_without_output_is_the_failure_exit_code_0_gives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: _Tool) -> None:
-    """EZX-003: no output after exit code 1 is E_TOOL_OUTPUT_MISSING, not an incomplete result; LECmd and PECmd quote the errors."""
+    """EZX-003: no output after exit code 1 is E_TOOL_OUTPUT_MISSING, not an incomplete result; LECmd quotes the errors."""
     with pytest.raises(RuntimeError, match=r"^E_TOOL_OUTPUT_MISSING") as failure:
         _run(tmp_path, monkeypatch, tool, exit_code=1, wrote_output=False)
 
-    if tool.name in {"LECmd", "PECmd"}:
+    if tool.name == "LECmd":
         assert f"({tool.name} errors: " in str(failure.value)
         assert "Access to the path '<file>' is denied." in str(failure.value)
 

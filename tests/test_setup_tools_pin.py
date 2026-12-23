@@ -363,7 +363,7 @@ def test_a_release_missing_one_environments_build_cannot_be_pinned(monkeypatch: 
 # ---------------------------------------------------------------------------
 
 
-def test_pin_resolves_the_six_zips_and_both_runtimes_with_microsofts_hash_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pin_resolves_the_five_zips_and_both_runtimes_with_microsofts_hash_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """STL-034 / STL-050 for EZ Tools: the zips carry no version, hash or lock digest (their signatures are verified); the runtimes carry a version and a digest and are cross-checked."""
     upstream = _Upstream(monkeypatch)
     upstream.serve_defaults()
@@ -373,9 +373,9 @@ def test_pin_resolves_the_six_zips_and_both_runtimes_with_microsofts_hash_checke
     lock = load_setup_lock(lock_path)
     assert lock is not None
     eztools = lock.tools["eztools"]
-    assert list(eztools) == ["RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser", "PECmd", "dotnet-linux-x86_64", "dotnet-linux-aarch64"]
+    assert list(eztools) == ["RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser", "dotnet-linux-x86_64", "dotnet-linux-aarch64"]
     assert eztools["RECmd"].url == "https://download.ericzimmermanstools.com/net/RECmd.zip"
-    assert all(eztools[name].version is None and eztools[name].sha256 is None for name in list(eztools)[:6])
+    assert all(eztools[name].version is None and eztools[name].sha256 is None for name in list(eztools)[:5])
     assert all(eztools[name].sha256 for name in ("dotnet-linux-x86_64", "dotnet-linux-aarch64"))
     assert eztools["dotnet-linux-x86_64"].version == "10.0.14"
     assert eztools["dotnet-linux-x86_64"].url == "https://example.invalid/dotnet-runtime-10.0.14-linux-x64.tar.gz"
@@ -521,7 +521,7 @@ def test_a_new_runtime_moves_only_the_runtime_entries_of_the_lock(tmp_path: Path
 
     statuses = {result.artifact: result.status for result in report.results}
     assert {name: status for name, status in statuses.items() if not name.startswith("dotnet-")} == dict.fromkeys(
-        ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser", "PECmd"), "unchanged"
+        ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser"), "unchanged"
     )
     assert {statuses["dotnet-linux-x86_64"], statuses["dotnet-linux-aarch64"]} == {"updated"}
     moved = next(result for result in report.results if result.artifact == "dotnet-linux-x86_64")

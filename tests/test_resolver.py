@@ -40,7 +40,7 @@ def _default_test_mapping() -> CapabilityMappingConfig:
                     "artifact_types": ["prefetch_dir"],
                     "runners": [
                         {
-                            "class": "atoami.runners.prefetch.pecmd.PECmdRunner",
+                            "class": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
                             "os": ["windows"],
                             "enabled": True,
                         },
@@ -130,7 +130,7 @@ def test_resolver_marks_non_windows_evtx_as_skipped(tmp_path: Path) -> None:
     assert skipped.error == "no_enabled_runner"
 
 
-def test_resolver_resolves_prefetch_windows_to_pecmd(tmp_path: Path) -> None:
+def test_resolver_resolves_the_prefetch_runner_on_windows(tmp_path: Path) -> None:
     prefetch_dir = tmp_path / "prefetch"
     prefetch_dir.mkdir(parents=True)
     manifest = canonicalize_case_request(
@@ -167,7 +167,7 @@ def test_resolver_resolves_prefetch_windows_to_pecmd(tmp_path: Path) -> None:
     assert task.artifact_id == "pf-001"
     assert task.artifact_type == ArtifactType.PREFETCH_DIR
     assert task.capability == "prefetch_execution"
-    assert task.runner_name == "atoami.runners.prefetch.pecmd.PECmdRunner"
+    assert task.runner_name == "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 
 
 def test_resolver_marks_non_windows_prefetch_as_skipped(tmp_path: Path) -> None:
@@ -206,7 +206,7 @@ def test_resolver_marks_non_windows_prefetch_as_skipped(tmp_path: Path) -> None:
     assert skipped.host_id == "host-1"
     assert skipped.artifact_id == "pf-001"
     assert skipped.capability == "prefetch_execution"
-    assert skipped.runner_name == "atoami.runners.prefetch.pecmd.PECmdRunner"
+    assert skipped.runner_name == "atoami.runners.prefetch.scca.SccaPrefetchRunner"
     assert skipped.error_code == "E_NO_ENABLED_RUNNER"
     assert skipped.error == "no_enabled_runner"
 
@@ -315,12 +315,12 @@ def test_resolver_expands_multiple_runners_for_single_capability(tmp_path: Path)
                     "artifact_types": ["prefetch_dir"],
                     "runners": [
                         {
-                            "class": "atoami.runners.prefetch.pecmd.PECmdRunner",
+                            "class": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
                             "os": ["windows"],
                             "enabled": True,
                         },
                         {
-                            "class": "atoami.runners.prefetch.pecmd.PECmdCompatRunner",
+                            "class": "atoami.runners.prefetch.scca.SccaPrefetchCompatRunner",
                             "os": ["windows"],
                             "enabled": True,
                         },
@@ -338,8 +338,8 @@ def test_resolver_expands_multiple_runners_for_single_capability(tmp_path: Path)
     assert len(resolved.runnable_tasks) == EXPECTED_EXPANDED_TASK_COUNT
     runner_names = {task.runner_name for task in resolved.runnable_tasks}
     assert runner_names == {
-        "atoami.runners.prefetch.pecmd.PECmdRunner",
-        "atoami.runners.prefetch.pecmd.PECmdCompatRunner",
+        "atoami.runners.prefetch.scca.SccaPrefetchRunner",
+        "atoami.runners.prefetch.scca.SccaPrefetchCompatRunner",
     }
 
 
@@ -374,7 +374,7 @@ def test_resolver_skips_capability_when_all_matching_runners_disabled(tmp_path: 
                     "artifact_types": ["prefetch_dir"],
                     "runners": [
                         {
-                            "class": "atoami.runners.prefetch.pecmd.PECmdRunner",
+                            "class": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
                             "os": ["windows"],
                             "enabled": False,
                         },
@@ -392,7 +392,7 @@ def test_resolver_skips_capability_when_all_matching_runners_disabled(tmp_path: 
     assert len(resolved.skipped_tasks) == 1
     skipped = resolved.skipped_tasks[0]
     assert skipped.capability == "prefetch_execution"
-    assert skipped.runner_name == "atoami.runners.prefetch.pecmd.PECmdRunner"
+    assert skipped.runner_name == "atoami.runners.prefetch.scca.SccaPrefetchRunner"
     assert skipped.error_code == "E_NO_ENABLED_RUNNER"
 
 

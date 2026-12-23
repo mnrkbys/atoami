@@ -97,7 +97,6 @@ RUNNER_DISPATCH_TABLE: dict[str, RunnerDispatchSpec] = {
         # nothing of its output is cleared before it runs (docs/design/08-runner-contract.md「rawの公開」).
         RunnerDispatchSpec("atoami.runners.strings.pstrings.PstringsRunner", "pstrings"),
         RunnerDispatchSpec("atoami.runners.evtx.hayabusa.HayabusaRunner", "hayabusa", ("raw/hayabusa", "raw/hayabusa/hayabusa_timeline.jsonl")),
-        RunnerDispatchSpec("atoami.runners.prefetch.pecmd.PECmdRunner", "pecmd", ("raw/pecmd",)),
         RunnerDispatchSpec("atoami.runners.prefetch.scca.SccaPrefetchRunner", None, ("raw/scca",)),
         RunnerDispatchSpec("atoami.runners.evtx.evtx_dump.EvtxDumpRunner", "evtx_dump", ("raw/evtx_dump",)),
         RunnerDispatchSpec("atoami.runners.lnk.lecmd.LECmdRunner", "lecmd", ("raw/lecmd",)),

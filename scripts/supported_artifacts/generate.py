@@ -41,7 +41,6 @@ RUNNER_TOOLS = {
     "LogFileUsnRunner": "In-house",
     "MFTECmdRunner": "MFTECmd (EZ Tools)",
     "MemProcFSRunner": "MemProcFS",
-    "PECmdRunner": "PECmd (EZ Tools)",
     "PstringsRunner": "pstrings",
     "RECmdRunner": "RECmd (EZ Tools)",
     "RecentFileCacheRunner": "In-house",
@@ -66,7 +65,6 @@ RUNNER_ROWS = {
     "EvtxDumpRunner": ("evtx_dump", "Event logs: every event record"),
     "RECmdRunner": ("RECmd", "Registry hives, through RECmd batches and plugins"),
     "ShellBagRunner": ("ShellBags", "ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items"),
-    "PECmdRunner": ("Prefetch", "Prefetch files, including the compressed files of Windows 10 and 11"),
     "SccaPrefetchRunner": ("Prefetch", "Prefetch files, including the compressed files of Windows 10 and 11"),
     "RecentFileCacheRunner": ("RecentFileCache", "RecentFileCache.bcf of Windows 7"),
     "LECmdRunner": ("LECmd", "Shortcut (.lnk) files"),
@@ -158,7 +156,6 @@ NOTES = {
     "usn_journal": "Two in-house readers: one for `$J` alone, one for the records only `$LogFile` holds",
     "amcache_file_entries": "On Windows 11 26H1 and later the `Inventory*.db` files are collected but not stored, so the five Amcache capabilities can be nearly empty",
     "binary_strings": "Search the strings with `search_strings`, not `query_records`",
-    "prefetch_execution": "PECmd runs when the analysis machine is Windows; the in-house reader runs on Linux",
 }
 
 #: Capabilities that share a row-less list: a prefix, the heading of its list and what it reads.

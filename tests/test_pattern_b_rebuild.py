@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from atoami.runners.base import ChildTableRunner, RunContext
-from atoami.runners.prefetch.pecmd import PECmdRunner
+from atoami.runners.prefetch._scca_reader import parse_prefetch
 from atoami.runners.prefetch.scca import SccaPrefetchRunner
 from atoami.runners.schema import CHILD_TABLE_SPECS
 from atoami.vocabulary import ArtifactType
+from tests.synthetic_prefetch import Prefetch, build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,25 +35,26 @@ def _context(tmp_path: Path) -> RunContext:
     )
 
 
-def _record(runner: PECmdRunner | SccaPrefetchRunner, context: RunContext, name: str, *, source_file: str | None = None) -> dict[str, Any]:
-    """A prefetch record of ``runner``'s source, built with PECmd's builder since only ``_source`` differs."""
-    record = PECmdRunner()._prefetch_record(
-        {"ExecutableName": name, "SourceFilename": source_file or f"{name}-1.pf", "Hash": "1", "LastRun": "2026-06-09 02:04:19"}, context
-    )
-    record["_source"] = runner.source_name
-    return record
+class _OtherRunner(SccaPrefetchRunner):
+    """A second source of the same store: the same runner under another ``_source``."""
+
+
+def _record(runner: SccaPrefetchRunner, context: RunContext, name: str, *, source_file: str | None = None) -> dict[str, Any]:
+    """A prefetch record of ``runner``'s source."""
+    parsed = parse_prefetch(build(Prefetch(executable=name, path_hash=1, run_times=[134_000_000_000_000_000])))
+    return runner._record(parsed=parsed, source_file=source_file or f"{name}-1.pf", context=context)
 
 
 class _Store:
-    """One ``prefetch_execution`` store that PECmd and SCCA both wrote to."""
+    """One ``prefetch_execution`` store that two sources wrote to."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.context = _context(tmp_path)
         self.db = tmp_path / "out" / "prefetch_execution" / "normalized.sqlite"
         self.db.parent.mkdir(parents=True)
-        self.pecmd = PECmdRunner()
+        self.other = _OtherRunner()
         self.scca = SccaPrefetchRunner()
-        self.pecmd._merge_records(normalized_db_path=self.db, incoming=[_record(self.pecmd, self.context, "P.EXE")], context=self.context)
+        self.other._merge_records(normalized_db_path=self.db, incoming=[_record(self.other, self.context, "P.EXE")], context=self.context)
         self.scca._merge_records(normalized_db_path=self.db, incoming=[_record(self.scca, self.context, "S.EXE")], context=_context(tmp_path))
 
     def sql(self, statement: str, *args: object) -> list[tuple[Any, ...]]:
@@ -73,10 +75,10 @@ class _Store:
             self.scca.source_name,
         )
 
-    def rerun_pecmd(self, *records: str) -> RunContext:
+    def rerun_other(self, *records: str) -> RunContext:
         context = _context(self.db.parent.parent.parent)
-        incoming = [_record(self.pecmd, context, name) for name in records]
-        self.pecmd._merge_records(normalized_db_path=self.db, incoming=incoming, context=context)
+        incoming = [_record(self.other, context, name) for name in records]
+        self.other._merge_records(normalized_db_path=self.db, incoming=incoming, context=context)
         return context
 
 
@@ -90,20 +92,20 @@ def _warnings(context: RunContext) -> list[str]:
 
 
 def test_the_skipped_sources_rows_survive_a_changed_unique_index(store: _Store) -> None:
-    """PBR-001 and PBR-007: the same columns, a changed index of the same name, only PECmd runs again."""
+    """PBR-001 and PBR-007: the same columns, a changed index of the same name, only the other runs again."""
     store.set_index(SAME_KEY_OTHER_DDL)
     before = store.scca_rows()
     assert before
     assert len(store.sql("SELECT * FROM records")) == 2
 
-    context = store.rerun_pecmd("P.EXE")
+    context = store.rerun_other("P.EXE")
 
     assert store.scca_rows() == before
     assert not _warnings(context)
     assert store.sql("SELECT sql FROM sqlite_master WHERE name = 'ux_pf_files'") == [
         ('CREATE UNIQUE INDEX "ux_pf_files" ON "pf_files" ("_host_id", "_artifact_id", "_source", "source_file")',)
     ]
-    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.pecmd.source_name) == [(1,)]
+    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.other.source_name) == [(1,)]
 
 
 def test_a_column_missing_from_the_old_table_is_null_in_the_carried_rows(store: _Store) -> None:
@@ -111,7 +113,7 @@ def test_a_column_missing_from_the_old_table_is_null_in_the_carried_rows(store: 
     before = store.scca_rows()
     store.sql("ALTER TABLE pf_files DROP COLUMN directories")
 
-    store.rerun_pecmd("P.EXE")
+    store.rerun_other("P.EXE")
 
     after = store.scca_rows()
     assert [row[:3] + row[4:] for row in after] == [row[:3] + row[4:] for row in before]
@@ -124,7 +126,7 @@ def test_columns_the_declaration_no_longer_has_are_dropped(store: _Store) -> Non
     store.sql("ALTER TABLE pf_files ADD COLUMN legacy TEXT")
     store.sql("ALTER TABLE records ADD COLUMN legacy_kind TEXT")
 
-    store.rerun_pecmd("P.EXE")
+    store.rerun_other("P.EXE")
 
     assert store.scca_rows() == before
     assert "legacy" not in {row[1] for row in store.sql("PRAGMA table_info(pf_files)")}
@@ -144,7 +146,7 @@ def test_a_row_that_breaks_a_narrowed_key_is_not_carried_and_is_reported(store: 
     first_rows = store.scca_rows()
     assert {row[0] for row in first_rows} == {first_rows[0][0], second}
 
-    context = store.rerun_pecmd("P.EXE")
+    context = store.rerun_other("P.EXE")
 
     kept = store.scca_rows()
     assert {row[0] for row in kept} == {first_rows[0][0]}
@@ -152,7 +154,7 @@ def test_a_row_that_breaks_a_narrowed_key_is_not_carried_and_is_reported(store: 
     assert len(kept) == 1
     assert store.sql("SELECT COUNT(*) FROM records") == [(2,)]
     assert _warnings(context) == [f"W_STORE_ROWS_NOT_CARRIED: capability=prefetch_execution source={store.scca.source_name} count=1"]
-    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.pecmd.source_name) == [(1,)]
+    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.other.source_name) == [(1,)]
 
 
 def test_the_running_sources_own_colliding_rows_are_not_carried_or_reported(store: _Store) -> None:
@@ -161,13 +163,13 @@ def test_the_running_sources_own_colliding_rows_are_not_carried_or_reported(stor
     store.sql(
         "INSERT INTO pf_files (_host_id, _artifact_id, _source, executable_name, pf_hash, source_file) "
         "SELECT _host_id, _artifact_id, _source, 'OLD.EXE', '9', source_file FROM pf_files WHERE _source = ?",
-        store.pecmd.source_name,
+        store.other.source_name,
     )
-    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.pecmd.source_name) == [(2,)]
+    assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.other.source_name) == [(2,)]
 
-    context = store.rerun_pecmd("NEW.EXE")
+    context = store.rerun_other("NEW.EXE")
 
-    assert store.sql("SELECT executable_name FROM pf_files WHERE _source = ?", store.pecmd.source_name) == [("NEW.EXE",)]
+    assert store.sql("SELECT executable_name FROM pf_files WHERE _source = ?", store.other.source_name) == [("NEW.EXE",)]
     assert not _warnings(context)
 
 
@@ -185,14 +187,14 @@ def test_a_failed_rebuild_leaves_the_original_store(store: _Store, monkeypatch: 
 
     monkeypatch.setattr(ChildTableRunner, "_ensure_tables", staticmethod(_fail_after_creating))
     with pytest.raises(RuntimeError):
-        store.rerun_pecmd("P.EXE")
+        store.rerun_other("P.EXE")
     monkeypatch.undo()
 
     assert store.sql("SELECT type, name, sql FROM sqlite_master ORDER BY type, name") == schema_before
     assert store.sql("SELECT * FROM pf_files ORDER BY id") == rows_before
     assert not store.sql("SELECT name FROM sqlite_master WHERE name LIKE '%_rebuild_src'")
 
-    store.rerun_pecmd("P.EXE")
+    store.rerun_other("P.EXE")
     assert store.sql("SELECT COUNT(*) FROM pf_files WHERE _source = ?", store.scca.source_name) == [(1,)]
 
 
@@ -201,7 +203,7 @@ def test_a_store_with_the_current_ddl_is_not_rebuilt(store: _Store) -> None:
     before = store.scca_rows()
     schema = store.sql("SELECT name, sql FROM sqlite_master ORDER BY name")
 
-    context = store.rerun_pecmd("P.EXE")
+    context = store.rerun_other("P.EXE")
 
     assert store.scca_rows() == before
     assert store.sql("SELECT name, sql FROM sqlite_master ORDER BY name") == schema

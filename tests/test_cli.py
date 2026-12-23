@@ -44,10 +44,10 @@ from atoami.tool_setup.orchestrator import ToolSetupOrchestrator
 from atoami.tool_setup.settings import SetupToolsSettings
 from atoami.version import get_version
 from atoami.vocabulary import ArtifactType, HostOS
-from tests.fake_tool import clean_run
 from tests.hayabusa_support import write_verbose
 from tests.setup_lock_support import FakeUv, write_requirements_file
 from tests.subprocess_support import patch_subprocess
+from tests.synthetic_prefetch import Prefetch, build
 
 
 def _stale_task_result(host_id: str, artifact_id: str, capability: str, runner: str) -> TaskResult:
@@ -4667,10 +4667,10 @@ def test_cli_run_force_reruns_completed_meta(tmp_path: Path, monkeypatch: pytest
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
-def test_cli_run_prefetch_only_works_with_pecmd_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_run_prefetch_only_works_without_a_tool_path(tmp_path: Path) -> None:
     prefetch_dir = tmp_path / "prefetch"
     prefetch_dir.mkdir(parents=True)
-    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_text("dummy", encoding="utf-8")
+    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_bytes(build(Prefetch(executable="CMD.EXE", run_times=[134_200_000_000_000_000])))
     cases_dir = tmp_path / "cases"
     case_dir = cases_dir / "IR-2026-013"
     case_dir.mkdir(parents=True)
@@ -4682,7 +4682,7 @@ def test_cli_run_prefetch_only_works_with_pecmd_config(tmp_path: Path, monkeypat
               prefetch_execution:
                 artifact_types: [prefetch_dir]
                 runners:
-                  - class: atoami.runners.prefetch.pecmd.PECmdRunner
+                  - class: atoami.runners.prefetch.scca.SccaPrefetchRunner
                     os: [windows]
                     enabled: true
             """,
@@ -4690,7 +4690,7 @@ def test_cli_run_prefetch_only_works_with_pecmd_config(tmp_path: Path, monkeypat
         + "\n",
         encoding="utf-8",
     )
-    tools_path = _write_tools_config(tmp_path, "tools:\n  pecmd: C:/Tools/EZTools/PECmd.exe\n")
+    tools_path = _write_tools_config(tmp_path, "tools: {}\n")
 
     manifest = canonicalize_case_request(
         {
@@ -4715,17 +4715,6 @@ def test_cli_run_prefetch_only_works_with_pecmd_config(tmp_path: Path, monkeypat
     )
     save_case_manifest(manifest, case_dir / "case.yaml")
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
-
     rc_run = main(
         [
             "run",
@@ -4746,10 +4735,8 @@ def test_cli_run_prefetch_only_works_with_pecmd_config(tmp_path: Path, monkeypat
 
     base = cases_dir / "IR-2026-013" / "host-1" / "pf-001" / "prefetch_execution"
     normalized_db = base / "normalized.sqlite"
-    raw_output = base / "raw" / "pecmd" / "pecmd_output.json"
 
     assert normalized_db.exists()
-    assert raw_output.exists()
 
     with sqlite3.connect(normalized_db) as conn:
         count = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
@@ -4766,7 +4753,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
     evtx_dir.mkdir(parents=True)
     prefetch_dir = tmp_path / "prefetch"
     prefetch_dir.mkdir(parents=True)
-    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_text("dummy", encoding="utf-8")
+    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_bytes(build(Prefetch(executable="CMD.EXE", run_times=[134_200_000_000_000_000])))
 
     cases_dir = tmp_path / "cases"
     config_path = tmp_path / "config.yaml"
@@ -4783,7 +4770,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
               prefetch_execution:
                 artifact_types: [prefetch_dir]
                 runners:
-                  - class: atoami.runners.prefetch.pecmd.PECmdRunner
+                  - class: atoami.runners.prefetch.scca.SccaPrefetchRunner
                     os: [windows]
                     enabled: true
             """,
@@ -4791,7 +4778,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
         + "\n",
         encoding="utf-8",
     )
-    tools_path = _write_tools_config(tmp_path, "tools:\n  hayabusa: C:/Tools/Hayabusa/hayabusa.exe\n  pecmd: C:/Tools/EZTools/PECmd.exe\n")
+    tools_path = _write_tools_config(tmp_path, "tools:\n  hayabusa: C:/Tools/Hayabusa/hayabusa.exe\n")
 
     _create_case_with_single_evtx_artifact(cases_dir=cases_dir, case_id="IR-2026-014", evtx_dir=evtx_dir)
 
@@ -4824,17 +4811,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
             encoding="utf-8",
         )
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
     monkeypatch.setattr("atoami.runners.evtx.hayabusa.run_hayabusa_on_evtx_dir", _fake_hayabusa_run)
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
 
     rc_run = main(
         [
@@ -4876,7 +4853,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
 
     status_doc = json.loads(capsys.readouterr().out)
     evtx_runner = status_doc["results"]["host-1"]["evtx-001"]["event_timeline"]["atoami.runners.evtx.hayabusa.HayabusaRunner"]
-    prefetch_runner = status_doc["results"]["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.pecmd.PECmdRunner"]
+    prefetch_runner = status_doc["results"]["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.scca.SccaPrefetchRunner"]
 
     assert evtx_runner["normalized_output_path"] == ("host-1/evtx-001/event_timeline/normalized.sqlite")
     assert evtx_runner["raw_output_paths"] == [
@@ -4885,7 +4862,7 @@ def test_cli_run_mixed_evtx_and_prefetch_executes_both_runners(
     ]
     assert prefetch_runner["normalized_output_path"] == ("host-1/pf-001/prefetch_execution/normalized.sqlite")
     assert prefetch_runner["raw_output_paths"] == [
-        "host-1/pf-001/prefetch_execution/raw/pecmd",
+        "host-1/pf-001/prefetch_execution/raw/scca",
     ]
 
 
@@ -7010,7 +6987,6 @@ def test_background_launcher_detaches_the_worker_from_its_console(
     killed by Ctrl+C, Ctrl+Break or closing the window for the whole run
     (docs/design/07-job-scheduler.md 「ワーカーの生存境界」).
     """
-    import subprocess
     import sys
 
     import atoami.cli.background as background_module

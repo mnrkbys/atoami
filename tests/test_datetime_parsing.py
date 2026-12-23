@@ -69,7 +69,7 @@ class TestTruncateIsoAt7StrictMode:
 
 
 class TestTruncateIsoAt7LenientMode:
-    """Verify lenient mode (require_tz=False) — PECmd runner behavior."""
+    """Verify lenient mode (require_tz=False) — what a runner reading a tool's local times needs."""
 
     @pytest.mark.parametrize(
         "input_val,expected",

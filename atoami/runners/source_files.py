@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
 """Turning the path of an evidence file a tool printed into its path in the artifact (docs/design/10-normalized-schema.md「共通規約」, ADR-0134).
 
-Shared by the runners whose tool prints the full path of each file it read: the EZ Tools (LECmd, JLECmd, PECmd) and Hayabusa.
+Shared by the runners whose tool prints the full path of each file it read: the EZ Tools (LECmd, JLECmd) and Hayabusa.
 """
 
 from __future__ import annotations

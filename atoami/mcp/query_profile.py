@@ -209,7 +209,6 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("amcache_device_containers", "atoami.runners.registry.amcache_parser.AmcacheParserRunner"): "full",
         ("amcache_device_pnps", "atoami.runners.registry.amcache_parser.AmcacheParserRunner"): "full",
         ("amcache_driver_packages", "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner"): "full",
-        ("prefetch_execution", "atoami.runners.prefetch.pecmd.PECmdRunner"): "full",
         ("prefetch_execution", "atoami.runners.prefetch.scca.SccaPrefetchRunner"): "full",
         ("lnk_access", "atoami.runners.lnk.lecmd.LECmdRunner"): "full",
         ("jumplist_access", "atoami.runners.jumplist.jlecmd.JLECmdRunner"): "full",

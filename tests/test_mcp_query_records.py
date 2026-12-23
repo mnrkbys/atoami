@@ -41,7 +41,7 @@ from tests.mcp_harness import (
 HAYABUSA = "atoami.runners.evtx.hayabusa.HayabusaRunner"
 EVTX_DUMP = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
 RECMD = "atoami.runners.registry.recmd.RECmdRunner"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 BASE = datetime(2024, 1, 15, 9, 0, 0, tzinfo=UTC)
 
 

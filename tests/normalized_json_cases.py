@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from atoami.runners.base import RunContext
 from atoami.runners.evtx.evtx_dump import EvtxDumpRunner
-from atoami.runners.prefetch.pecmd import PECmdRunner
+from atoami.runners.prefetch.scca import SccaPrefetchRunner
 from atoami.runners.registry.amcache_parser import AmcacheParserChildTableRunner
 from atoami.vocabulary import ArtifactType
 
@@ -154,17 +154,17 @@ def _prefetch_records() -> list[dict[str, object]]:
 
 
 def _prefetch(db_path: Path) -> type[BaseRunner]:
-    PECmdRunner()._merge_records(  # noqa: SLF001 -- the merge the Runner's own run performs
+    SccaPrefetchRunner()._merge_records(  # noqa: SLF001 -- the merge the Runner's own run performs
         normalized_db_path=db_path,
         incoming=_prefetch_records(),
         context=_context("prefetch_execution", ArtifactType.PREFETCH_DIR),
     )
-    return PECmdRunner
+    return SccaPrefetchRunner
 
 
 def _prefetch_empty(db_path: Path) -> type[BaseRunner]:
-    PECmdRunner()._merge_records(normalized_db_path=db_path, incoming=[], context=_context("prefetch_execution", ArtifactType.PREFETCH_DIR))  # noqa: SLF001
-    return PECmdRunner
+    SccaPrefetchRunner()._merge_records(normalized_db_path=db_path, incoming=[], context=_context("prefetch_execution", ArtifactType.PREFETCH_DIR))  # noqa: SLF001
+    return SccaPrefetchRunner
 
 
 #: Case name -> builder of that case's database, returning the Runner class that exports it.
