@@ -500,8 +500,8 @@ Runnerは自分の`_source`の行を実行の最後に1トランザクション�
     {
       "_host_id": "DC01",
       "_artifact_id": "prefetch-001",
-      "_source": "atoami.runners.prefetch.pecmd.PECmdRunner",
-      "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/PECmdRunner/1/1/97be2696633e",
+      "_source": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
+      "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/SccaPrefetchRunner/1/1/97be2696633e",
       "timestamp": "2024-01-15T09:00:00Z",
       "time_kind": "last_run",
       "executable_name": "POWERSHELL.EXE",
@@ -643,7 +643,7 @@ Runnerは自分の`_source`の行を実行の最後に1トランザクション�
 単純に除外すると、最も見たい証跡が消える。判定軸は「システムフォルダか否か」ではなく
 「非特権ユーザーが書き込めるか否か」とする。
 
-ボリューム表現の正規化を規則へ含めるのは、PECmdの`FilesLoaded`が`\VOLUME{GUID}\WINDOWS\...`形式を
+ボリューム表現の正規化を規則へ含めるのは、Prefetchの`files_loaded`が`\VOLUME{GUID}\WINDOWS\...`形式を
 とるためである。ドライブレターのみを前提にすると前方一致が全件不成立となり、絞り込みが無効化される。
 
 ### 判定の限界
@@ -850,8 +850,8 @@ Capabilityにも存在しない名前は`E_QUERY_INVALID_PARAM`とし、`details
       "record": {
         "_host_id": "DC01",
         "_artifact_id": "prefetch-001",
-        "_source": "atoami.runners.prefetch.pecmd.PECmdRunner",
-        "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/PECmdRunner/1/1/97be2696633e",
+        "_source": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
+        "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/SccaPrefetchRunner/1/1/97be2696633e",
         "timestamp": "2024-01-15T09:00:00Z",
         "time_kind": "last_run",
         "executable_name": "POWERSHELL.EXE",

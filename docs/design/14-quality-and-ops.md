@@ -70,7 +70,7 @@ MCP-001でサイズ増が運用上許容できない規模になる場合は、`
 
 | 項目    | 検証内容                                                                                                                                                                                                                                                                                  |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MEM-001 | `HayabusaRunner`・`EvtxDumpRunner`・`PECmdRunner`・`LECmdRunner`・`JLECmdRunner`・`AmcacheParserRunner`・`AmcacheParserChildTableRunner`・`RECmdRunner`・`VolatilityRunner`が、ツール出力を`Path.read_text()`・`read_bytes()`・全文字列の保持・全レコードのリストで読まない。出力の読み出しを失敗させる差し替えと、変換のジェネレータがマージに1件ずつ渡されることの記録で確かめる                                       |
+| MEM-001 | `HayabusaRunner`・`EvtxDumpRunner`・`LECmdRunner`・`JLECmdRunner`・`AmcacheParserRunner`・`AmcacheParserChildTableRunner`・`RECmdRunner`・`VolatilityRunner`が、ツール出力を`Path.read_text()`・`read_bytes()`・全文字列の保持・全レコードのリストで読まない。出力の読み出しを失敗させる差し替えと、変換のジェネレータがマージに1件ずつ渡されることの記録で確かめる                                       |
 | MEM-002 | 数十万行の合成出力（各Runnerの実際の出力形式）を処理したときの、Pythonのピークメモリ（`tracemalloc`）が、固定の上限を超えず、入力を2倍にしても増えない。上限は、レコード1件の大きさとマージのバッチ件数から決め、入力の大きさから決めない。パターンB（親子テーブル）のRunnerは、繰り返しの判定のために1行あたり数百バイトの増加を許し、その予算を超えないことを確かめる                                                                       |
 | MEM-003 | 逐次に処理しても、`record_count`・警告の内容・警告の並び（Runner固有の警告が`W_STORE_DUPLICATE_RECORDS`より前）が、全件を読んでいたときと同じである。捨てた行・JSONでない行・未知のカテゴリ等の件数は、走査の終わりに警告になる                                                                    |
 | MEM-004 | 互換JSON（`normalized.json`）が、全件をリストにして`json.dump(…, indent=2)`で書いた内容とバイト単位で同じである（パターンA・B、空、非ASCII、JSON列、数万行）。書き込みの途中で失敗すると、既存の`normalized.json`が変わらず一時ファイルが残らない。件数を増やしてもピークメモリが増えない          |
@@ -317,21 +317,9 @@ LECmdは、ショートカット（`.lnk`）を読めなかった場合や出力
 - 例外のスタックトレースの行と、最後に出る「`Failed files`」の一覧は、同じエラー行の繰り返しであるため数えない。管理者権限が無いことの通知（`Warning: Administrator privileges not found!`）と、未対応の構造を見つけたときの通知（`>> UNMAPPED Type! …`・`Property stores found! …`）も対象としない。後者ではショートカットは読まれ、行も作られる
 - **すべてのショートカットが読めなかった場合**、LECmdはJSONを書かず、タスクは`E_TOOL_OUTPUT_MISSING`で失敗する。失敗したタスクのwarningは残らないため、このエラーに上記の集約したエラー（最大5件）を添える
 
-### warning code定義（PECmd Runner）
-
-PECmdは、Prefetchファイルを読めなかった場合や出力を書けなかった場合、その旨を標準出力に書く。開けないファイルやフォルダがあれば終了コード1で終わるが、壊れたファイルは0のままであり、どちらも残りのファイルの出力は書かれる（8章「EZ Toolsの終了コード」）。Runnerが読まなければ、そのファイルの実行の痕跡は「最初から無かった」のと区別できない（10章「prefetch_execution」）。次をwarningとして扱い、タスクは`completed`のままとする。
-
-| コード          | 記録する状況                                                                                                   |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `W_PECMD_ERROR` | PECmdの標準出力（または標準エラー出力）に、Prefetchファイルの読み取り・ディレクトリの走査・出力のエラー行がある |
-
-- 対象とする行、集約、形式、`<file>`への置き換え、数えない行は「warning code定義（LECmd Runner）」と同じとする。PECmd 2026.10.3の出力から確かめた（`Error opening <ファイル>. Message: <メッセージ>`・`Unable to read folder <ディレクトリ>: <理由>`）
-- 長さ0のファイル（`File is too small to be a prefetch file (0 bytes)`）もwarningとする。正しい形式ではなく、名前だけが残った証跡である。ディスクイメージの抽出は、名前が8.3形式の短い名前の形の空のファイル（`EXPAND~1.PF`等）を出力しない（15.4節「短い名前の形の空のファイル」）ため、それ以外の空のファイルと、利用者が集めたディレクトリで現れる。メッセージごとに集約するため1件になる
-- **すべてのファイルが読めなかった場合**、PECmdはJSONを書かず、タスクは`E_TOOL_OUTPUT_MISSING`で失敗する。LECmdと同じく、このエラーに集約したエラー（最大5件）を添える
-
 ### warning code定義（EZ Toolsの終了コード）
 
-ディレクトリを走査するEZ Tools（LECmd・JLECmd・PECmd・RECmd）が終了コード1で終わり、Runnerが読む出力がある場合、タスクは`completed`のままとし、次を記録する（8章「EZ Toolsの終了コード」）。
+ディレクトリを走査するEZ Tools（LECmd・JLECmd・RECmd）が終了コード1で終わり、Runnerが読む出力がある場合、タスクは`completed`のままとし、次を記録する（8章「EZ Toolsの終了コード」）。
 
 | コード                 | 記録する状況                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------------------------ |
@@ -339,7 +327,7 @@ PECmdは、Prefetchファイルを読めなかった場合や出力を書けな�
 
 - 形式は`capability=<capability> source=<Runner> exit_code=1[ batch=<バッチ名>][ console_log=<ConsoleLogの、Capabilityディレクトリからの相対パス>]`とする。ツールの起動ごとに1件で、RECmdはバッチごとに起動するため`batch`を付ける。ConsoleLogが無い場合（出力先に書けなかった等）は`console_log`を省く
 - RECmdは、終了コード1で終わったバッチごとに1件を記録する。そのバッチが出力を書かなかった場合（どのキーにも一致しなかった、または出力を書けなかった）も、他のバッチの出力でタスクが`completed`になれば記録する。出力の無いバッチは、終了コード0の場合と同じく`W_RECMD_BATCH_NO_RESULTS`にもなる
-- 何を読めなかったかは、各Runnerのwarning（`W_LECMD_ERROR`・`W_JLECMD_ERROR`・`W_PECMD_ERROR`・`W_RECMD_HIVE_SKIPPED`）が示す。このwarningは、ツール自身が失敗と判断したことの記録であり、それらと重ねて記録する。壊れたファイルの報告（終了コード0）と、開けなかったこと（1）を区別できるのはこのwarningだけである。どのRunnerのwarningにも当たる行が無くても、このwarningは記録する
+- 何を読めなかったかは、各Runnerのwarning（`W_LECMD_ERROR`・`W_JLECMD_ERROR`・`W_RECMD_HIVE_SKIPPED`）が示す。このwarningは、ツール自身が失敗と判断したことの記録であり、それらと重ねて記録する。壊れたファイルの報告（終了コード0）と、開けなかったこと（1）を区別できるのはこのwarningだけである。どのRunnerのwarningにも当たる行が無くても、このwarningは記録する
 - 終了コード1で、Runnerが読む出力が無い場合は、このwarningではなく`E_TOOL_OUTPUT_MISSING`の失敗になる（JLECmdを含む。JLECmdが0で何も書かないのはジャンプリストの無い入力で、失敗ではない）。RECmdでは、出力が無いことはタスク全体で判定する（全バッチが空なら`E_TOOL_OUTPUT_MISSING`。「warning code定義（RECmd Runner）」）
 
 ### warning code定義（NTFSメタデータ系Runner）
@@ -422,7 +410,7 @@ CIMリポジトリは全名前空間を1つのデータベースに収めてお�
 
 ### warning code定義（SccaPrefetchRunner）
 
-`prefetch_dir`は多数の`.pf`から成り、1ファイルの破損が他のファイルの証跡を損なうことはない。SccaPrefetchRunnerは`.pf`を自前で読むため（10.4節）、PECmdの`ParsingError`に相当する状況をタスク単位でも可視化する。次をwarningとして扱いタスクは`completed`のままとする。
+`prefetch_dir`は多数の`.pf`から成り、1ファイルの破損が他のファイルの証跡を損なうことはない。SccaPrefetchRunnerは`.pf`を自前で読むため（10.4節）、読めなかったファイルをタスク単位で可視化する。次をwarningとして扱いタスクは`completed`のままとする。
 
 | コード                    | 記録する状況                                                                                        |
 | ------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -431,7 +419,7 @@ CIMリポジトリは全名前空間を1つのデータベースに収めてお�
 - 件数は1件のwarningへ集約し、ファイルごとには記録しない。warningには、行にできなかった件数と部分行の件数を分けて含め、最初に該当したファイルの名前と理由（例外種別）を添える。ファイルの内容はwarningへ含めない。原本は`prefetch_dir`に残っている
 - 部分行も件数へ含める。行ごとの`incomplete_fields`だけでは、タスクの結果を見ても不完全な行の存在に気づけないためである
 - **1件も行にならなかった場合はwarningではなくタスクの失敗として扱う**（`E_PARSE_PREFETCH_INVALID`・`retryable=false`。本節「既定`retryable`の例外」）。0件で`completed`とすると「実行の痕跡が無かった」と区別できなくなるためである（`W_WMI_NAMESPACE_PARSE_FAILED`の全名前空間失敗時と同じ判断）
-- `.pf`が1件も無い場合は、0件で`completed`とし、warningも記録しない。入力に解析対象が存在しないことは、読めなかったこととは異なる。この場合、PECmdRunnerはPECmdが出力ファイルを書かないため`E_TOOL_OUTPUT_MISSING`で失敗し、両Runnerの結果は分かれる
+- `.pf`が1件も無い場合は、0件で`completed`とし、warningも記録しない。入力に解析対象が存在しないことは、読めなかったこととは異なる。
 
 ### warning code定義（ShellBagRunner・RecycleBinRunner・RecentFileCacheRunner）
 
@@ -1613,7 +1601,7 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 | STL-014 | 自己管理ルートの初回導入で取り除きが失敗した場合、元の失敗が送出され、残った配置の場所が付記される                                                                                                                                          |
 | STL-015 | `eztools`のOSとアーキテクチャの判定を差し替えられ、Windows経路とLinux経路をどのOS上でも検証できる                                                                                                                                           |
 | STL-016 | Linuxの`eztools`はICUが無ければ何も取得せず、パッケージ名を示す`E_SETUP_ICU_NOT_FOUND`で止まる。lockの確認より前に止まる |
-| STL-017 | Linuxの`eztools`は5つの`.dll`と`tools.dotnet`を1回の更新で記録し、PECmdは取得も記録もしない                                                                                                                                                 |
+| STL-017 | Linuxの`eztools`は5つの`.dll`と`tools.dotnet`を1回の更新で記録する                                                                                                                                                 |
 | STL-018 | Linuxの`eztools`で`[dotnet, RECmd.dll, --sync]`が失敗した場合、ランタイムを含むルートと記録が戻る                                                                                                                                           |
 | STL-019 | `list`の`sources.eztools`と`--dry-run`の`source`が、実行環境で取得するもの（Linuxは`dotnet_releases_url`を持ち`tools`が5つ、Windowsは`tools`が6つ）と一致し、`results[]`の`artifacts[]`が実際に取得したものと一致する（`<Tool>.zip`は`sha256`が計算値で、`signature`を持つ）                    |
 | STL-020 | `pin`が`hayabusa`・`evtx_dump`・`pstrings`の実行環境とアーキテクチャごとに11.1節の表の配布物を選び、`install`・`update`が実行環境に対応するlockの取得物を取得する                                                                                      |
@@ -1631,12 +1619,12 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 | STL-027 | 上記の不一致で、既存の配置の全ファイルと`config/tools.yaml`が1バイトも変化せず、一時ファイル・staging・複製が残らない。一度成功させてから、取得物を差し替えて2回目を失敗させる。初回導入（旧配置なし）でも配置が残らない。これは巻き戻しでも成り立つため、展開が試みられなかったことの証明は、STL-026の展開・実行の呼び出しの記録で行う |
 | STL-028 | lockが無い、またはこの実行環境で必要な取得物（`eztools`は6つまたはLinuxの5つとランタイムのいずれか）が欠けている場合、`install`・`update`は取得の前に`E_SETUP_NOT_PINNED`で止まり、既存の配置と`config/tools.yaml`が変化しない。不正なlock（未知キー（`eztools`の`<Tool>.zip`の`sha256`を含む）・短い`sha256`・`http`のURL、およびディレクトリ名として不正な`version`・`url`末尾のファイル名）は`E_SETUP_CONFIG_INVALID`で拒否し、取得も公開も行わず、既存の配置・`tools_root`の外・`config/tools.yaml`が変化しない。`pin`が生成した不正な値は`--check`でも拒否する |
 | STL-029 | 取得物の照合に使うのは展開したファイルそのものである。照合の後でダウンロード元が内容を変えても、展開されるのは照合したバイト列である |
-| STL-030 | `pin`は`config/tools.yaml`と`--tools-root`配下の全ファイルを変更せず、取得物を実行しない。展開は、EZ Toolsの`<Tool>.zip`の署名の検証のための一時ディレクトリへのstagingだけで、終了後（成功でも失敗でも）残らない（STL-050）。Linux上でWindows用の取得物（`windows-x64`・`PECmd`）も固定できる |
+| STL-030 | `pin`は`config/tools.yaml`と`--tools-root`配下の全ファイルを変更せず、取得物を実行しない。展開は、EZ Toolsの`<Tool>.zip`の署名の検証のための一時ディレクトリへのstagingだけで、終了後（成功でも失敗でも）残らない（STL-050）。Linux上でWindows用の取得物（`windows-x64`）も固定できる |
 | STL-031 | `pin`で、指定したツールの欄だけがlockで置き換わり、他のツールの欄が読み込んだ内容のまま残る。lockが無ければ新規に作り、同じ内容からは同じファイルになる。lockの置き換えがちょうど1回である |
 | STL-032 | `pin`が途中で失敗した場合（解決・取得・突き合わせ・書き込みのいずれでも）、lockが1バイトも変わらず、一時ファイルが残らない。`--all`では最初の失敗で中断する |
 | STL-033 | `pin --check`はlockを書かず、新規にも作らない。差分があっても終了コードは`0`で、`changed`が`true`、`written`が`false`になる。`results[]`が`added` / `updated` / `unchanged`と旧版→新版を示す |
 | STL-034 | `pin`は、GitHubの`digest`・Microsoftの公開するSHA-512と計算値が食い違う場合に`E_SETUP_DIGEST_MISMATCH`で止まり、lockを変えない。公開値が無い配布物（Drive）は突き合わせずに固定できる。EZ Toolsの`<Tool>.zip`はSHA-256を計算せず、署名で検証する（STL-050） |
-| STL-035 | `eztools`は両実行環境で`Get-ZimmermanTools`・PowerShell・`dotnet-install.sh`を実行せず、WindowsはPECmdを含む6つの`.exe`を、Linuxは5つの`.dll`と`tools.dotnet`を1回の更新で記録する。ランタイムのtarballと`<Tool>.zip`は、絶対パス・`..`・展開先の外を指すリンクを含む場合に拒否する。Linuxで、より新しいランタイム（例: 10.0.14）が配置済みのところへlockが古い版（10.0.13）を指して導入すると、`dotnet/host/fxr/`と`dotnet/shared/Microsoft.NETCore.App/`にはlockの版だけが残り、旧版のファイルは残らない。旧版の`RECmd/Plugins/`のDLLも残らない。`dotnet/`または`RECmd/`の除去が失敗した場合は、展開もRECmdの実行も記録も行わず`E_SETUP_INSTALL_FAILED`で止まり、ルートと`config/tools.yaml`が実行前の内容へ戻る |
+| STL-035 | `eztools`は両実行環境で`Get-ZimmermanTools`・PowerShell・`dotnet-install.sh`を実行せず、Windowsは5つの`.exe`を、Linuxは5つの`.dll`と`tools.dotnet`を1回の更新で記録する。ランタイムのtarballと`<Tool>.zip`は、絶対パス・`..`・展開先の外を指すリンクを含む場合に拒否する。Linuxで、より新しいランタイム（例: 10.0.14）が配置済みのところへlockが古い版（10.0.13）を指して導入すると、`dotnet/host/fxr/`と`dotnet/shared/Microsoft.NETCore.App/`にはlockの版だけが残り、旧版のファイルは残らない。旧版の`RECmd/Plugins/`のDLLも残らない。`dotnet/`または`RECmd/`の除去が失敗した場合は、展開もRECmdの実行も記録も行わず`E_SETUP_INSTALL_FAILED`で止まり、ルートと`config/tools.yaml`が実行前の内容へ戻る |
 | STL-036 | `hayabusa`の`results[].details`に、`update-rules`が入れたルールのコミットが`rules_commit`として現れる。読み取れない場合は`rules_commit`を省き、導入は成功する |
 | STL-037 | `pin --tool volatility3`は、`pip_package`・`extra_pip_packages`から`uv pip compile --universal --generate-hashes --only-binary :all:`で要件ファイルを生成し、Windows x64・Linux x86_64・Linux aarch64とPython 3.12・3.13の6通りのすべてを`uv pip sync --dry-run --require-hashes --only-binary :all:`で確かめる。1つでもwheelだけで導入できなければ`E_SETUP_DOWNLOAD_FAILED`で止まり、要件ファイルが変化しない。確かめるPythonの版は`pyproject.toml`の`requires-python`が許す版と一致する |
 | STL-038 | `pin`は要件ファイルを1回の置き換えで書き、失敗時は1バイトも変えず一時ファイルが残らない。`--check`は書かず作らず、パッケージごとの`added` / `updated` / `unchanged` / `removed`を示す。`--all`は`volatility3`を含み、`uv`が無ければ何かを取得する前に`E_SETUP_UV_NOT_FOUND`で止まる |
@@ -2017,7 +2005,7 @@ TLF-001・TLF-003はWindowsとLinuxのそれぞれで、その環境でだけ実
 | MTR-005 | MCPの外部結合: 子のある親と子の無い親が混ざるストアで、既定の取得・`order=time`・`time_desc`・`from` / `to`・`count_only`・`summarize_records`・`where`の`time_kind is_null`・ページ境界をまたぐカーソル | 子の無い親は子のカラムがnullの1行として1回だけ返る。`from` / `to`では返らない。時刻順では昇順の末尾・降順の先頭。件数と集約は1件と数える。ページを分けても重複も欠落も無い |
 | MTR-006 | 既存のパターンB（`prefetch_execution`・`lnk_access`・`jumplist_access`・SRUM系・UAL系）の子の無い親 | MTR-005と同じく1行で返る。子のある行の結果は変更前と変わらない |
 | MTR-007 | 実データ（リポジトリ外）: 参照イメージ（Snapshot38）とLenovo ThinkPadのE01 | Memory系の10のCapabilityがパターンBになり、`vol_windows_shimcachemem`の時刻の無い264行と`vol_windows_registry_scheduled_tasks`の7行がMCPで時刻nullの行として返る。Amcacheの3つのCapabilityで`W_STORE_DUPLICATE_RECORDS`が出ない。VOL-020の各Capabilityの親の行数が変更前の行数と一致する |
-| MTR-008 | `prefetch_execution`（PECmdRunner・SccaPrefetchRunner）: `LastRun`と`PreviousRun0`〜`6`がそろった行、途中の`PreviousRunN`が空（SccaPrefetchRunnerは0）の行、同じ値の実行時刻が2つの位置にある行、バージョン17・23の1つだけの行 | 子の`time_kind`が`last_run`・`previous_run_N`で、番号は記録の位置のまま詰めない。空の位置は子にならない。同じ値の実行時刻はそれぞれ子になり、`W_STORE_DUPLICATE_RECORDS`は出ない。`action`はすべて`EXECUTE` |
+| MTR-008 | `prefetch_execution`（SccaPrefetchRunner）: 8つの実行時刻がそろった行、途中の時刻が0の行、同じ値の実行時刻が2つの位置にある行、バージョン17・23の1つだけの行 | 子の`time_kind`が`last_run`・`previous_run_N`で、番号は記録の位置のまま詰めない。空の位置は子にならない。同じ値の実行時刻はそれぞれ子になり、`W_STORE_DUPLICATE_RECORDS`は出ない。`action`はすべて`EXECUTE` |
 | MTR-009 | `lnk_access`: 4つの時刻がそろった行、`TargetCreated`と`TrackerCreatedOn`が同じ値の行、空の時刻がある行 | 子の`time_kind`が`target_created`・`target_modified`・`target_accessed`・`tracker_created_on`、`action`は10.5節の表のとおり。同じ値の2つの時刻は2つの子になり、`W_STORE_DUPLICATE_RECORDS`は出ない。空の時刻は子にならない |
 | MTR-010 | `jumplist_access`: 6つの時刻を持つAutomaticのエントリ、`TargetAccessed`と`LastModified`が同じ値のエントリ、時刻を1つも持たないCustomのエントリとその後ろのエントリ | 子の`time_kind`が10.5節の表の6値。同じ値の時刻はそれぞれ子になり、`W_STORE_DUPLICATE_RECORDS`は出ない。時刻の無いエントリは親だけが格納され、MCPでは時刻がnullの1行として返る。`entry_index`はCSVの出現順のまま |
 | MTR-011 | MCP: `prefetch_execution`・`lnk_access`・`jumplist_access`の既定の取得と`summarize_records`の`group_by=["time_kind"]` | 既定射影に`time_kind`があり、`time_kind`で集約できる |
@@ -2281,14 +2269,14 @@ BRW-040〜BRW-052・BRW-054・BRW-056・BRW-058・BRW-060・BRW-062・BRW-064・
 
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
-| EZX-001 | LECmdRunner・JLECmdRunner・PECmdRunner: ツールが終了コード1で終わり、出力（JSON・CSV）と、`Error opening <ファイル>. Message: …`・`Unable to read folder <ディレクトリ>: …`の行と、ConsoleLogを残す | タスクは`completed`で、出力の行が格納される。各Runnerのwarning（`W_LECMD_ERROR`・`W_JLECMD_ERROR`・`W_PECMD_ERROR`）がメッセージごとに集約され、`W_EZTOOLS_INCOMPLETE`が1件、`console_log`付きで記録される |
+| EZX-001 | LECmdRunner・JLECmdRunner: ツールが終了コード1で終わり、出力（JSON・CSV）と、`Error opening <ファイル>. Message: …`・`Unable to read folder <ディレクトリ>: …`の行と、ConsoleLogを残す | タスクは`completed`で、出力の行が格納される。各Runnerのwarning（`W_LECMD_ERROR`・`W_JLECMD_ERROR`）がメッセージごとに集約され、`W_EZTOOLS_INCOMPLETE`が1件、`console_log`付きで記録される |
 | EZX-002 | RECmdRunner: バッチの1つが終了コード1で終わり、出力と、`There was an error processing <ハイブ>: …`・`Registry hive is dirty and no transaction logs were found …`・`Unable to read folder <ディレクトリ>: …`を含むログを残す | タスクは`completed`。`W_RECMD_HIVE_SKIPPED`がそれぞれ`error`・`dirty_no_logs`・`inaccessible`で記録され、`W_EZTOOLS_INCOMPLETE`がそのバッチの`batch`付きで1件記録される。終了コード0のバッチには記録されない |
-| EZX-003 | 終了コード1で、Runnerが読む出力が無い（RECmdは全バッチ） | `W_EZTOOLS_INCOMPLETE`ではなく`E_TOOL_OUTPUT_MISSING`の失敗になる。LECmd・JLECmd・PECmdは集約したエラーを添える。JLECmdも、0で何も書かない場合（ジャンプリストの無い入力）と違い失敗になる |
+| EZX-003 | 終了コード1で、Runnerが読む出力が無い（RECmdは全バッチ） | `W_EZTOOLS_INCOMPLETE`ではなく`E_TOOL_OUTPUT_MISSING`の失敗になる。LECmd・JLECmdは集約したエラーを添える。JLECmdも、0で何も書かない場合（ジャンプリストの無い入力）と違い失敗になる |
 | EZX-004 | 終了コード0・1以外（2、異常終了） | 従来どおり`E_TOOL_EXEC_FAILED`。RECmdはログの場所とエラーを添える |
 | EZX-005 | MFTECmdRunner・AmcacheParserRunner・AmcacheParserChildTableRunner: ツールが終了コード1で終わり、出力を残す | `E_TOOL_EXEC_FAILED`で失敗する（部分的な成功として扱わない） |
 | EZX-006 | 終了コード0で、エラー行（壊れたファイル）がある | 各Runnerのwarningだけが記録され、`W_EZTOOLS_INCOMPLETE`は記録されない |
 | EZX-007 | 出力先に`<日時>_<Tool>_<版>_ConsoleLog.txt`がある | Runnerはこれを出力として読まず、格納する行が変わらない。`raw_output_paths`に現れる |
-| EZX-008 | 実ツール（リポジトリ外）: Linuxで2026.10のLECmd・JLECmd・PECmd・RECmdを、読めないファイルと読めないサブディレクトリを置いた抽出済みのディレクトリに、RECmd・AmcacheParserをログの無いdirtyなハイブと小文字の名前のログ（`system.log1`・`amcache.hve.log1`）に対して実行する | 上記の結果になる。小文字の名前のログはそのまま適用され、`W_RECMD_HIVE_SKIPPED`にならない |
+| EZX-008 | 実ツール（リポジトリ外）: Linuxで2026.10のLECmd・JLECmd・RECmdを、読めないファイルと読めないサブディレクトリを置いた抽出済みのディレクトリに、RECmd・AmcacheParserをログの無いdirtyなハイブと小文字の名前のログ（`system.log1`・`amcache.hve.log1`）に対して実行する | 上記の結果になる。小文字の名前のログはそのまま適用され、`W_RECMD_HIVE_SKIPPED`にならない |
 | EZX-009 | RECmdRunner: バッチの1つが終了コード1で出力を書かず（読めないハイブがあり、どのキーにも一致しない）、別のバッチが出力を書く | タスクは`completed`で、出力のあるバッチの行が格納される。出力の無いバッチについて`W_RECMD_BATCH_NO_RESULTS`と、`batch`付きの`W_EZTOOLS_INCOMPLETE`が記録される |
 
 EZX-008以外はCIで実行する。EZX-009は、2026.10.2のRECmdで、読めないハイブと読めないサブディレクトリを置いた入力に、無いキーだけを狙うバッチを当てて終了コード1・出力なしになることを確かめた形を代用で再現する。
@@ -2340,7 +2328,7 @@ EZX-008以外はCIで実行する。EZX-009は、2026.10.2のRECmdで、読め�
 
 ## 14.32 Prefetchのフルパスのハッシュによる確認のテスト方針
 
-10.4節「パスのハッシュによる確認」をCIで検証する。PECmdRunnerとSccaPrefetchRunnerの両方に同じ観点を当てる。
+10.4節「パスのハッシュによる確認」をCIで検証する。
 
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
@@ -2414,7 +2402,7 @@ RDG-001〜RDG-013はCIで実行する。
 
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
-| ERC-001 | `source_file`: PECmdRunner・SccaPrefetchRunner・LECmdRunner・JLECmdRunnerの行。ツールが出すパスがルートの下の絶対パス、`\\?\`接頭辞付き、サブフォルダ（`<username>/…`）の下、ルートの外 | ルートの下のものはアーティファクト内の相対パス（`/`区切り）になり、`read_evidence_file`の`path`に渡せる。ルートの外のものはツールの値のままで、`W_SOURCE_FILE_OUTSIDE_ARTIFACT`が1件に集約される |
+| ERC-001 | `source_file`: SccaPrefetchRunner・LECmdRunner・JLECmdRunnerの行。ツールが出すパスがルートの下の絶対パス、`\\?\`接頭辞付き、サブフォルダ（`<username>/…`）の下、ルートの外 | ルートの下のものはアーティファクト内の相対パス（`/`区切り）になり、`read_evidence_file`の`path`に渡せる。ルートの外のものはツールの値のままで、`W_SOURCE_FILE_OUTSIDE_ARTIFACT`が1件に集約される |
 | ERC-002 | 一意キー: `pf_files`・`lnk_files`は`source_file`、`jumplist_files`は`(source_file, entry_index)`。属性（`local_path`・`arguments`・`volume_serial`等）が同じでファイルの違う行、Automatic・Customの同じファイル内の属性が同じ2エントリ | 行は潰れず、`W_STORE_DUPLICATE_RECORDS`は出ない。部分インデックスは作られない |
 | ERC-003 | `jumplist_files`: `PinStatus`が`True`・`False`・空・その他の値、`RelativePath`・`WorkingDirectory`・`DriveType`があるエントリと無いエントリ | `pin_status`は1・0・null・null。`relative_path`・`working_directory`は値か空文字、`drive_type`は値かnull。3つは`details`に入らない |
 | ERC-004 | `lnk_files`: `DriveType`があるLNKと無いLNK | `drive_type`は値かnullで、`details`に入らない |
@@ -2623,11 +2611,11 @@ HBL-001〜HBL-006はCIで実行する。HBL-007は実バイナリで手で確か
 
 ## 14.47 パターンBのストアの再構築のテスト方針
 
-8章「スキーマ変更時のテーブル再作成」のパターンBを検証する。同じストアを共有する実Runner2種（`prefetch_execution`の`PECmdRunner`と`SccaPrefetchRunner`）を、パーサの部分だけ最小のレコードに置き換えて使い、`ChildTableSpec`のカラム・UNIQUEインデックスは試験の中で差し替える。
+8章「スキーマ変更時のテーブル再作成」のパターンBを検証する。同じストアを共有する2つのRunner（`prefetch_execution`の`SccaPrefetchRunner`と、それを派生して`_source`だけを変えた試験用のRunner）を、パーサの部分だけ最小のレコードに置き換えて使い、`ChildTableSpec`のカラム・UNIQUEインデックスは試験の中で差し替える。
 
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
-| PBR-001 | 同じカラムでUNIQUEインデックスだけが旧い定義のストア。両Runnerが1行ずつ持つ。PECmdだけの`runner_version`を上げて`run` | PECmdが再実行され、SCCAはスキップされる。再構築の後もSCCAの親行と子が、`id`・値とも変わらず残る。インデックスは現行の定義になる。両Runnerの`_meta.json`は`completed`のまま、次の`run`も両方スキップする |
+| PBR-001 | 同じカラムでUNIQUEインデックスだけが旧い定義のストア。両Runnerが1行ずつ持つ。試験用Runnerだけの`runner_version`を上げて`run` | 試験用Runnerが再実行され、SCCAはスキップされる。再構築の後もSCCAの親行と子が、`id`・値とも変わらず残る。インデックスは現行の定義になる。両Runnerの`_meta.json`は`completed`のまま、次の`run`も両方スキップする |
 | PBR-002 | PBR-001で、親カラムが現行の宣言に対して足りない（カラム追加の後）ストア | 他の`_source`の行は残り、足りなかったカラムは`NULL`。差分判定が必要なカラムの無いストアを検出するため、同じ`run`でSCCAも再実行され、行が現行のカラムの値で書き直される |
 | PBR-003 | 旧いストアに、現行の宣言に無い親カラム・子カラムがある | 捨てられ、他の`_source`の行の残りのカラムと子は変わらない |
 | PBR-004 | UNIQUEキーを狭めたとき、他の`_source`の2つの親行が新しいキーで衝突する | `id`の小さい行とその子だけが残り、もう1つの行と子は無い。`W_STORE_ROWS_NOT_CARRIED`が`source`・`count=1`付きで1件。他の行は残る。次の`run`で、その`_source`のRunnerが`source_record_count`の不一致で再実行され、行が戻る |

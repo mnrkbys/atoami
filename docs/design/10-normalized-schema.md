@@ -1166,39 +1166,31 @@ Windows 11の標本では39行すべてが`DriverInBox`=`False`であり、OSに
 
 `files_loaded`・`directories`とも、パスにはボリュームデバイス名が前置される（`\VOLUME{01dcea16f3c49a73-cef3d9c2}\WINDOWS\...`）。`mft_entries.path`との突合には接頭辞の除去が必要である（10.6節「他アーティファクトとの突合」）。
 
-PECmdは`FilesLoaded`・`Directories`の各要素を`, `で連結した1つの文字列として出力する。PECmdRunnerは、直後にバックスラッシュ（`\`）が続く`, `だけを要素の区切りとして分割する。各要素はデバイス名から始まるパス（Windows 10以降は`\VOLUME{...}\`、それより前は`\DEVICE\HARDDISKVOLUME1\`など）であり、次の要素は必ず`\`で始まるためである。名前に含まれる`,`は、後ろの空白の有無によらず区切りとみなさない。実測（2ホスト937件）では、`GITHUB, INC`のようなフォルダ名や`..., VERSION=2.7.3.0, CULTURE=NEUTRAL, ...`のようなファイル名を含む行が`files_loaded`で8件、`directories`で6件あった。
-
-この規則でも、名前が`, `で終わるフォルダを含むパス（`\...\A, \B`）は2要素に割れる。PECmdの出力からは、この`, \`が名前の一部か区切りかを見分けられない。Win32のAPIは名前の末尾の空白を取り除くため、このようなフォルダは通常の操作では作られない。したがって、この場合は割れることを受け入れる。
-
 `detected_full_path`の決定（後述の前方一致）には、絞り込み前の全エントリを用いる。システムディレクトリに存在する実行体を引けなくなるためである。
 
 `pf_files`（PFファイル1件）を親、`records`（実行時刻イベント）を子とする（パターンB）。
 
-同じ列をPECmdRunnerとSccaPrefetchRunner（外部ツールを使わず`.pf`を直接読むRunner。どちらを選ぶかは5章「実行環境による選択（`run_on`）」）が埋める。以下の表の「対応JSONフィールド」はPECmdRunnerの取得元である。SccaPrefetchRunnerの取得元と、PECmdRunnerとの差は後述の「SccaPrefetchRunner」に示す。
-
-PECmdは、読めなかったPrefetchファイルを標準出力の「`Error …`」「`Unable to …`」の行で知らせる。開けないファイルやフォルダがあれば終了コード1、壊れたファイル（長さ0、署名が`SCCA`でない等）だけなら0で終わり、どちらでもRunnerは出力を読む（8章「EZ Toolsの終了コード」）。これらのファイルはJSONに現れないため、PECmdRunnerは`W_PECMD_ERROR`として記録する（14章「warning code定義（PECmd Runner）」）。
+列は`SccaPrefetchRunner`（外部ツールを使わず`.pf`を直接読むRunner。両方の実行環境で使う。ADR-0274）が埋める。各列の取得元は後述の「SccaPrefetchRunner」に示す。
 
 #### pf_files table
 
-| カラム名             | 型                  | 備考 / 対応JSONフィールド                                                                                  |
+| カラム名             | 型                  | 備考                                                                                                       |
 | -------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `id`                 | INTEGER PRIMARY KEY |                                                                                                            |
 | `_host_id`           | TEXT                |                                                                                                            |
 | `_artifact_id`       | TEXT                |                                                                                                            |
 | `_source`            | TEXT                |                                                                                                            |
 | `_partition` | TEXT | 共通仕様に従う（本章「条件付き共通カラム」）。`disk_image`由来でなければNULL |
-| `executable_name`    | TEXT                | `ExecutableName`                                                                                           |
+| `executable_name`    | TEXT                |                                                                                                            |
 | `detected_full_path` | TEXT                | null許容（観測不能、または前方一致で複数候補がヒットし一意に確定できない場合）                             |
-| `pf_hash`            | TEXT                | `Hash`                                                                                                     |
-| `size`               | INTEGER             | `Size`                                                                                                     |
-| `run_count`          | INTEGER             | `RunCount`                                                                                                 |
+| `pf_hash`            | TEXT                |                                                                                                            |
+| `size`               | INTEGER             |                                                                                                            |
+| `run_count`          | INTEGER             |                                                                                                            |
 | `volumes`            | TEXT                | 参照ボリュームのJSON配列。下記「参照ボリューム」                                                           |
-| `source_file`        | TEXT                | `.pf`のパス（アーティファクト内の相対パス。本章「共通規約」）/ `SourceFilename`                            |
-| `files_loaded`       | TEXT                | `FilesLoaded`                                                                                              |
-| `directories`        | TEXT                | `Directories`                                                                                              |
-| `details`            | TEXT                | 共通仕様に従う。格納する元フィールド: `Version`、`ParsingError`、`Note`、および下記`path_match_candidates`・`full_path_validated` |
-
-`details`のうち`Version`（`Windows 11`等のPrefetchフォーマット世代）と`ParsingError`（PECmd自身の解析成否）は、**キーが存在する限り値によらず格納する**。`ParsingError`が`false`であることは「解析が通った」という観測であり、キーがないこと（古いPECmd）とは意味が異なる。`Note`は警告文が入ったときのみ格納する。SccaPrefetchRunnerは`ParsingError`・`Note`を作らず、代わりに`incomplete_fields`を用いる（後述「SccaPrefetchRunner」）。
+| `source_file`        | TEXT                | `.pf`のパス（アーティファクト内の相対パス。本章「共通規約」）                                              |
+| `files_loaded`       | TEXT                |                                                                                                            |
+| `directories`        | TEXT                |                                                                                                            |
+| `details`            | TEXT                | 共通仕様に従う。格納するキーは下記「SccaPrefetchRunner」 |
 
 `ExecutableName`はPrefetchの仕様上30文字までしか記録されず長いファイル名は途中で切れるため、`ExecutableName`を`FilesLoaded`内の各エントリに対する前方一致で検索して`detected_full_path`を決定する。前段として`FilesLoaded`のエントリに拡張子フィルタを適用し、候補を`.exe` / `.scr` / `.com`（大文字小文字を区別しない）に限定する。`.dll`等の関連モジュールや、`rundll32.exe`/`mmc.exe`等のホストプロセス経由で実行される`.cpl`/`.msc`等は`ExecutableName`として記録されることが原則ないため、誤マッチを避けて除外する。
 
@@ -1224,11 +1216,10 @@ WindowsはPrefetchのハッシュを、実行ファイルのNTのデバイスの
 計算はすべて32ビットで桁あふれさせる。
 
 - 記録されたパスは、Windowsが自身の大文字の表ですでに大文字にしたものである（参照イメージの47,136件のパスに、ボリュームのGUIDを除いて小文字は無かった）。そこでUnicodeの大文字の変換はせず、ASCIIの`a`〜`z`だけを大文字にして、ほかの文字は記録のまま計算する。Unicodeの表の版（Pythonや.NETの版で変わる）に結果を左右させないためである
-- PECmd（.NETの`ToUpperInvariant`で全体を大文字にする）とは、ASCII以外の小文字が記録に残っている場合にだけ結果が違いうる
+- PECmd（.NETの`ToUpperInvariant`で全体を大文字にする）が確かめる結果とは、ASCII以外の小文字が記録に残っている場合にだけ結果が違いうる
 
 - Windows 10以降のPrefetchはパスを`\VOLUME{…}\…`の形で記録し、ハッシュの元になったデバイスの番号を残さない。そこで、パスそのものに加え、`\VOLUME{…}`を`\DEVICE\HARDDISKVOLUME1`〜`\DEVICE\HARDDISKVOLUME255`に置き換えたパスを順に試し、いずれかが一致すれば一致とする
-- フォーマットの版は、SccaPrefetchRunnerはヘッダから、PECmdRunnerはPECmdの`Version`から決める（Windows XP・Server 2003を示すものが版17、それ以外は版23以降）
-- PECmd 2026.10が出す`FullPath`・`PathValidated`は使わない。PECmdRunnerとSccaPrefetchRunnerが同じ規則で同じ列を埋めるためである
+- フォーマットの版はヘッダから決める
 - 方法はPECmd 2026.10（`ExecutablePathResolver`と、Prefetchライブラリの`PrefetchHash`）と同じである（大文字の扱いを除く。上記）。参照イメージ（Lenovo ThinkPadのE01、版30の492ファイル）では、名前だけでは2件以上の候補が残った18ファイルのパスが決まる
 
 候補は**昇順ソートして格納する**。`_source`単位のdelete&insertは同じ入力から同じ行を書き直すことを前提としており（8章「normalized.sqliteマージ規約」）、格納順が実行ごとに変わるとJSON文字列そのものが変化して、再解析のたびに無関係な差分が生じる。
@@ -1239,49 +1230,47 @@ WindowsはPrefetchのハッシュを、実行ファイルのNTのデバイスの
 
 #### 参照ボリューム
 
-`volumes`はPrefetchファイルが参照するボリュームを、PECmdが出力した順のJSON配列で保持する。参照が無い場合は空配列`[]`とする。
+`volumes`はPrefetchファイルが参照するボリュームを、ファイル内の順のJSON配列で全件保持する。参照が無い場合は空配列`[]`とする。
 
-| フィールド | 対応JSONフィールド | 備考                                                     |
-| ---------- | ------------------ | -------------------------------------------------------- |
-| `serial`   | `Volume{N}Serial`  | 32ビットボリュームシリアル（`CEF3D9C2`形式）             |
-| `name`     | `Volume{N}Name`    | ボリュームデバイス名。`files_loaded`のパス接頭辞と同じ値 |
-| `created`  | `Volume{N}Created` | ISO 8601 UTC。null許容（PECmdが空文字を出力した場合）    |
+| フィールド | 備考                                                     |
+| ---------- | -------------------------------------------------------- |
+| `serial`   | 32ビットボリュームシリアル（`CEF3D9C2`形式）             |
+| `name`     | ボリュームデバイス名。`files_loaded`のパス接頭辞と同じ値 |
+| `created`  | ISO 8601 UTC。null許容（FILETIMEが0の場合）              |
 
 ```json
 [{"serial": "B6F1C893", "name": "\\VOLUME{0000000000000000-b6f1c893}", "created": null},
  {"serial": "CEF3D9C2", "name": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}", "created": "2026-05-22T18:15:21.420043Z"}]
 ```
 
-**先頭要素を主ボリュームとみなしてはならない。** PECmdの出力順は`Volume0` / `Volume1`の並びであり、実行元ボリュームでも収集済みボリュームでもない。実測では`BITLOCKERWIZARDELEV.EXE`の`Volume0`が未収集ボリューム、`Volume1`が`$Boot`の示す収集済みボリュームであった。突合（10.6節「他アーティファクトとの突合」）は配列の全要素に対して行う。
-
-PECmdのJSON出力は1エントリにつき最大2ボリューム分しか含まず、Prefetchファイルがそれを超える場合は`Note`に`File contains > 2 volumes!`を出力する。`volumes`が切り詰められていることを可視化するため、`Note`は`details`へ格納する（実測549件中1件）。理由と却下した代替案はADR-0018。
+**先頭要素を主ボリュームとみなしてはならない。** 配列の順はファイル内の順であり、実行元ボリュームでも収集済みボリュームでもない。実測では`BITLOCKERWIZARDELEV.EXE`の1つ目が未収集ボリューム、2つ目が`$Boot`の示す収集済みボリュームであった。突合（10.6節「他アーティファクトとの突合」）は配列の全要素に対して行う。
 
 `UNIQUE(_host_id, _artifact_id, _source, source_file)`。1つの`.pf`が1行であり、`source_file`だけで行が決まる。
 
 #### SccaPrefetchRunner
 
-`prefetch_dir`配下の`*.pf`（拡張子の大文字小文字を区別しない）を、サブディレクトリも含めて読む。対象の選び方はPECmdの`-d`と同じである。Windows 10以降の圧縮形式（先頭`MAM`、LZXPRESS Huffman）は、MS-XCAの手順に従い、MAMヘッダが記録する展開後のサイズに達するまで展開してから読む（ADR-0030）。MAMヘッダが宣言する展開後のサイズが64 MiB（67,108,864バイト）を超えるファイルは、展開を始めずに展開の失敗として扱う。宣言は最大4 GiBまで書けるため、細工されたファイル1件でワーカーのメモリを使い切らせないための上限であり、実測（Windows 11の512件）の最大は920 KBであった。上限は設定項目にせず、Runnerの定数とする。対応するフォーマットのバージョンは17・23・26・30・31である。各フィールドの位置は、libsccaのフォーマット解説とPECmdの読み方が一致するところはそのとおりとし、一致しない実行回数の位置はlibsccaの記述に従う。
+`prefetch_dir`配下の`*.pf`（拡張子の大文字小文字を区別しない）を、サブディレクトリも含めて読む。Windows 10以降の圧縮形式（先頭`MAM`、LZXPRESS Huffman）は、MS-XCAの手順に従い、MAMヘッダが記録する展開後のサイズに達するまで展開してから読む（ADR-0030）。MAMヘッダが宣言する展開後のサイズが64 MiB（67,108,864バイト）を超えるファイルは、展開を始めずに展開の失敗として扱う。宣言は最大4 GiBまで書けるため、細工されたファイル1件でワーカーのメモリを使い切らせないための上限であり、実測（Windows 11の512件）の最大は920 KBであった。上限は設定項目にせず、Runnerの定数とする。対応するフォーマットのバージョンは17・23・26・30・31である。各フィールドの位置は、libsccaのフォーマット解説とPECmdの読み方が一致するところはそのとおりとし、一致しない実行回数の位置はlibsccaの記述に従う（ファイルの構造で位置を決める。実測のバージョン31の512件では両者が一致した）。
 
 | カラム                | 取得元（SCCA構造）                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `executable_name`     | ヘッダの実行ファイル名（UTF-16LE。最大30文字、最初のNULまで）                                                                                                                                                            |
-| `pf_hash`             | ヘッダのパスハッシュ。ゼロ埋めしない大文字16進（PECmdの`Hash`と同じ表記）                                                                                                                                                |
-| `size`                | ヘッダのファイルサイズ。圧縮形式ではヘッダが記録する展開後のサイズ（PECmdの`Size`と同じ）                                                                                                                                |
+| `pf_hash`             | ヘッダのパスハッシュ。ゼロ埋めしない大文字16進                                                                                                                                                |
+| `size`                | ヘッダのファイルサイズ。圧縮形式ではヘッダが記録する展開後のサイズ                                                                                                                                |
 | `run_count`           | ファイル情報ブロックの実行回数。ブロック先頭からの位置は、バージョン17が60、23が68、26が124、31が116。30はファイルメトリクス配列の開始位置でレイアウトを判別し、`0x130`（variant 1）なら124、`0x128`（variant 2）なら116 |
 | `volumes`             | ボリューム情報の全エントリをファイル内の順で。`serial`はゼロ埋めしない大文字16進、`name`はデバイスパス、`created`はFILETIMEをUTCへ変換（0は`null`）                                                                      |
 | `source_file`         | Runnerが列挙した`.pf`の、アーティファクト内の相対パス                                                                                                                                                                    |
 | `files_loaded`        | ファイル名文字列領域をNUL区切りで分割した全エントリ（空要素を除く）。ファイル内の順                                                                                                                                      |
 | `directories`         | 全ボリュームのディレクトリ文字列を、ボリュームの順、各ボリューム内の順で連結した配列                                                                                                                                     |
-| `detected_full_path`  | PECmdRunnerと同じ規則（上述の候補の選び方と、パスのハッシュによる確認。版はヘッダから決める）                                                                                                                                                                                |
+| `detected_full_path`  | 上述の候補の選び方と、パスのハッシュによる確認（版はヘッダから決める）                                                                                                                                                                                |
 | 実行時刻（`records`） | ファイル情報ブロックの最終実行時刻のうち0でないもの。バージョン17・23は1個、26・30・31は最大8個。ファイル内の順の1つ目が`last_run`、2つ目以降が`previous_run_0`〜`previous_run_6`（本節「records table」） |
 
 `details`に格納するのは次の4つである。
 
 | キー                    | 格納する条件         | 値                                                                                                                                   |
 | ----------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Version`               | 常に                 | フォーマットのバージョンをPECmdと同じ語彙で表す（下表）                                                                              |
-| `path_match_candidates` | PECmdRunnerと同じ    | PECmdRunnerと同じ                                                                                                                    |
-| `full_path_validated`   | PECmdRunnerと同じ    | PECmdRunnerと同じ（本節「パスのハッシュによる確認」）                                                                                |
+| `Version`               | 常に                 | フォーマットのバージョンを表す名前（下表。PECmdと同じ語彙）                                                                              |
+| `path_match_candidates` | 本節の表のとおり     | ヒットした全候補パスの昇順のJSON配列                                                                                                  |
+| `full_path_validated`   | 本節の表のとおり     | 真偽値（本節「パスのハッシュによる確認」）                                                                                            |
 | `incomplete_fields`     | 読み切れない列がある | 読み切れなかった`pf_files`の列名を昇順に並べたJSON配列。値域は`files_loaded`・`volumes`・`directories`。下記「読めたところまで残す」 |
 
 | バージョン | `Version`                                              |
@@ -1292,17 +1281,7 @@ PECmdのJSON出力は1エントリにつき最大2ボリューム分しか含ま
 | 30         | `Windows 10 or Windows 11`                             |
 | 31         | `Windows 11`                                           |
 
-`ParsingError`と`Note`は作らない。いずれもPECmdの出力に固有の項目であり、`Note`が示す「3つ目以降のボリュームの切り捨て」はSccaPrefetchRunnerでは起きない。解析が途中で止まったことは、ツールに依存しない`incomplete_fields`で表す。
-
-PECmdRunnerの行との差を次に示す。同じ`.pf`でも、両Runnerの行はこれらの列で一致しないことがある。
-
-| 列            | PECmdRunner                                                                                                                                                                                                              | SccaPrefetchRunner                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `directories` | PECmdの`Directories`はボリュームごとの一覧を区切りなしで連結する。2つ目以降のボリュームがある場合、前のボリュームの最後と次のボリュームの最初が1要素に融合する                                                           | ボリュームごとに正しく分けた全エントリ                                                                                      |
-| `volumes`     | 最大2件（超過は`Note`）                                                                                                                                                                                                  | 全件                                                                                                                        |
-| `created`     | FILETIMEが0のとき、`Volume0`は空文字（`null`）、`Volume1`は`1601-01-01T00:00:00Z`                                                                                                                                        | すべてのボリュームで`null`                                                                                                  |
-| `run_count`   | PECmdは124を読み、その直前の4バイト（120）が0でなければ116を読む。値の見た目から判定する経験則であり、120が0のバージョン31・バージョン30 variant 2と、120に0以外が残るバージョン30 variant 1では、実行回数でない値を読む | ファイルの構造（バージョンとファイルメトリクス配列の開始位置）で位置を決める。実測（バージョン31の512件）では両者は一致した |
-| 実行時刻      | バージョン17・23で最終実行時刻のFILETIMEが0のとき、PECmdは`1601-01-01 00:00:00`を`LastRun`に出すため、`1601-01-01T00:00:00Z`の実行時刻が1件できる                                                                        | 0は記録なしとして実行時刻にしない（バージョン26以降はPECmdも0を出さない）                                                   |
+解析が途中で止まったことは`incomplete_fields`で表す。
 
 ##### 読めたところまで残す
 
@@ -1327,12 +1306,12 @@ raw出力は8章「外部プロセスを持たないRunnerのraw出力規約」�
 | `timestamp_unix_ms` | INTEGER             | `timestamp` を unix_ms に変換                     |
 | `time_kind`         | TEXT                | 下表                                              |
 
-| `time_kind`                          | PECmdRunner                   | SccaPrefetchRunner                         |
-| ------------------------------------ | ----------------------------- | ------------------------------------------ |
-| `last_run`                           | `LastRun`                     | 最終実行時刻の並びの1つ目                  |
-| `previous_run_0`〜`previous_run_6`   | `PreviousRun0`〜`PreviousRun6` | 同じ並びの2つ目〜8つ目                    |
+| `time_kind`                        | 取得元                       |
+| ---------------------------------- | ---------------------------- |
+| `last_run`                         | 最終実行時刻の並びの1つ目   |
+| `previous_run_0`〜`previous_run_6` | 同じ並びの2つ目〜8つ目      |
 
-- 番号は記録の位置であり、空の時刻（PECmdの空の`PreviousRunN`、SccaPrefetchRunnerの0）は子にしないが、後ろの番号を詰めない。`PreviousRun1`が空で`PreviousRun2`がある行では、`previous_run_2`の子があり`previous_run_1`の子は無い
+- 番号は記録の位置であり、0の時刻は子にしないが、後ろの番号を詰めない。`PreviousRun1`が空で`PreviousRun2`がある行では、`previous_run_2`の子があり`previous_run_1`の子は無い
 - 同じ値の実行時刻が2つの位置にあっても、それぞれを子にする。`time_kind`が異なるため重複ではない（本章「パターンB」）
 - `action`はすべて`EXECUTE`とする
 
