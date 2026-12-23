@@ -6,6 +6,6 @@
   "license": "AGPL-3.0-or-later",
   "dependencies": {
     "cyberchef": "11.7.0",
-    "terser": "^5.51.2"
+    "terser": "^5.51.4"
   }
 }

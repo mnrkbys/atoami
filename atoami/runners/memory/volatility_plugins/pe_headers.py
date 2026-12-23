@@ -23,7 +23,7 @@ for a region.
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import importlib.util
 import json
 import logging
@@ -153,7 +153,7 @@ class PEHeaders(interfaces.plugins.PluginInterface):
                 ("is_dotnet", bool),
                 ("size_of_image", int),
                 ("file_layout_size", int),
-                ("time_date_stamp", datetime.datetime),
+                ("time_date_stamp", dt.datetime),
                 ("layout", str),
             ],
             self._generator(processes),
@@ -233,7 +233,7 @@ class PEHeaders(interfaces.plugins.PluginInterface):
         for offset, header, layout in find_headers(read_at, region.stretches):
             if private is None:
                 private = region.vad.get_private_memory()
-            stamp = datetime.datetime.fromtimestamp(header.time_date_stamp, datetime.UTC)
+            stamp = dt.datetime.fromtimestamp(header.time_date_stamp, dt.UTC)
             yield (
                 0,
                 (
