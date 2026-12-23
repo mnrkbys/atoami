@@ -38,7 +38,7 @@ dependencies = [
     "jsonschema>=4.0",
     "anyio>=4.0",
     "uvicorn>=0.31.1",
-    "signify>=0.9.2,<0.10",
+    "signify>=0.9.3,<0.10",
     "oscrypto @ git+https://github.com/wbond/oscrypto@76bfdcb7285d856c44f8d0fbafe0ecca1c6d2f8b",
     "yarp @ git+https://github.com/msuhanov/yarp@125729d78cc1a72cda47e8e5d8ead260ee46a46c",
     "libfwsi-python",
