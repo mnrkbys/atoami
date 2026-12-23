@@ -16,6 +16,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import anyio
@@ -36,6 +37,8 @@ from tests.mcp_harness import error, make_context, ok, with_client, write_case
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from anyio.abc import TaskStatus
 
     from atoami.mcp.context import McpContext
 
@@ -621,12 +624,23 @@ def test_a_call_the_client_cancels_stops_waiting_and_the_server_goes_on(case, lo
 
 
 def test_the_shortest_positive_wait_still_sees_a_change_before_its_deadline(case, looks, monkeypatch: pytest.MonkeyPatch) -> None:
-    """OPS-031: with the real one-second pause, ``wait_seconds: 1`` derives again before the deadline and sees an end made after the first look."""
+    """OPS-031: with the real one-second pause and margin, ``wait_seconds: 1`` derives again before the deadline and sees the end.
+
+    The server's clock moves only when it sleeps, each sleep running a little long as real ones do, so a slow host changes nothing.
+    """
     cases, case_dir = case
     _running_run(case_dir, OP)
     looks.after_first = lambda: _record(case_dir, "case_run_complete", message="done")
-    # A wider margin, so that a slow host does not make the second look late. Without the margin it would be due at the deadline itself.
-    monkeypatch.setattr(operation_status, "_DEADLINE_MARGIN_SECONDS", 0.5)
+    now = 0.0
+    sleep = anyio.sleep
+
+    async def sleeping(seconds: float) -> None:
+        nonlocal now
+        now += seconds + 0.05
+        await sleep(0)
+
+    monkeypatch.setattr(operation_status, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(operation_status, "anyio", SimpleNamespace(sleep=sleeping, move_on_after=anyio.move_on_after, to_thread=anyio.to_thread))
     body, _ = _timed(cases, operation_ids=[OP], wait_seconds=1)
     assert [item["state"] for item in body["operations"]] == ["completed"]
     assert looks.count == 2
@@ -637,37 +651,40 @@ def test_the_wait_for_a_worker_slot_ends_at_the_deadline(case, looks) -> None:
     """OPS-031: a derivation waiting for a worker slot is given up at the deadline and the last result is the answer."""
     cases, case_dir = case
     _running_run(case_dir, OP)
-    looked = threading.Event()
-
-    def first_look() -> None:
-        looked.set()
-        time.sleep(0.2)  # still in the slot while the holder below queues for it
-        # A second look would report this.
-        _record(case_dir, "case_run_complete", message="done")
-
-    looks.after_first = first_look
 
     async def scenario(client):
         limiter = anyio.to_thread.current_default_thread_limiter()
         limiter.total_tokens = 1
         answered = anyio.Event()
+        server_queued = False
         elapsed = 0.0
 
-        async def hold_the_only_slot() -> None:
-            await _until(looked)
+        async def hold_the_only_slot(*, task_status: TaskStatus[None]) -> None:
+            nonlocal server_queued
+            task_status.started()  # no other task runs before this one is in the queue for the slot
             async with limiter:
-                with anyio.move_on_after(20):  # well past the 2-second deadline
-                    await answered.wait()
+                with anyio.move_on_after(20):  # well past the deadline
+                    while not answered.is_set():
+                        server_queued = server_queued or limiter.statistics().tasks_waiting > 0
+                        await anyio.sleep(0.01)  # noqa: ASYNC110 -- the limiter has no event for a new waiter
 
         async with anyio.create_task_group() as group:
-            group.start_soon(hold_the_only_slot)
+
+            def first_look() -> None:
+                # The first derivation still holds the slot: the holder queues for it ahead of any later one.
+                anyio.from_thread.run(group.start, hold_the_only_slot)
+                # A second derivation would report this.
+                _record(case_dir, "case_run_complete", message="done")
+
+            looks.after_first = first_look
             started = time.monotonic()
-            result = await client.call_tool("get_operation_status", {"case_id": "IR-1", "operation_ids": [OP], "wait_seconds": 2})
+            result = await client.call_tool("get_operation_status", {"case_id": "IR-1", "operation_ids": [OP], "wait_seconds": 3})
             elapsed = time.monotonic() - started  # measured before the holder is awaited
             answered.set()
-        return result, elapsed
+        return result, elapsed, server_queued
 
-    (result, elapsed) = with_client(make_context(cases), scenario)
+    (result, elapsed, server_queued) = with_client(make_context(cases), scenario)
+    assert server_queued  # it did ask for the slot again, and gave up waiting for it
     assert elapsed < 10
     assert result.structured_content is not None
     assert [item["state"] for item in result.structured_content["operations"]] == ["running"]
