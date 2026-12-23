@@ -102,20 +102,27 @@ handles, and may quarantine them.
 - **Tools and their dependencies.** During setup on Windows, Defender has
   detected a temporary file of `pypykatz` (a Volatility dependency) in the uv
   cache, and the compiled YARA Forge rules (`core.yarc`) that setup writes under
-  `%TEMP%` to check them. See the detected path under Windows Security > Virus & threat
-  protection > Protection history. If a quarantine has left an installed tool
-  incomplete, running setup again may not restore the missing file: delete that
-  tool's folder under `tools/` (and, for a Python package, run
-  `uv cache clean <package>`), then install it again.
+  `%TEMP%` to check them. See the detected path under Windows Security > Virus &
+  threat protection > Protection history, and whether setup failed. A detection
+  of a temporary file does not mean that an installed tool is damaged. Do not
+  restore a detected file only because setup wrote it. If an installed tool is
+  incomplete, running setup again may not restore the missing file: delete only
+  that tool's folder under `tools/` (tools that setup installs together, such as
+  the EZ Tools, share one), for a Python package run
+  `uv cache clean <package>`, and install it again.
 - **Evidence.** Evidence can contain real malware. If a copy of it is
   quarantined or removed, AtoAmi reports `E_INPUT_HASH_MISMATCH` or cannot read
   the file.
-- **Exclusions.** Only on a dedicated analysis machine or an isolated VM, you may
-  exclude `cases_dir` and the folder that holds the registered evidence. This
-  does not cover the temporary files of setup under `%TEMP%`. Do not
-  extend the exclusion to `tools/`, the repository or your user profile. Files in
-  an excluded folder are not scanned or blocked, so remove the exclusion when you
-  finish. We do not recommend exclusions on a computer you use for daily work.
+- **Exclusions.** AtoAmi does not change your antivirus settings. Consider an
+  exclusion only on a dedicated analysis machine or an isolated VM where you do
+  static analysis and never open or execute evidence, and limit it to
+  `cases_dir` and the folder that holds the registered evidence. It does not
+  cover the temporary files of setup under `%TEMP%`. Do not extend it to
+  `tools/`, the repository or your user profile. It lowers protection: malware
+  in an excluded folder may be neither detected nor blocked. It also does not
+  turn off every protection feature, so detections can still happen. Remove the
+  exclusion when you finish. We do not recommend exclusions on a computer you
+  use for daily work.
 
 See [where to put the case directory on Windows](docs/design/04-case-artifact-management.md#windowsでのケースディレクトリの置き場所)
 (in Japanese).
