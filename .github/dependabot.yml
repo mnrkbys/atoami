@@ -1,12 +1,26 @@
 version: 2
 updates:
+  # Minor and patch updates of one ecosystem come in one pull request: main takes only a branch that is up to date and
+  # has passed every check, so each merge would send the other pull requests through all of them again.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: "github-actions"
     directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+  # The CyberChef that cyberchef.bake runs. Not grouped: a new CyberChef needs its operations reviewed (CONTRIBUTING.md).
+  - package-ecosystem: "npm"
+    directory: "/config/cyberchef"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
