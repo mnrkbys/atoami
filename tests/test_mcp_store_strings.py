@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import sqlite3
-import time
 from contextlib import closing
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -244,14 +244,19 @@ def test_a_store_only_search_walks_no_evidence_files(cases: Path, tmp_path: Path
 
 
 def _slow_owners(monkeypatch: pytest.MonkeyPatch, *, slow_pages: set[int], looked_up: list[int]) -> None:
-    """Owner lookups of ``slow_pages`` take longer than the deadline of these tests."""
+    """Owner lookups of ``slow_pages`` take longer than the deadline of these tests.
+
+    The search's clock stands still except during those lookups, so how fast the machine is decides nothing.
+    """
     read = search_module.owners_of
+    now = [0.0]
+    monkeypatch.setattr(search_module, "time", SimpleNamespace(monotonic=lambda: now[0]))
 
     def _read(path: Path, size: int, page_offset: int) -> Any:  # noqa: ANN401 -- owners_of
         looked_up.append(page_offset // PAGE)
         for owner in read(path, size, page_offset):
             if page_offset // PAGE in slow_pages:
-                time.sleep(0.5)
+                now[0] += 0.5
             yield owner
 
     monkeypatch.setattr(search_module, "owners_of", _read)
@@ -276,10 +281,11 @@ def test_the_first_hits_owners_not_read_in_time_time_the_call_out(cases: Path, t
 def test_a_later_hits_owners_not_read_in_time_end_the_page_before_it(cases: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _build(cases)
     context = _context(cases, tmp_path, rg=None, timeout=0.3)
-    _slow_owners(monkeypatch, slow_pages={1}, looked_up=[])
+    slow_pages = {1}
+    _slow_owners(monkeypatch, slow_pages=slow_pages, looked_up=[])
 
     body = ok(context, "search_strings", _STORE_RANGE)
-    monkeypatch.undo()
+    slow_pages.clear()
     rest = ok(context, "search_strings", {**_STORE_RANGE, "cursor": body["page"]["next_cursor"]})
 
     assert _strings(body["items"]) == ["needle one owner"]

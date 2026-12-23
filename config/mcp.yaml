@@ -36,34 +36,6 @@ mcp:
     max_array_items: 10000
     max_response_chars: 40000 # characters of one query_records / query_by_intent / get_adhoc_result response; a page ends before exceeding it
     max_where_bytes: 1048576 # 1 MiB; the largest where a query takes, as compact UTF-8 JSON
-    files_loaded:
-      exclude_prefixes:
-        - \Windows\
-        - \Program Files\
-        - \Program Files (x86)\
-      # include_prefixes wins over exclude_prefixes. These are directories under
-      # system paths that a non-privileged user can still write to under default
-      # ACLs, so they must survive the blanket \Windows\ exclusion.
-      include_prefixes:
-        - \Windows\Temp\
-        - \Windows\Tasks\
-        - \Windows\tracing\
-        - \Windows\System32\Tasks\
-        - \Windows\SysWOW64\Tasks\
-        - \Windows\System32\Tasks_Migrated\
-        - \Windows\System32\spool\PRINTERS\
-        - \Windows\System32\spool\SERVERS\
-        - \Windows\System32\spool\drivers\color\
-        - \Windows\System32\com\dmp\
-        - \Windows\SysWOW64\com\dmp\
-        - \Windows\System32\FxsTmp\
-        - \Windows\SysWOW64\FxsTmp\
-        - \Windows\System32\Microsoft\Crypto\RSA\MachineKeys\
-        - \Windows\Registration\CRMLog\
-        - \Windows\Debug\WIA\
-        - \Windows\PLA\Reports\
-        - \Windows\PLA\Rules\
-        - \Windows\PLA\Templates\
 
   # Default source returned when `source` is omitted and a capability has several
   # runners. Without this, Hayabusa detections would also appear as evtx_dump rows.

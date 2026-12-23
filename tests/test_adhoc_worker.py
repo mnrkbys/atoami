@@ -352,7 +352,8 @@ def test_a_hung_tool_is_stopped_with_its_children_on_the_timeout(tmp_path: Path,
     pidfile = tmp_path / "pid"
     vol = _fake_vol(tmp_path, monkeypatch, {"pidfile": str(pidfile), "rows": [_row(0)], "child": True, "hang": 60})
     _accept(case_dir, "op-1")
-    result = _run(case_dir, "op-1", tmp_path, vol, timeout_seconds=1.0)
+    # Long enough for the tool and its child to have started and written their pids on a loaded machine.
+    result = _run(case_dir, "op-1", tmp_path, vol, timeout_seconds=5.0)
     assert result.end is AdhocJobEnd.FAILED
     assert result.error_code == "E_ADHOC_TIMEOUT"
     finish = _entries(case_dir, "op-1")[-1]
