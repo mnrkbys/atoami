@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import sys
 from dataclasses import dataclass
@@ -774,8 +773,10 @@ class RECmdRunner(ChildTableRunner):
         """Execute every configured batch against one hive or a directory of them."""
         require_input_path(registry_input, "registry_input")
         # RECmd logs each hive by its full path however it was named, and the log is matched against what it was given.
-        # Lexically, as .NET makes the path full: resolve() would follow links and rename what RECmd does not.
-        registry_input = Path(os.path.abspath(registry_input))  # noqa: PTH100
+        # resolve(), not a lexical abspath: ".." after a link must still name the directory that was checked. A single
+        # hive needs neither: it is handed over under the absolute path of a temporary directory (``tool_input``).
+        if registry_input.is_dir():
+            registry_input = registry_input.resolve()
         # RECmd aborts a dirty hive whose transaction logs are absent, per hive. A directory
         # where only some hives are affected still yields the
         # rest, so this warns and continues unless nothing is left (docs/design/14 14.2節).
