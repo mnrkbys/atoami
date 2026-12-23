@@ -21,7 +21,7 @@
 ## 2. 何が実行されたか
 
 - `prefetch_execution`（実行の回数と、最終の実行時刻と以前の最大7回の実行時刻。時刻ごとに別の行になり、どの時刻かは`time_kind`が示す。保持された中で最も古い時刻も初回の実行とは限らない）、`amcache_file_entries`（ファイルのハッシュとパス）、`srum_app_resource_usage`・`srum_app_timeline`（アプリケーションごとの使用量。SRUMは1時間程度ごとの集計で、時刻は使った瞬間ではない。`srum_app_resource_usage`は子を持たず、`srum_app_timeline`の子の時刻は`time_kind`で区別する（`timestamp`はプロバイダが記録を書いた時刻、`end_time`は区間の終わり）。値が得られた行では、`user_sid`が使用をアカウントに結び付ける）
-- `prefetch_execution`の`files_loaded`（読み込んだファイル）は1行で数百個になる。`fields`に指定しても、既定では先頭の100個だけが返る。気になる実行ファイルの行に`where`（`executable_name`等）で絞り、`array_offset`を進めるか`max_array_items`を上げて最後まで読む。`_truncated`の`/files_loaded`（要素の総数）が、読んだ位置（`array_offset`と返った数の和）より大きければ、まだ続きがある。`files_loaded`は`where`に指定できない。DLL等の名前から、それを読み込んだ`.pf`を探すには、`prefetch_dir`に`prefetch.files_loaded`のアドホックの解析（`topic="adhoc"`）を実行し、`get_adhoc_result`の`where`を`{"path": {"contains": "<名前>"}}`にする（行の`source_file`がその`.pf`である）
+- `files_loaded`は数百個になり、既定は先頭100個。行を絞り、`_truncated`に載れば`array_offset`で最後まで読む。DLL名から`.pf`を探すのは、`prefetch.files_loaded`（`topic="adhoc"`）の結果を`path`で絞る
 - `event_timeline`のサービスの登録・プロセスの生成・PowerShellのスクリプトブロックのイベント（記録されていれば）。スクリプトの本文は`details`にある
 - 実行ファイルの中身を調べるときは、ファイルを取り出してアドホックの解析（YARA・PEの情報・Detect It Easy・capa・FLOSS）を当てる（`topic="adhoc"`。抽出していないファイルは`topic="disk_image"`）
 
