@@ -849,7 +849,7 @@ RECmdをキー指定または検索モードで起動し、レジストリの任
 | 形 | 指すもの |
 | --- | --- |
 | `{"adhoc": {"operation_id", "row", "field", "pointer"}}` | 完了した解析のジョブの結果の行（`_row`）の列。結果は完了の後に変わらない（`basis`と同じ） |
-| `{"record": {"ref", "field", "pointer"}}` | `query_records`・`query_by_intent`の行（`_ref`。`docs/mcp/02-query-contract.md`「行の参照（`_ref`）」）の列。行は既定の射影に無い列（`details`等）も指せる。`pointer`は`field`の保存された列の値を根とする（`_truncated`のキーのように行を根としない。`files_loaded_filter`で絞った後の番号でもない） |
+| `{"record": {"ref", "field", "pointer"}}` | `query_records`・`query_by_intent`の行（`_ref`。`docs/mcp/02-query-contract.md`「行の参照（`_ref`）」）の列。行は既定の射影に無い列（`details`等）も指せる。`pointer`は`field`の保存された列の値を根とする（`_truncated`のキーのように行を根としない） |
 | `{"registry": {"artifact_id", "path", "key_path", "value_name"}}` | レジストリの値の元のバイト列。`path`は`registry_dir`の中のハイブ（`registry_hive`では渡さない）、`key_path`は`mode=key`の`query`と同じ形（ルートの名前から始めても省いてもよい）、`value_name`は値の名前（名前の無い既定の値は空文字列。RECmdの表示の`(default)`はそのまま渡せない。下記） |
 
 - `adhoc`と`record`の値は文字列でなければならず、そのUTF-8のバイト列を渡す。数・真偽値・null、JSON Pointerで文字列を指さないオブジェクト・配列は受け付けない（`E_ADHOC_REF_INVALID`、`not_text`）。符号化の変換はCyberChefで行う

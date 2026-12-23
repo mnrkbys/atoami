@@ -7,6 +7,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # The pinned Volatility 3 requires pycryptodome<4. This can stop security update pull requests for 4.x too.
+      # Review it when the Volatility 3 pin moves.
+      - dependency-name: "pycryptodome"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]

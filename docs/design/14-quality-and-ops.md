@@ -1420,24 +1420,15 @@ CQP-011が縮退しないことを、CQP-012が`config/config.yaml`の割り当�
 
 ### `files_loaded`の射影（`prefetch_execution`）
 
-判定規則は`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」を正本とする。
+仕様は`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」を正本とする。
 
-| ID      | 条件                                                              | 期待                                                                                |
-| ------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| PFL-001 | `fields`未指定                                                    | `files_loaded`が返らない（`default_fields`に含まれない）                            |
-| PFL-002 | `fields`に`files_loaded`を指定し`files_loaded_filter`未指定       | `user_writable`が適用される                                                         |
-| PFL-003 | 同一パスを`C:\...`形式と`\VOLUME{GUID}\...`形式で与える           | 判定結果が一致する（ボリューム表現の正規化）                                        |
-| PFL-004 | `\Windows\System32\kernel32.dll`と`\Windows\Temp\evil.dll`が混在  | 前者のみ除外され、後者は残る（`include_prefixes`優先）                              |
-| PFL-005 | `\Windows\System32\Com\dmp\...`（設定と大文字小文字が異なる）     | 一致して残る                                                                        |
-| PFL-006 | `\ProgramData\...`・`\Users\...\AppData\...`・`D:\Temp\...`       | いずれも残る（`exclude_prefixes`に一致しない）                                      |
-| PFL-007 | 1件以上除外が発生                                                 | `files_loaded_total`がフィルタ前件数と一致し、`W_QUERY_FILES_LOADED_FILTERED`が返る |
-| PFL-008 | `files_loaded_filter=all`                                         | 全エントリが返り、`files_loaded_total`も返る。警告は返らない                        |
-| PFL-009 | `prefetch_execution`以外のCapabilityへ`files_loaded_filter`を指定 | `E_QUERY_FILTER_UNSUPPORTED`                                                        |
-| PFL-010 | `query_by_intent`で`files_loaded_filter`を指定                    | `E_QUERY_INVALID_PARAM`（未知のパラメータ名）                                       |
-| PFL-011 | 静的検証                                                          | `files_loaded_total`が`list_capabilities`の`fields[]`に含まれない                   |
-
-PFL-004とPFL-007を必須とする。前者は`include_prefixes`優先の反転が最も見たい証跡（`\Windows\Temp\`等）を
-消すという設計上の核心であり、後者は推定に過ぎない絞り込みを確定と誤読させないための唯一の手段である。
+| ID      | 条件                                                                                  | 期待                                                                   |
+| ------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| PFL-001 | `fields`未指定                                                                        | `files_loaded`が返らない（`default_fields`に含まれない）               |
+| PFL-002 | `fields`に`files_loaded`を指定し、`\Windows\System32\kernel32.dll`等のシステムのパスを含む | 保存された全要素が保存の順で返る。`files_loaded`由来の警告は付かない   |
+| PFL-003 | `query_records`・`query_by_intent`へ`files_loaded_filter`を指定                        | `E_QUERY_INVALID_PARAM`（未知のパラメータ名）                          |
+| PFL-004 | `where`に`files_loaded`を指定                                                         | `E_QUERY_FILTER_UNSUPPORTED`（JSONの列）                               |
+| PFL-005 | 設定に`mcp.query.files_loaded`を書く                                                   | 設定の読み込みに失敗する                                               |
 
 ### エラーの自己修正可能性
 
@@ -3007,7 +2998,7 @@ ADR-0192の変更を検証する。
 | QVC-008 | カーソル: 1ページ目と2ページ目で`max_value_chars`・`value_offset`を変える。加えて、継続カーソルで得たページと、`count_only`の先頭カーソルで得た最初のページを、同じカーソルと`limit`で`max_value_chars`・`value_offset`だけを変えて取り直す。その間にストアを変えた場合も | どれも`E_QUERY_CURSOR_INVALID`にならない。取り直したページは同じ行を同じ順で返す。ストアを変えた場合は`E_QUERY_STORE_CHANGED` |
 | QVC-009 | 引数の範囲: `max_value_chars`が0・上限+1、`value_offset`が負（3つのツール） | `E_QUERY_INVALID_PARAM`（`details`に`field`、`max_value_chars`では上限） |
 | QVC-010 | `get_adhoc_result`で、Volatilityの`hex`の列と、`evtx_dump.records`の`event_data`（JSONの文字列で、1つの文字列として切る）に長い値を持つ結果。すべての列が同じ長い値の2行を含め、そのページを`cursor`なしと継続カーソルの両方で、`value_offset`を変えて取り直す | `query_records`と同じ規則で切られる。取り直しでも2行は別々の`_row`のまま同じ位置に返り、それぞれの断片をつなぐと各行の全体に一致する |
-| QVC-011 | `prefetch_execution`の`files_loaded`を明示し、長いパスの要素を含む | 要素ごとに切られ、`files_loaded_total`・絞り込みの規則は変わらない |
+| QVC-011 | `prefetch_execution`の`files_loaded`を明示し、長いパスの要素を含む | 要素ごとに切られる |
 | QVC-012 | 設定: 明示した`default_value_chars`が`max_value_chars`を超える・0。`max_value_chars: 100`だけを書いた設定 | 前者は読み込みの検証エラー。後者は読み込めて、省略時は100文字 |
 | QVC-013 | 説明文と出力のスキーマ | 3つのツールの説明文が07章の文字列と一致する。`inputSchema`に2つの引数がある |
 | QVC-014 | `docs/mcp/04-examples.md`「長い値を読む」 | 1回目の応答の形（`_truncated`・警告）と、2回目で値の全体が返ることを、例のとおりの呼び出しで確かめる |
@@ -3201,7 +3192,7 @@ ADR-0205の変更を検証する。
 | AIB-001 | `query_records`で、150個の要素の配列の列と、`details`の中の配列（オブジェクトの中の150個の配列、150個の配列を要素に持つ配列）を持つ行を、引数を省略して読む。100個ちょうどの配列、空の配列、キーの多いオブジェクトも含める | 150個の配列は先頭の100個になり、`_truncated`にその配列のJSON Pointerと150が載る。オブジェクトの中の配列もそれぞれ別に抑えられる。配列の要素である配列は抑えられず、全体が返る。100個ちょうど・空の配列とオブジェクトは変わらず、`_truncated`に載らない。`W_QUERY_VALUE_TRUNCATED`が1回だけ付く |
 | AIB-002 | `array_offset`と`max_array_items`で、250個の配列を3回に分けて読む。`array_offset`が配列の長さ以上 | つないだ要素は配列の全体に一致し、どの回も`_truncated`に250が載る。長さ以上の`array_offset`は空の配列 |
 | AIB-003 | 要素の中の長い文字列: `array_offset: 150`で返した要素に`max_value_chars`を超える文字列 | 先に配列を抑え、返した要素の文字列だけを切る。切った文字列の場所は配列の全体での番号（`/files_loaded/150`等）。返さなかった要素の文字列は`_truncated`に載らない |
-| AIB-004 | `prefetch_execution`の`files_loaded`を`user_writable`（既定）と`all`で指定し、絞り込みの後に100個を超える行 | 絞り込みの後に抑えられ、`_truncated`の`/files_loaded`は絞り込みの後の要素の数。`files_loaded_total`は絞り込みの前の数のまま。`W_QUERY_FILES_LOADED_FILTERED`も付く |
+| AIB-004 | `prefetch_execution`の`files_loaded`を指定し、100個を超える行 | 先頭100個が返り、`_truncated`の`/files_loaded`は保存された要素の数 |
 | AIB-005 | 文字列で返すJSON（`evtx_dump.records`の`event_data`、解釈できなかったJSONの列）と、サーバが加える項目 | 文字列として切られ、配列の規則は当たらない。サーバが加える項目は抑えない |
 | AIB-006 | `query_by_intent`と`get_adhoc_result`（Volatilityの結果の配列を持つ行、`where`で絞った結果） | `query_records`と同じ規則で抑えられる。`query_by_intent`の`_truncated`は`record`の中 |
 | AIB-007 | カーソル: 継続カーソルで得たページを、同じカーソルと`limit`で`max_array_items`・`array_offset`だけを変えて取り直す。1ページ目と2ページ目で2つの引数を変える | `E_QUERY_CURSOR_INVALID`にならず、取り直したページは同じ行から同じ順で始まる |
@@ -3209,9 +3200,9 @@ ADR-0205の変更を検証する。
 | AIB-009 | 設定: 明示した`default_array_items`が`max_array_items`を超える・0。`max_array_items: 50`だけを書いた設定 | 前者は読み込みの検証エラー。後者は読み込めて、省略時は50個 |
 | AIB-010 | 説明文と入力のスキーマ | 3つのツールの説明文が07章の文字列と一致する。`inputSchema`に2つの引数がある |
 | AIB-011 | 応答の大きさとの関係（ADR-0203）: 要素の多い配列を持つ行が続くページ | 配列を抑えた後の行で応答の大きさを測る |
-| AIB-012 | 実データ（リポジトリ外）: IR03の`prefetch_execution`を`sol3`と同じ引数（`fields`に`files_loaded`、`max_value_chars: 300`、`limit: 60`、`from: 2020-09-19T03:39:00Z`・`to: 2020-09-19T03:52:30Z`、`order: time`）で読む | `MICROSOFTEDGECP.EXE`の行の`files_loaded`は100個で、`_truncated`の`/files_loaded`は457。応答は40,000文字以下で、1ページに複数の行が入る |
+| AIB-012 | 実データ（リポジトリ外）: IR03の`prefetch_execution`を`sol3`と同じ引数（`fields`に`files_loaded`、`max_value_chars: 300`、`limit: 60`、`from: 2020-09-19T03:39:00Z`・`to: 2020-09-19T03:52:30Z`、`order: time`）で読む | `MICROSOFTEDGECP.EXE`の行の`files_loaded`は100個で、`_truncated`の`/files_loaded`は保存された要素の数（457以上）。応答は40,000文字以下で、1ページに複数の行が入る |
 | AIB-013 | 入れ子の配列を読み切る: `details.outer`が、10,001個の要素の配列1つだけを要素に持つ配列。`array_offset`を0と1で読む | `array_offset: 0`で外側の1要素と内側の10,001個の全体が返る。`array_offset: 1`では外側は空。内側の要素はどれも読める |
-| AIB-014 | JSON Pointerの座標: 保存された`files_loaded`が`[\Windows\a.dll, \Users\b.dll, \Users\c.dll]`で、既定の`user_writable`と`all`、`array_offset: 1`で読み、長い文字列を切らせる。`input_ref`の`record`に`field: files_loaded`・`pointer: /1`を渡す。`pointer: /files_loaded/1`（行を根とする`_truncated`の書き方）も渡す | `user_writable`では`/files_loaded/1`は`c.dll`（絞った後の番号）、`all`では`b.dll`。`array_offset: 1`の最初の要素の切った文字列は`/files_loaded/1`で載る。`field: files_loaded`・`pointer: /1`の`input_ref`は保存された列の`b.dll`を読む。`pointer: /files_loaded/1`は`not_found` |
+| AIB-014 | JSON Pointerの座標: 保存された`files_loaded`が`[\Windows\a.dll, \Users\b.dll, \Users\c.dll]`で、`array_offset: 1`で読み、長い文字列を切らせる。`input_ref`の`record`に`field: files_loaded`・`pointer: /1`を渡す。`pointer: /files_loaded/1`（行を根とする`_truncated`の書き方）も渡す | `array_offset: 1`の最初の要素は`b.dll`で、切った文字列は`/files_loaded/1`で載る。`field: files_loaded`・`pointer: /1`の`input_ref`は保存された列の`b.dll`を読む。`pointer: /files_loaded/1`は`not_found` |
 
 AIB-012以外はCIで実行する。
 

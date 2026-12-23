@@ -352,7 +352,6 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 | `W_REGISTRY_KEY_NOT_FOUND`        | `query_registry_adhoc`の`mode=key`で、RECmdが読めたハイブのどれにもキーが無かった（読めたハイブが1つ以上ある）。パスの綴りと形（ルートの名前から始めるか省く）を確かめる |
 | `W_REGISTRY_KEY_TIMES_UNREADABLE` | `query_registry_adhoc`が、一致があった検索・`written_keys`で、yarpがハイブを開けない、トランザクションログを適用できない、またはキーの名前を拒み（ADR-0241）、そのハイブのキーの時刻を返さなかった。そのハイブは結果の`key_times_unread_hives` |
 | `W_QUERY_FIELDS_OMITTED`          | `fields`省略により既定射影を適用し、一部の列を返していない                                                                    |
-| `W_QUERY_FILES_LOADED_FILTERED`   | `files_loaded`を`user_writable`で絞り込み、一部エントリを返していない                                                         |
 | `W_QUERY_SOURCE_NOT_COMPLETED`    | 読むソースの最後の実行が完了していない（`canceled` / `failed` / `running` / `skipped`）。詳細は`incomplete_sources[]`                     |
 | `W_QUERY_SOURCE_EMPTY` | 読むソースの実行がすべて完了し、どれも行を1件も出さなかった。条件によらず0件である（`docs/mcp/02-query-contract.md`「行を1件も出さなかったソース」） |
 | `W_QUERY_ARTIFACT_NOT_FOUND` | 読むCapabilityの型のアーティファクトが範囲のどのホストにも無く、ホストのディスクイメージにプロファイルを適用して抽出済みである。抽出が型のアーティファクトを登録せず、解析は始まっていない（イメージにファイルが無いとは限らない）（`docs/mcp/02-query-contract.md`「型のアーティファクトが無いソース」） |
@@ -375,11 +374,6 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 
 `W_QUERY_FIELDS_OMITTED`は、`details`等の大きな列が既定で省かれていることをモデルへ明示するために返す。
 省略に気づかないまま「情報が存在しない」と結論されることを防ぐ目的であり、`applied_fields`と併せて使う。
-
-`W_QUERY_FILES_LOADED_FILTERED`も同じ目的を持つ。`user_writable`はWindowsの既定ACLに基づく推定であり、
-被疑ホストでの実際の書き込み可否とは一致しないことがある。絞り込みに気づかないまま「他に何も読み込んで
-いない」と結論されることを防ぐため、除外が1件でも発生した場合に返し、各レコードの`files_loaded_total`と
-併せて使う（`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」）。
 
 `W_QUERY_SOURCE_NOT_COMPLETED`も同じ目的を持つ。最後の実行がキャンセル・失敗・異常終了で終わったソースの行は、
 最後にコミットされた行（前回の完了時の行、またはコミットの後に失敗した実行の行）か、行が無いかのいずれかである。

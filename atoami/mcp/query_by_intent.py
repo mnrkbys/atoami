@@ -312,7 +312,7 @@ def query_by_intent(context: McpContext, arguments: dict[str, Any]) -> QueryByIn
     for capability, row in page[:limit]:
         profile = by_capability[capability].profile
         projected = list(dict.fromkeys([*profile.default_fields, *identifying_columns(capability)]))
-        record, _ = shape_record(context, profile, row, projected, "all")
+        record = shape_record(profile, row, projected)
         # ``capability`` is outside the record, so it is never cut; the pointers are rooted at the record (ADR-0192).
         truncated.append(cut_row(record, window=window, keep=PROVENANCE))
         generation = before[f"{capability}/{row.values['_host_id']}/{row.values['_artifact_id']}"]

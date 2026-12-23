@@ -747,7 +747,6 @@ Capability単位ではなく`sources[]`の要素ごとに返す。同一Capabili
 | `category`            | string   | 任意 | `registry_entries`固有                                   |
 | `categories`          | string[] | 任意 | `registry_entries`固有。`category`との同時指定は不可     |
 | `category_mode`       | string   | 任意 | `any`（既定）/ `exclude`                                 |
-| `files_loaded_filter` | string   | 任意 | `prefetch_execution`固有。`user_writable`（既定）/ `all` |
 | `count_only`          | boolean  | 任意 | 件数と内訳のみ返す。既定`false`。`cursor`とは併用できない。先頭カーソルを返す    |
 | `order`               | string   | 任意 | `provenance`（既定）/ `time` / `time_desc`               |
 | `limit`               | integer  | 任意 | 既定20、上限100                                          |
@@ -769,11 +768,6 @@ Capability単位ではなく`sources[]`の要素ごとに返す。同一Capabili
 `order`はいずれの値でも全順序になるよう、Capabilityの一意キーと`records.id`までを並び順に含める
 （`docs/mcp/02-query-contract.md`「ソート契約」）。`time` / `time_desc`は時刻軸を持つCapabilityでのみ
 受理し、持たないCapabilityへ指定した場合は`E_QUERY_FILTER_UNSUPPORTED`とする。
-
-`files_loaded_filter`は`prefetch_execution`の`files_loaded`を明示指定したときの絞り込みを制御する。
-既定の`user_writable`は非特権ユーザーが書き込めるパスのエントリのみを返す。判定はWindowsの既定ACLに
-基づく推定であり、絞り込んだ場合は`files_loaded_total`と`W_QUERY_FILES_LOADED_FILTERED`を必ず返す
-（`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」）。
 
 ### `query_by_intent`
 

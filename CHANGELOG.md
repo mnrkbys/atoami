@@ -16,12 +16,28 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
   with PECmd keeps those rows until you run `run` or `reanalyze` again; until then
   `source=PECmdRunner` and the short row references issued for them are rejected.
+- When `query_records` is asked for `files_loaded` in `fields`, the whole stored list
+  of a Prefetch row is now readable, in stored order, within the usual array bounds
+  (`max_array_items`, `array_offset`). The default no longer filters it by path
+  prefix, an estimate of what a non-privileged user can write that could hide a DLL
+  planted in a system folder. The `files_loaded_filter` argument, the
+  `mcp.query.files_loaded` configuration (remove it from your configuration),
+  the `files_loaded_total` field and the `W_QUERY_FILES_LOADED_FILTERED` warning
+  are gone; `_truncated` and `array_offset` handle long arrays as for any other
+  ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 
 ### Removed
 
 - PECmd and PECmdRunner. `setup-tools` no longer installs PECmd, and a `tools.pecmd`
   line in `tools.yaml` is ignored. If you keep your own `config.yaml`, remove the
   PECmdRunner entry and drop `run_on` from the SccaPrefetchRunner entry.
+
+### Security
+
+- The lock file takes opentelemetry-api 1.46.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg). In
+  2026.12.0a1 an MCP client, over stdio or HTTP, could keep the server busy with an oversized
+  `tracestate` in a request's `_meta`. Run `uv sync` after updating; an environment installed
+  another way needs opentelemetry-api 1.45.2 or later.
 
 ## [2026.12.0a1] - 2026-12-23
 

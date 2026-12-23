@@ -280,6 +280,7 @@
 | 0270 | [Publish an Empty Write Scope at the Reservation for Operations That Write No Normalized Store](0270-publish-an-empty-write-scope-at-the-reservation.md)（ADR-0024を補う） |
 | 0271 | [Allow a PEP 440 Pre-Release Suffix in the Product Version](0271-allow-a-pep-440-pre-release-suffix-in-the-product-version.md) |
 | 0272 | [Name the Memory Region Coverage Tool and Its Result Without an Operating System](0272-name-the-memory-region-coverage-tool-and-its-result-without-an-os.md) |
+| 0273 | [Return Every `files_loaded` Entry](0273-return-every-files-loaded-entry.md) |
 | 0274 | [Read Prefetch In-House on Every Platform and Drop PECmd](0274-read-prefetch-in-house-on-every-platform.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

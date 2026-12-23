@@ -92,8 +92,8 @@ CAPABILITY_ITEM_KEYS = {
 CAPABILITY_ITEM_OPTIONAL_KEYS = {"filterable"}
 
 #: A derived, per-record value rather than a column, so it is not in ``fields``
-#: (docs/mcp/02-query-contract.md「欠落の可視化」).
-DERIVED_RECORD_KEYS = {"files_loaded_total", "_truncated", "_ref"}
+#: (docs/mcp/02-query-contract.md「値の長さ」).
+DERIVED_RECORD_KEYS = {"_truncated", "_ref"}
 
 _FENCE = re.compile(r"^```(\w*)\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
 

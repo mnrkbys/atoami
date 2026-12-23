@@ -182,22 +182,16 @@ def _prefetch_context(tmp_path: Path, loaded: list[str], **columns: Any) -> Any:
     return make_context(cases)
 
 
-def test_aib_004_files_loaded_is_bounded_after_the_filter_and_the_total_is_the_unfiltered_count(tmp_path: Path) -> None:
+def test_aib_004_files_loaded_is_bounded_like_any_array(tmp_path: Path) -> None:
     loaded = [f"\\VOLUME{{01dc}}\\WINDOWS\\SYSTEM32\\D{n}.DLL" for n in range(40)] + [
         f"\\VOLUME{{01dc}}\\USERS\\A\\APPDATA\\F{n}.DLL" for n in range(130)
     ]
     context = _prefetch_context(tmp_path, loaded)
-    call = {"case_id": "IR-1", "capability": "prefetch_execution", "fields": ["files_loaded"]}
-    filtered = ok(context, "query_records", call)
-    (item,) = filtered["items"]
-    assert item["files_loaded"] == loaded[40:140]
-    assert item["files_loaded_total"] == 170
-    assert item["_truncated"] == {"/files_loaded": 130}
-    assert set(filtered["warnings"]) == {"W_QUERY_FILES_LOADED_FILTERED", "W_QUERY_VALUE_TRUNCATED"}
-    everything = ok(context, "query_records", {**call, "files_loaded_filter": "all"})["items"][0]
-    assert everything["files_loaded"] == loaded[:100]
-    assert everything["_truncated"] == {"/files_loaded": 170}
-    assert everything["files_loaded_total"] == 170
+    body = ok(context, "query_records", {"case_id": "IR-1", "capability": "prefetch_execution", "fields": ["files_loaded"]})
+    (item,) = body["items"]
+    assert item["files_loaded"] == loaded[:100]
+    assert item["_truncated"] == {"/files_loaded": 170}
+    assert body["warnings"] == ["W_QUERY_VALUE_TRUNCATED"]
 
 
 def test_aib_006_query_by_intent_cuts_each_record_with_the_requests_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,16 +287,13 @@ def test_aib_011_the_response_is_measured_on_the_bounded_rows(tmp_path: Path) ->
     assert "W_QUERY_PAGE_SIZE_LIMITED" in body["warnings"]
 
 
-def test_aib_014_pointers_name_an_item_by_its_number_in_the_array_read(tmp_path: Path) -> None:
+def test_aib_014_pointers_name_an_item_by_its_number_in_the_stored_array(tmp_path: Path) -> None:
     long = "\\VOLUME{01dc}\\USERS\\A\\" + "c" * 2000
     loaded = ["\\VOLUME{01dc}\\WINDOWS\\a.dll", "\\VOLUME{01dc}\\USERS\\B.DLL", long]
     context = _prefetch_context(tmp_path, loaded)
     call = {"case_id": "IR-1", "capability": "prefetch_execution", "fields": ["files_loaded"]}
-    filtered = ok(context, "query_records", call)["items"][0]
-    assert filtered["files_loaded"] == [loaded[1], long[:1024]]
-    assert filtered["_truncated"] == {"/files_loaded/1": len(long)}  # the number after the filter: c is the second item
-    everything = ok(context, "query_records", {**call, "files_loaded_filter": "all"})["items"][0]
-    assert everything["_truncated"] == {"/files_loaded/2": len(long)}  # in the stored column it is the third
-    later = ok(context, "query_records", {**call, "files_loaded_filter": "all", "array_offset": 2})["items"][0]
+    whole = ok(context, "query_records", call)["items"][0]
+    assert whole["_truncated"] == {"/files_loaded/2": len(long)}
+    later = ok(context, "query_records", {**call, "array_offset": 2})["items"][0]
     assert later["files_loaded"] == [long[:1024]]
     assert later["_truncated"] == {"/files_loaded": 3, "/files_loaded/2": len(long)}  # the number in the whole array, not in the slice

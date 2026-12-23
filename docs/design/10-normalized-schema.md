@@ -1160,7 +1160,7 @@ Windows 11の標本では39行すべてが`DriverInBox`=`False`であり、OSに
 
 1つのエントリーが`LastRun`, `PreviousRun[0-6]`と複数の実行時刻を持つため、これらを展開して別々の正規化エントリーにする（実行回数によっては`PreviousRun6`まで存在しない）。どの実行時刻かは子の`time_kind`が示す（本節「records table」）。`SourceCreate`, `SourceModified`, `SourceAccessed`はファイルシステムの値なので無視する。`FilesLoaded`は有益だが長いため正規化し、タイムラインを返す時に付加する。
 
-`files_loaded`は**常に全エントリを格納する**。非システムパスへの絞り込みはトークン消費を抑えるための表示上の関心事であり、読み出し側の射影として`query_records`が担う（`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」）。絞り込み済みの派生カラムを設けないのは、除外方針を取り込み時点で凍結すると方針変更のたびに全ケースの再解析が必要になるうえ、Runnerが「疑わしい」という判定を下したことになり証跡の中立性を損なうためである。
+`files_loaded`は**常に全エントリを格納する**。読み出し側も絞り込まず、大きさは配列の要素の数の上限とページで抑える（`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」）。絞り込み済みの派生カラムを設けないのは、除外方針を取り込み時点で凍結すると方針変更のたびに全ケースの再解析が必要になるうえ、Runnerが「疑わしい」という判定を下したことになり証跡の中立性を損なうためである。
 
 `directories`（`Directories`）はPrefetchが記録するディレクトリ参照の一覧であり、`files_loaded`と同じ規約で全エントリをJSON配列として格納する。`files_loaded`が「どのファイルを読んだか」を示すのに対し、`directories`は「どのフォルダを参照したか」を示す。実行体が個々のファイルを開かずにディレクトリだけを列挙した場合、痕跡は`directories`にしか残らない。実測（549件）で1件あたり平均32エントリ、合計1.76 MBであり、`files_loaded`（5.67 MB）の約31%にあたる。
 

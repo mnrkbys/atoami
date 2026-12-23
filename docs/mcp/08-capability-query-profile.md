@@ -84,9 +84,6 @@ Capabilityクエリプロファイル（以下プロファイル）は、MCPの�
 「`query_records`の結果形状」）。したがって`fields`へ明示指定してもエラーとしないが、`default_fields`には
 列挙しない。
 
-`files_loaded_total`のような派生値は`fields`に含めない（`docs/mcp/02-query-contract.md`
-「`prefetch_execution`の`files_loaded`射影」）。
-
 ### `field_types`
 
 演算子の受理判定に用いる型クラスを、10章のカラム型と格納形式から次のとおり導出する。
@@ -218,8 +215,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 
 ### 専用パラメータとの関係
 
-`registry_entries`の`category` / `categories` / `category_mode`、および
-`prefetch_execution`の`files_loaded_filter`は専用パラメータとして残す
+`registry_entries`の`category` / `categories` / `category_mode`は専用パラメータとして残す
 （`docs/mcp/02-query-contract.md`）。`where`で同じカラムを同時に指定した場合は
 `E_QUERY_INVALID_PARAM`とする。同一の絞り込みに2つの経路があると、
 どちらが効いているかを結果から判別できないためである。
