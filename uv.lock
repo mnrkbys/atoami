@@ -25,64 +25,6 @@ wheels = [
 ]
 
 [[package]]
-name = "atoami"
-source = { editable = "." }
-dependencies = [
-    { name = "anyio" },
-    { name = "dissect-target", extra = ["full"] },
-    { name = "dissect-util" },
-    { name = "jsonschema" },
-    { name = "libfwps-python" },
-    { name = "libfwsi-python" },
-    { name = "mcp" },
-    { name = "oscrypto" },
-    { name = "packaging" },
-    { name = "pydantic" },
-    { name = "pyyaml" },
-    { name = "signify" },
-    { name = "uvicorn" },
-    { name = "yarp" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-    { name = "types-jsonschema" },
-    { name = "types-pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "anyio", specifier = ">=4.0" },
-    { name = "dissect-target", extras = ["full"], specifier = ">=3.25" },
-    { name = "dissect-util", specifier = ">=3.24" },
-    { name = "jsonschema", specifier = ">=4.0" },
-    { name = "libfwps-python" },
-    { name = "libfwsi-python" },
-    { name = "mcp", specifier = ">=2.2.0,<3.0.0" },
-    { name = "oscrypto", git = "https://github.com/wbond/oscrypto?rev=76bfdcb7285d856c44f8d0fbafe0ecca1c6d2f8b" },
-    { name = "packaging", specifier = ">=24" },
-    { name = "pydantic", specifier = ">=2.12.0" },
-    { name = "pyyaml", specifier = ">=6.0.0" },
-    { name = "signify", specifier = ">=0.9.2,<0.10" },
-    { name = "uvicorn", specifier = ">=0.31.1" },
-    { name = "yarp", git = "https://github.com/msuhanov/yarp?rev=125729d78cc1a72cda47e8e5d8ead260ee46a46c" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=2.4.1" },
-    { name = "pytest", specifier = ">=9.0" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "ruff", specifier = ">=0.16,<0.17" },
-    { name = "types-jsonschema", specifier = ">=4.26.0.20261006" },
-    { name = "types-pyyaml", specifier = ">=6.0.12.20261103" },
-]
-
-[[package]]
 name = "asn1crypto"
 version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -142,6 +84,64 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/25/1e/faf0f247f6f881b98fc4d6d07e14085cb89d13665084e6d6ac1dc2c03d0b/asttokens-3.0.2.tar.gz", hash = "sha256:3ecdbd8f2cc195f53ccada3a613538bb5f9ef6f6869129f13e03c30a677b8fe2", size = 63136, upload-time = "2026-07-12T03:31:49.084Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl", hash = "sha256:9da13157f5b28becde0bd374fc677dcd3c290614264eff096f167c469cd9f933", size = 28702, upload-time = "2026-07-12T03:31:47.542Z" },
+]
+
+[[package]]
+name = "atoami"
+source = { editable = "." }
+dependencies = [
+    { name = "anyio" },
+    { name = "dissect-target", extra = ["full"] },
+    { name = "dissect-util" },
+    { name = "jsonschema" },
+    { name = "libfwps-python" },
+    { name = "libfwsi-python" },
+    { name = "mcp" },
+    { name = "oscrypto" },
+    { name = "packaging" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "signify" },
+    { name = "uvicorn" },
+    { name = "yarp" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+    { name = "types-jsonschema" },
+    { name = "types-pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.0" },
+    { name = "dissect-target", extras = ["full"], specifier = ">=3.25" },
+    { name = "dissect-util", specifier = ">=3.24" },
+    { name = "jsonschema", specifier = ">=4.0" },
+    { name = "libfwps-python" },
+    { name = "libfwsi-python" },
+    { name = "mcp", specifier = ">=2.2.0,<3.0.0" },
+    { name = "oscrypto", git = "https://github.com/wbond/oscrypto?rev=76bfdcb7285d856c44f8d0fbafe0ecca1c6d2f8b" },
+    { name = "packaging", specifier = ">=24" },
+    { name = "pydantic", specifier = ">=2.12.0" },
+    { name = "pyyaml", specifier = ">=6.0.0" },
+    { name = "signify", specifier = ">=0.9.3,<0.10" },
+    { name = "uvicorn", specifier = ">=0.31.1" },
+    { name = "yarp", git = "https://github.com/msuhanov/yarp?rev=125729d78cc1a72cda47e8e5d8ead260ee46a46c" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=2.4.1" },
+    { name = "pytest", specifier = ">=9.0" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "ruff", specifier = ">=0.16,<0.17" },
+    { name = "types-jsonschema", specifier = ">=4.26.0.20261006" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20261103" },
 ]
 
 [[package]]
@@ -1569,7 +1569,7 @@ wheels = [
 
 [[package]]
 name = "signify"
-version = "0.9.2"
+version = "0.9.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asn1crypto" },
@@ -1578,9 +1578,9 @@ dependencies = [
     { name = "oscrypto" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a7/d4/420073deaaf9caa50e0daa5a04d5247ae5a174f515b35f932ba8e6f7ce3a/signify-0.9.2.tar.gz", hash = "sha256:e504d26184b4df3802104d1bdd9c5074c030246c9febf184acd694822d610287", size = 90408, upload-time = "2025-12-31T09:04:07.755Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ab/23/11eb9cc568a3edddf50b5f45e066d061547439a4b62cb8e634e990a19686/signify-0.9.3.tar.gz", hash = "sha256:0310558c26c1425f904b21b4cba3477443e233128eea4117fd97fe1808227db0", size = 90541, upload-time = "2026-10-11T19:18:42.739Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/21/8d4579d439b3c03ae5cf5fb5e0d9151d34b4d9e24a50876ea211c2f48d3b/signify-0.9.2-py3-none-any.whl", hash = "sha256:9bbe43a2198dc8f21ae6c3c41227b695b4c3b7c242e2d2b19c3af7af4f29d2c5", size = 88353, upload-time = "2025-12-31T09:04:06.589Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/b0/f5abe7f68ecbbe71c143915af02ed47a6b675bbbd708f3baf73f4f07447c/signify-0.9.3-py3-none-any.whl", hash = "sha256:c67f327e34e480e18ff7c4d56f48703dc40e12bd77a4cccfebc0fd0e1fd4e3da", size = 88455, upload-time = "2026-10-11T19:18:41.495Z" },
 ]
 
 [[package]]
