@@ -743,15 +743,29 @@ def test_a_success_records_the_hash_of_what_was_asked(tmp_path: Path) -> None:
     assert many["input"]["sha256"] != one["input"]["sha256"]
 
 
-def test_the_first_version_check_is_paid_out_of_the_requests_own_time(tmp_path: Path) -> None:
+def test_the_first_version_check_is_paid_out_of_the_requests_own_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import time  # noqa: PLC0415
 
-    context, case_dir, fake = _setup(tmp_path, {"SOFTWARE": {}}, version_sleep=3, sleep=5)
+    from atoami.mcp import adhoc_registry  # noqa: PLC0415
+
+    given: list[float] = []
+    run = adhoc_registry.run_tool
+
+    def observed(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401 -- run_tool's own signature
+        given.append(kwargs["timeout_seconds"])
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(adhoc_registry, "run_tool", observed)
+
+    # The version check would take far longer than the bound below, which only leaves room for a loaded machine.
+    context, case_dir, fake = _setup(tmp_path, {"SOFTWARE": {}}, version_sleep=60, sleep=5)
     context.mcp_config.mcp.adhoc.registry.timeout_seconds = 1
     started = time.monotonic()
     body = _refused(context, path="SOFTWARE", mode="search_key", query="x")
     assert body["error_code"] == "E_ADHOC_TIMEOUT"
-    assert time.monotonic() - started < 2.5
+    # The bound leaves room for a loaded machine; what the check was given is what says it came out of the request's second.
+    assert time.monotonic() - started < 30
+    assert [seconds <= 1 for seconds in given] == [True]
     assert fake.asked() == []
     # The version was never obtained, so none is claimed (docs/design/03-data-model.md 3.7節).
     assert "tool_version" not in body["details"]
