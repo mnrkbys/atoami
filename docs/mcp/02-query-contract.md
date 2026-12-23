@@ -46,7 +46,7 @@ MCPではそのままトークン消費になる。次を契約とする。
 - `fields`（文字列配列）で返すカラムを明示指定する
 - 省略時はCapabilityごとに定義された`default_fields`（コアカラム）を返す。値の正本は`docs/mcp/08-capability-query-profile.md`。ただしパターンBのCapabilityでは`default_fields`が含まない`timestamp`・`time_kind`を、パターンAのCapabilityでは含まない行を識別する列を、後ろに加えて返す（下記と本章「行を識別する列」「パターンBの読み取り」）
 - **`details`列は`default_fields`に含めない。** JSONを内包し容量が大きいため、必要時に`fields`で明示指定する
-- **`prefetch_execution`の`files_loaded`列も`default_fields`に含めない。** 同じ理由による。明示指定した場合の絞り込みは本章「`prefetch_execution`の`files_loaded`射影」で定める
+- **`prefetch_execution`の`files_loaded`列も`default_fields`に含めない。** 同じ理由による。明示指定した場合の扱いは本章「`prefetch_execution`の`files_loaded`射影」で定める
 - 指定可能なカラム名は、`capability`を指定した`list_capabilities`の`fields[]`で取得する
 - `_host_id`・`_artifact_id`・`_source`は列であり、`fields`に挙げられる（`applied_fields`にも現れる。`docs/mcp/08-capability-query-profile.md`「`fields`」）。列でないサーバの項目`_ref`も、`fields`に挙げてもエラーにせず、何も変えない（`applied_fields`には現れない）。`_ref`だけを挙げた場合、`applied_fields`はサーバが加える列（パターンBのCapabilityでは`timestamp`・`time_kind`、パターンAのCapabilityでは行を識別する列）だけになる。`where`に`_ref`は指定できない
 - 未知のカラム名を指定した場合は`E_QUERY_FIELD_UNKNOWN`とし、`details.available_fields`に有効な一覧を、`details.suggested_fields`に指定した名前に近い候補（`docs/mcp/03-error-model.md`）を含めて呼び出し側が自己修正できるようにする
@@ -106,14 +106,14 @@ MCPではそのままトークン消費になる。次を契約とする。
 - `query_by_intent`は`fields`を受け付けない。同じページを`max_value_chars`を上げて取り直すか、`query_records`で読む
 - この規則は1つの値の長さを抑えるが、ページの大きさは抑えない。ページの大きさは本章「応答の大きさ」で抑える
 
-**配列の要素の数（ADR-0205）。** 値の長さを抑えても、要素の多い配列は1行を大きくする（`prefetch_execution`の`files_loaded`は、`user_writable`で絞った後も457件・約88,000文字になった例がある。IR03、ブラウザのキャッシュのパス）。そこで3つのツールは、返す配列（配列の中の配列を除く）を`array_offset`番目の要素から`max_array_items`個だけ返す。
+**配列の要素の数（ADR-0205）。** 値の長さを抑えても、要素の多い配列は1行を大きくする（`prefetch_execution`の`files_loaded`は数百件になり、非特権ユーザーが書き込めるパスだけでも457件・約88,000文字の例がある。IR03、ブラウザのキャッシュのパス）。そこで3つのツールは、返す配列（配列の中の配列を除く）を`array_offset`番目の要素から`max_array_items`個だけ返す。
 
 - 対象は、祖先に配列を持たない配列である。配列の列（`files_loaded`・`directories`）と、JSONの列（`details`等）の中の配列（オブジェクトの中の配列を含む）を、それぞれ別に抑える。配列の要素である配列（配列の中の配列）は抑えず、そのまま返す（中の文字列は上の規則で切る）。外側の配列を`array_offset`で進めても内側の配列の要素が欠けず、どの要素も読めるようにするためである。その代わり、配列の中の長い配列は`array_offset`で分けて読めず、その行は応答の大きさの上限（本章「応答の大きさ」）を超えて1行だけで返ることがある。オブジェクトのキーの数は抑えない。文字列で返すJSON（解釈できなかったJSONの列、`evtx_dump.records`の`event_data`）は文字列として切る（上の規則）。サーバが加える項目は抑えない
 - `max_array_items`は既定`mcp.query.default_array_items`（100）、上限`mcp.query.max_array_items`（10,000）。`max_array_items`は0以上で、0は上の対象の配列をどれも空にして返す（サーバが加える項目の配列は変わらない。空でない配列は`_truncated`に元の要素の数が載る。配列の数だけを見て行を軽く読むためである。ADR-0220）。`array_offset`は0以上で既定0。配列の長さ以上なら空の配列を返す。範囲の外の指定は`E_QUERY_INVALID_PARAM`とし、`details`に`field`と、`max_array_items`では上限を含める
 - 抑えた配列は、切った文字列と同じく`_truncated`に、その配列のJSON Pointerと元の要素の数で載る（文字列なら元の文字数）。警告も同じ`W_QUERY_VALUE_TRUNCATED`である
-- `_truncated`のJSON Pointerが指すのは、配列を抑える前・文字列を切る前の、射影した行（`files_loaded_filter`で絞った後の行。`query_by_intent`では`record`）である。要素の番号はその配列の全体での番号で書く（`array_offset: 150`で返した最初の要素は`/files_loaded/150`）。読み方によらず、同じ要素の中の切った文字列が同じ場所で表されるためである。返した配列の中の位置ではない
-- この番号は、保存された列の番号と一致するとは限らない。`files_loaded_filter: user_writable`（既定）で絞った`files_loaded`の番号は、絞った後の番号である。`input_ref`の`record`の`pointer`は、`field`の保存された列の値を根とする（`docs/mcp/06-evidence-access.md`「入力の参照（`input_ref`）」）。`_truncated`のキーは行を根とするので書き方が違い、`_truncated`の`/files_loaded/3`の要素は`field: files_loaded`・`pointer: /3`で渡す。さらに、`files_loaded`の要素を渡すときは、`files_loaded_filter: all`で読んだ番号を使う
-- 先に配列を抑え、返す要素の中の文字列をその後に切る。返す前の絞り込み（`files_loaded_filter`）はその前に行う。`files_loaded`の元の要素の数は絞り込みの後の数であり、`files_loaded_total`は従来どおり絞り込みの前の数を返す
+- `_truncated`のJSON Pointerが指すのは、配列を抑える前・文字列を切る前の、射影した行（`query_by_intent`では`record`）である。要素の番号はその配列の全体での番号で書く（`array_offset: 150`で返した最初の要素は`/files_loaded/150`）。読み方によらず、同じ要素の中の切った文字列が同じ場所で表されるためである。返した配列の中の位置ではない
+- この番号は、保存された列の番号と同じである。`input_ref`の`record`の`pointer`は、`field`の保存された列の値を根とする（`docs/mcp/06-evidence-access.md`「入力の参照（`input_ref`）」）。`_truncated`のキーは行を根とするので書き方が違い、`_truncated`の`/files_loaded/3`の要素は`field: files_loaded`・`pointer: /3`で渡す
+- 先に配列を抑え、返す要素の中の文字列をその後に切る
 - 2つの引数は結果の集合を変えないため、カーソルに束縛しない。配列の全体は、上の値の全体の読み方と同じく、そのページを`array_offset`（と`max_array_items`）を変えて取り直して読む。`array_offset`は抑える対象のすべての配列に同じように当たる
 
 **`cursor`を渡さない本文取得は、先行する`count_only`の結果と対応しない。** 両者は独立した取得であり、
@@ -328,8 +328,7 @@ evtx_dump側にも存在するため、両者を無条件にマージすると�
 - **`count_only`でも、ページ送りの各ページでも、0件でも返す。** 主目的は、行が無いことが「該当なし」と読まれるのを
   防ぐことである。`count_only`の件数も、そのソースについて同じ意味しか持たない
 
-`warnings[]`には`W_QUERY_SOURCE_NOT_COMPLETED`だけを入れ、詳細は同じ階層のトップレベルキー`incomplete_sources[]`へ置く
-（`W_QUERY_FILES_LOADED_FILTERED`と`files_loaded_total`の関係に倣う）。警告を返すときだけ`incomplete_sources[]`を持ち、
+`warnings[]`には`W_QUERY_SOURCE_NOT_COMPLETED`だけを入れ、詳細は同じ階層のトップレベルキー`incomplete_sources[]`へ置く。警告を返すときだけ`incomplete_sources[]`を持ち、
 返さないときはキーごと省く。要素は次のとおり。
 
 | キー          | 内容                                                                    |
@@ -615,57 +614,13 @@ Runnerは自分の`_source`の行を実行の最後に1トランザクション�
 ## `prefetch_execution`の`files_loaded`射影
 
 `files_loaded`はPFファイル1件あたり数百エントリに達するため、`fields`で明示指定した場合にのみ返す
-（「フィールドの射影」）。明示指定した場合の絞り込みを`files_loaded_filter`で制御する。絞り込んだ後の要素の数は、本章「値の長さ」の配列の要素の数の規則で抑える。
+（「フィールドの射影」）。明示指定した場合は保存された要素を対象にし、読み出し側で絞り込まない。大きさは本章「値の長さ」の
+配列の要素の数の規則と、応答の大きさの上限で抑える。要素は保存された順（`.pf`内の順）で返す。
 
-| 値              | 内容                                                     |
-| --------------- | -------------------------------------------------------- |
-| `user_writable` | 非特権ユーザーが書き込めるパスのエントリのみ返す（既定） |
-| `all`           | 全エントリを返す                                         |
+どのパスを怪しいとみるかは調査者が判断する。システムのフォルダ配下にも、権限を得た攻撃者が置いたDLLや
+サイドローディングのDLLがありうるため、パスの接頭辞で落とさない（ADR-0273）。
 
-`prefetch_execution`以外のCapabilityへ指定した場合は`E_QUERY_FILTER_UNSUPPORTED`とする。
-`query_by_intent`は`fields`を受け付けず`default_fields`固定のため、本パラメータを持たない。
-
-絞り込みは読み出し側の射影であり、`normalized.sqlite`は常に全エントリを保持する
-（`docs/design/10-normalized-schema.md`）。除外方針を変更しても再解析を要さない。
-
-### `user_writable`の判定規則
-
-`mcp.query.files_loaded`の設定（`docs/design/05-configuration.md`）を用いて次の順に判定する。
-文字列比較は大文字小文字を区別しない（「共通契約」）。
-
-1. 先頭のボリューム表現（`C:`等のドライブレター、または`\VOLUME{GUID}`）を除去し、`\`始まりのパスへ正規化する
-2. `include_prefixes`のいずれかに前方一致するエントリは**残す**
-3. `exclude_prefixes`のいずれかに前方一致するエントリは**除外する**
-4. いずれにも一致しないエントリは残す
-
-`include_prefixes`が`exclude_prefixes`に優先する。`C:\Windows\Temp`のようにシステムフォルダ配下でありながら
-非特権ユーザーが書き込める場所が存在し、そこが攻撃者の設置先として最も重要だからである。`\Windows\`を
-単純に除外すると、最も見たい証跡が消える。判定軸は「システムフォルダか否か」ではなく
-「非特権ユーザーが書き込めるか否か」とする。
-
-ボリューム表現の正規化を規則へ含めるのは、PECmdの`FilesLoaded`が`\VOLUME{GUID}\WINDOWS\...`形式を
-とるためである。ドライブレターのみを前提にすると前方一致が全件不成立となり、絞り込みが無効化される。
-
-### 判定の限界
-
-Prefetchは`FilesLoaded`にACL情報を持たない。本判定は被疑ホストでの実際の書き込み可否ではなく、
-**Windowsの既定ACLに基づく推定**である。次の場合に精度が落ちる。
-
-- 被疑ホストでACLが変更されている場合
-- サードパーティ製ソフトが緩いACLのディレクトリを作成している場合
-- Windows XP / Server 2003世代。`C:\Windows`・`C:\Program Files`自体が書き込み可能な運用が珍しくなく、
-  「システムフォルダは書き込めない」という前提が成立しない
-
-推定を確定と誤読させないため、絞り込み時は件数と警告を必ず返す（次節）。確証が必要な場面では
-`files_loaded_filter=all`を用いる。
-
-### 欠落の可視化
-
-- `files_loaded`を射影した場合、モードに関わらず各レコードへ`files_loaded_total`（フィルタ前の総件数）を含める
-- `user_writable`で1件以上除外した場合、`W_QUERY_FILES_LOADED_FILTERED`を`warnings[]`へ返す
-
-`files_loaded_total`は派生値でありカラムではないため、`list_capabilities`の`fields[]`には含めない。
-200件中190件を黙って落とすと「他に何も読み込んでいない」と誤読されるため、件数は常に返す。
+要素の総数は、抑えた場合は`_truncated`の`/files_loaded`が持ち、抑えない場合は返した配列の長さである。
 
 ## `query_by_intent`の契約
 
