@@ -207,10 +207,9 @@ def test_qvc_011_files_loaded_elements_are_cut_one_by_one_and_the_filter_is_unch
     )
     body = ok(make_context(cases), "query_records", {"case_id": "IR-1", "capability": "prefetch_execution", "fields": ["files_loaded"]})
     (item,) = body["items"]
-    assert item["files_loaded_total"] == 3
-    assert item["files_loaded"] == [loaded[1][:1024], loaded[2]]
-    assert item["_truncated"] == {"/files_loaded/0": len(loaded[1])}
-    assert set(body["warnings"]) == {"W_QUERY_FILES_LOADED_FILTERED", "W_QUERY_VALUE_TRUNCATED"}
+    assert item["files_loaded"] == [loaded[0], loaded[1][:1024], loaded[2]]
+    assert item["_truncated"] == {"/files_loaded/1": len(loaded[1])}
+    assert body["warnings"] == ["W_QUERY_VALUE_TRUNCATED"]
 
 
 def test_qvc_012_the_default_is_checked_against_the_maximum_and_follows_a_lowered_one() -> None:

@@ -712,31 +712,6 @@ mcp:
     max_array_items: 10000
     max_response_chars: 40000
     max_where_bytes: 1048576
-    files_loaded:
-      exclude_prefixes:
-        - \Windows\
-        - \Program Files\
-        - \Program Files (x86)\
-      include_prefixes:
-        - \Windows\Temp\
-        - \Windows\Tasks\
-        - \Windows\tracing\
-        - \Windows\System32\Tasks\
-        - \Windows\SysWOW64\Tasks\
-        - \Windows\System32\Tasks_Migrated\
-        - \Windows\System32\spool\PRINTERS\
-        - \Windows\System32\spool\SERVERS\
-        - \Windows\System32\spool\drivers\color\
-        - \Windows\System32\com\dmp\
-        - \Windows\SysWOW64\com\dmp\
-        - \Windows\System32\FxsTmp\
-        - \Windows\SysWOW64\FxsTmp\
-        - \Windows\System32\Microsoft\Crypto\RSA\MachineKeys\
-        - \Windows\Registration\CRMLog\
-        - \Windows\Debug\WIA\
-        - \Windows\PLA\Reports\
-        - \Windows\PLA\Rules\
-        - \Windows\PLA\Templates\
   primary_source:
     event_timeline: atoami.runners.evtx.hayabusa.HayabusaRunner
   summarize:
@@ -820,8 +795,6 @@ mcp:
 | `query.max_array_items` | `10000` | 上記の`max_array_items`の上限。1以上 |
 | `query.max_response_chars` | `40000` | `query_records`・`query_by_intent`・`get_adhoc_result`・`query_registry_adhoc`の1回の応答の文字数の上限。超える前にページ（`query_registry_adhoc`は行）を終える（`docs/mcp/02-query-contract.md`「応答の大きさ」。`query_registry_adhoc`の打ち切りと続きの読み方は`docs/mcp/06-evidence-access.md`「アドホッククエリ」）。1以上 |
 | `query.max_where_bytes` | `1048576` | `query_records`・`summarize_records`・`get_adhoc_result`が受け付ける`where`の大きさ（JSONのUTF-8のバイト数）の上限。超過は`E_QUERY_INVALID_PARAM`（`docs/mcp/02-query-contract.md`「レコード述語（`where`）」）。1以上 |
-| `query.files_loaded.exclude_prefixes`    | 下記                 | `files_loaded_filter=user_writable`時に除外するパス接頭辞                                   |
-| `query.files_loaded.include_prefixes`    | 下記                 | `exclude_prefixes`の除外を打ち消すパス接頭辞。前者に優先する                                |
 | `primary_source.<capability>`            | （未設定）           | 同一Capabilityに複数Runnerが存在する場合に`source`未指定で返す既定ソース                    |
 | `summarize.primary_source.<capability>`  | （未設定）           | `summarize_records`のみに適用する既定ソース。未設定時は`primary_source`へフォールバック     |
 | `summarize.max_groups`                   | `10000`              | `summarize_records`が併合後に保持・返却するグループ数の上限。超過は`E_QUERY_TOO_MANY_GROUPS` |
@@ -897,14 +870,6 @@ mcp:
 `access_log.level: evidence`（既定）は証拠ファイル参照とアドホッククエリのみを記録し、`normalized.sqlite`への通常クエリは記録しない（3.7節）。
 
 `query.default_limit` / `query.max_limit`が11章のCLI/API契約（既定100・上限1000）より小さいのは、ツール結果がモデルのコンテキストへ直接載るためである（`docs/mcp/02-query-contract.md`「コンテキスト予算」）。`adhoc.registry.default_rows`・`default_value_chars`も同じ理由で小さく、行数と値の長さの両方で応答の大きさを抑える（ADR-0191）。`query.default_value_chars`も同じく、`limit`と合わせて応答の大きさを抑える（ADR-0192）。`query.default_array_items`は配列の要素の数を抑える（ADR-0205）。それでも行の幅はCapability・列・値で決まり、行数と値の長さだけでは応答の大きさが決まらないため、`query.max_response_chars`で応答の全体を抑える（ADR-0203）。契約は文字数で、クライアントのトークン数を保証しない。既定の40,000文字は、Claude Codeの既定の上限（25,000トークン）を超えた1つの応答（IR03、59,241文字）の比から見積もった値で、通し確認で読めることを確かめて調整する。省略したときの既定値は上限（`max_rows`・`max_value_chars`）を超えない。既存の設定が上限だけを小さくしていても、読み込みで失敗させないためである。
-
-`query.files_loaded`は`prefetch_execution`の`files_loaded`を明示指定したときの絞り込み規則を定める（`docs/mcp/02-query-contract.md`「`prefetch_execution`の`files_loaded`射影」）。`include_prefixes`が`exclude_prefixes`に優先する。
-
-`include_prefixes`の既定値は「Windowsの既定ACLで非特権ユーザーが書き込めるディレクトリ」の列挙である。`C:\Windows\Temp`や`spool\PRINTERS`のようにシステムフォルダ配下でありながら書き込み可能な場所は攻撃者の設置先として重要であり、`\Windows\`の一括除外で消えてはならない。逆に`\Windows\Debug\`・`\Windows\PLA\`（`Reports`等の副階層を除く）・`\Windows\Registration\`（`CRMLog`を除く）・`\Windows\System32\spool\`（副階層を除く）は書き込み不可のため列挙しない。
-
-Windows 7期からWindows 11までの既定構成を対象とするため、対象ホストによっては存在しないパスも含める（`FxsTmp`はFaxコンポーネント導入時のみ、`Tasks_Migrated`はアップグレード機のみ、`Debug\WIA`・`PLA\{Reports,Rules,Templates}`は旧バージョンのみ）。存在しないパスは前方一致が成立しないだけでコストを生じないが、列挙漏れは証跡の消失につながる。この非対称性を踏まえ、残す側へ倒す。
-
-本判定はACLの実測ではなく既定値に基づく推定であり、被疑ホストでのACL変更や、サードパーティ製ソフトが作成した緩いACLのディレクトリは反映されない。環境固有のパスは本設定へ追加して対応する。読み出し側の設定であるため、追加・変更しても再解析を要さない。
 
 `transport: stdio`ではクライアントごとに別プロセスが起動する。`access_log.sqlite`への同時追記が発生するため、WALと`busy_timeout`を前提とする（3.7節）。
 

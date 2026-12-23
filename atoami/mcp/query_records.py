@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -101,14 +100,10 @@ OPERATORS = ("eq", "ne", "lt", "lte", "gt", "gte", "in", "not_in", "prefix", "no
 PROVENANCE = ("_host_id", "_artifact_id", "_source")
 UNKNOWN_CATEGORY = "unknown"
 CATEGORY_CAPABILITY = "registry_entries"
-FILES_LOADED_CAPABILITY = "prefetch_execution"
 
 #: Columns with a dedicated parameter: also naming them in ``where`` would give one filter two
 #: routes, and the result would not say which one applied (docs/mcp/08「専用パラメータとの関係」).
-DEDICATED_COLUMNS = {CATEGORY_CAPABILITY: "category", FILES_LOADED_CAPABILITY: "files_loaded"}
-
-_VOLUME_PREFIX = re.compile(r"^(?:[A-Za-z]:|\\VOLUME\{[^}]*\})", re.IGNORECASE)
-
+DEDICATED_COLUMNS = {CATEGORY_CAPABILITY: "category"}
 
 # --- result model --------------------------------------------------------------------------------
 
@@ -499,8 +494,6 @@ def build_query(context: McpContext, arguments: dict[str, Any]) -> tuple[Query, 
     time_conditions = time_bound_conditions(profile, arguments)
     category_conditions = _category_conditions(context, capability, arguments)
     conditions = [*where_conditions, *time_conditions, *category_conditions]
-    if "files_loaded_filter" in arguments and capability != FILES_LOADED_CAPABILITY:
-        raise unsupported_filter(message=f"files_loaded_filter applies to {FILES_LOADED_CAPABILITY} only", field="files_loaded_filter")
     sources = resolve_sources(context, capability, arguments)
     # Keyed by the arguments' own names, each as the normalized value it decides the result set with, so that a refused
     # cursor can name the arguments that differ (``from`` / ``to`` and the category arguments are not folded into ``where``).
@@ -571,23 +564,6 @@ def validated_fields(profile: WhereSchema, requested: list[str], server_keys: fr
     return list(dict.fromkeys(names))
 
 
-# --- files_loaded --------------------------------------------------------------------------------------
-
-
-def _is_user_writable(path: str, include: list[str], exclude: list[str]) -> bool:
-    """Keep ``path`` unless it sits under a system prefix a non-privileged user cannot write.
-
-    Volume designators are stripped first (``C:`` or ``\\VOLUME{guid}``), because PECmd reports the
-    latter and a drive-letter-only match would fail on every entry and so filter nothing. An include
-    prefix wins over an exclude: ``\\Windows\\Temp`` is under ``\\Windows`` and is exactly where an
-    attacker's file lands (docs/mcp/02-query-contract.md「`user_writable`の判定規則」).
-    """
-    normalized = _VOLUME_PREFIX.sub("", path.replace("/", "\\")).casefold()
-    if any(normalized.startswith(prefix.casefold()) for prefix in include):
-        return True
-    return not any(normalized.startswith(prefix.casefold()) for prefix in exclude)
-
-
 # --- reading ---------------------------------------------------------------------------------------------
 
 
@@ -596,37 +572,23 @@ class _Page:
     items: list[dict[str, Any]]
     #: The store holds rows after the last one read.
     more: bool
-    #: Per item, in the same order: whether the stored paths were filtered, and whether a value was cut.
-    filtered: list[bool]
+    #: Per item, in the same order: whether a value was cut.
     truncated: list[bool]
     #: The rows the items were shaped from, in the same order: their ids are what `_ref` names, and the key of one is where a cursor after it points.
     rows: list[Row]
 
 
-def shape_record(context: McpContext, profile: CapabilityQueryProfile, row: Row, applied: list[str], filter_mode: str) -> tuple[dict[str, Any], bool]:
+def shape_record(profile: CapabilityQueryProfile, row: Row, applied: list[str]) -> dict[str, Any]:
     """One record as returned: provenance first, then the requested fields, JSON columns decoded.
 
     A default column the row's store lacks is not among its values and gets no key (docs/mcp/02-query-contract.md「フィールドの射影」).
     """
     item: dict[str, Any] = {name: row.values[name] for name in PROVENANCE}
-    filtered = False
     for name in applied:
         if name in PROVENANCE or name not in row.values:
             continue
-        value = decode_json(row.values[name]) if name in profile.json_fields else row.values[name]
-        if name == "files_loaded" and isinstance(value, list):
-            item["files_loaded_total"] = len(value)
-            if filter_mode == "user_writable":
-                config = context.mcp_config.mcp.query.files_loaded
-                kept = [
-                    entry
-                    for entry in value
-                    if not isinstance(entry, str) or _is_user_writable(entry, config.include_prefixes, config.exclude_prefixes)
-                ]
-                filtered = len(kept) != len(value)
-                value = kept
-        item[name] = value
-    return item, filtered
+        item[name] = decode_json(row.values[name]) if name in profile.json_fields else row.values[name]
+    return item
 
 
 def _read_page(  # noqa: PLR0913, PLR0917 -- one page read is fully described by these
@@ -656,17 +618,13 @@ def _read_page(  # noqa: PLR0913, PLR0917 -- one page read is fully described by
     ]
     merged = merge_page(streams, order=query.order, limit=limit)
     kept = merged[:limit]
-    filter_mode = arguments.get("files_loaded_filter", "user_writable")
     items: list[dict[str, Any]] = []
-    filtered: list[bool] = []
     truncated: list[bool] = []
     for row in kept:
-        item, row_filtered = shape_record(context, profile, row, applied, filter_mode)
-        # The filter above has run on the stored paths; only what is returned is cut (ADR-0192).
+        item = shape_record(profile, row, applied)
         truncated.append(cut_row(item, window=window, keep=PROVENANCE))
         items.append(item)
-        filtered.append(row_filtered)
-    return _Page(items, len(merged) > limit, filtered, truncated, kept)
+    return _Page(items, len(merged) > limit, truncated, kept)
 
 
 def _count(context: McpContext, query: Query) -> Breakdown:
@@ -686,8 +644,6 @@ def _page_warnings(arguments: dict[str, Any], page: _Page, count: int, *, source
     warnings = []
     if "fields" not in arguments:
         warnings.append("W_QUERY_FIELDS_OMITTED")
-    if any(page.filtered[:count]):
-        warnings.append("W_QUERY_FILES_LOADED_FILTERED")
     if any(page.truncated[:count]):
         warnings.append(W_QUERY_VALUE_TRUNCATED)
     warnings.extend(sources)
@@ -845,7 +801,6 @@ _LOGGED_ARGUMENTS = (
     "category",
     "categories",
     "category_mode",
-    "files_loaded_filter",
     "count_only",
     "limit",
     "fields",
@@ -955,11 +910,6 @@ QUERY_RECORDS_TOOL = ToolSpec(
         "category": {"type": "string", "description": "`registry_entries`固有"},
         "categories": {"type": "array", "items": {"type": "string"}, "description": "`registry_entries`固有。`category`との同時指定は不可"},
         "category_mode": {"type": "string", "enum": ["any", "exclude"], "description": "`any`（既定）/ `exclude`"},
-        "files_loaded_filter": {
-            "type": "string",
-            "enum": ["user_writable", "all"],
-            "description": "`prefetch_execution`固有。`user_writable`（既定）/ `all`",
-        },
         "count_only": {"type": "boolean", "description": "件数と内訳のみ返す。既定`false`。`cursor`とは併用できない。先頭カーソルを返す"},
         "order": {"type": "string", "enum": _ORDERS, "description": "`provenance`（既定）/ `time` / `time_desc`"},
         "limit": LIMIT_PROPERTY,

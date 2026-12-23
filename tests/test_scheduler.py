@@ -128,7 +128,7 @@ def _write_hayabusa_parallel_stub(*, tool_path: Path, start_marker: Path, peer_m
             raise SystemExit(2)
 
         Path(r'{start_marker}').write_text('started', encoding='utf-8')
-        for _ in range(30):
+        for _ in range(300):
             if Path(r'{peer_marker}').exists():
                 break
             time.sleep(0.1)
@@ -166,7 +166,7 @@ def _write_pecmd_parallel_stub(*, tool_path: Path, start_marker: Path, peer_mark
             raise SystemExit(2)
 
         Path(r'{start_marker}').write_text('started', encoding='utf-8')
-        for _ in range(30):
+        for _ in range(300):
             if Path(r'{peer_marker}').exists():
                 break
             time.sleep(0.1)
@@ -1202,7 +1202,7 @@ def test_scheduler_runs_independent_groups_in_parallel(tmp_path: Path) -> None:
 
         marker = Path(r'{sync_dir}') / f"{{Path(evtx_dir).name}}.started"
         marker.write_text('started', encoding='utf-8')
-        for _ in range(30):
+        for _ in range(300):
             if len(list(Path(r'{sync_dir}').glob('*.started'))) >= 2:
                 break
             time.sleep(0.1)

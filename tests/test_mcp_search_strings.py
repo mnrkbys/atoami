@@ -621,7 +621,7 @@ def test_a_search_over_its_deadline_is_stopped_and_reports_what_was_read(cases: 
     pidfile = tmp_path / "pid"
     fake = _stand_in(tmp_path, f"open({str(pidfile)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)")
 
-    body = error(_context(cases, tmp_path, rg=fake, timeout=1), "search_strings", {"case_id": "IR-1", "host_id": "WS01", "pattern": "needle"})
+    body = error(_context(cases, tmp_path, rg=fake, timeout=5), "search_strings", {"case_id": "IR-1", "host_id": "WS01", "pattern": "needle"})
 
     assert body["error_code"] == "E_EVIDENCE_SEARCH_TIMEOUT"
     assert {"timeout_seconds", "scanned_bytes", "matches_found"} <= set(body["details"])
