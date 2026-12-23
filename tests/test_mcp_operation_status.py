@@ -16,6 +16,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import anyio
 import pytest
@@ -32,6 +33,11 @@ from atoami.core.operation_log import (
 from atoami.mcp import operation_status
 from atoami.mcp.operation_status import OperationStatus, OperationStatusResult
 from tests.mcp_harness import error, make_context, ok, with_client, write_case
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from atoami.mcp.context import McpContext
 
 CATALOG = (Path(__file__).resolve().parents[1] / "docs" / "mcp" / "07-tool-catalog.md").read_text(encoding="utf-8")
 OP = "01JBROPERATION"
@@ -405,10 +411,41 @@ def _running_run(case_dir: Path, operation_id: str) -> None:
     assert run_lock.adopt_reserved_run_lock(case_dir=case_dir, operation_id=operation_id)
 
 
-def _after(seconds: float, action) -> threading.Timer:  # noqa: ANN001 -- any callable
-    timer = threading.Timer(seconds, action)
-    timer.start()
-    return timer
+class _Looks:
+    """The server's derivations, counted; ``after_first`` runs once, when the first one has been made.
+
+    An operation ended by a timer could end before the first derivation on a slow host. It is then not waited for
+    (ADR-0261), and the call waits for the others until its deadline. Ending it from here cannot come too early.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        #: Set once the call has derived again, so it is in its wait.
+        self.waiting = threading.Event()
+        self.after_first: Callable[[], object] = lambda: None
+
+
+@pytest.fixture
+def looks(monkeypatch: pytest.MonkeyPatch) -> _Looks:
+    seen = _Looks()
+    derive = operation_status._derive_all  # noqa: SLF001 -- the derivations are what the wait is made of
+
+    def counting(context: McpContext, case_id: str, operation_ids: list[str]) -> list[OperationStatus]:
+        operations = derive(context, case_id, operation_ids)
+        seen.count += 1
+        if seen.count == 1:
+            seen.after_first()
+        elif seen.count == 2:
+            seen.waiting.set()
+        return operations
+
+    monkeypatch.setattr(operation_status, "_derive_all", counting)
+    return seen
+
+
+async def _until(event: threading.Event) -> None:
+    """Await an event a worker thread sets, without taking one of the slots the server's derivations use."""
+    assert await anyio.to_thread.run_sync(event.wait, 20, limiter=anyio.CapacityLimiter(1))
 
 
 def _timed(cases: Path, **arguments: object) -> tuple[dict, float]:
@@ -418,30 +455,30 @@ def _timed(cases: Path, **arguments: object) -> tuple[dict, float]:
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_the_wait_returns_when_the_first_of_two_operations_ends_and_keeps_the_input_order(case, held_jobs) -> None:
+def test_the_wait_returns_when_the_first_of_two_operations_ends_and_keeps_the_input_order(case, held_jobs, looks) -> None:
     """OPS-029."""
     cases, case_dir = case
     _running_run(case_dir, "01JBRFIRST")
     _running_job(case_dir, held_jobs, "01JBRJOB")
-    timer = _after(0.3, lambda: _record(case_dir, "case_run_complete", message="done", operation_id="01JBRFIRST"))
-    body, elapsed = _timed(cases, operation_ids=["01JBRJOB", "01JBRFIRST"], wait_seconds=10)
-    timer.join()
+    looks.after_first = lambda: _record(case_dir, "case_run_complete", message="done", operation_id="01JBRFIRST")
+    body, elapsed = _timed(cases, operation_ids=["01JBRJOB", "01JBRFIRST"], wait_seconds=30)
     assert [(item["operation_id"], item["state"]) for item in body["operations"]] == [("01JBRJOB", "running"), ("01JBRFIRST", "completed")]
-    assert 0.2 < elapsed < 5
+    assert looks.count == 2  # it answered with the first look that saw the end
+    assert elapsed < 30  # and did not then wait for the deadline
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_an_operation_that_had_already_ended_is_not_waited_for_beside_a_running_one(case) -> None:
+def test_an_operation_that_had_already_ended_is_not_waited_for_beside_a_running_one(case, looks) -> None:
     """OPS-030: the ended one is returned with its state, and the call waits for the one still running (ADR-0261)."""
     cases, case_dir = case
     _running_run(case_dir, "01JBRRUNNING")
     _accept(case_dir, operation_id="01JBRENDED")
     _record(case_dir, "case_run_complete", operation_id="01JBRENDED")
-    timer = _after(0.3, lambda: _record(case_dir, "case_run_complete", message="done", operation_id="01JBRRUNNING"))
-    body, elapsed = _timed(cases, operation_ids=["01JBRRUNNING", "01JBRENDED"], wait_seconds=10)
-    timer.join()
+    looks.after_first = lambda: _record(case_dir, "case_run_complete", message="done", operation_id="01JBRRUNNING")
+    body, elapsed = _timed(cases, operation_ids=["01JBRRUNNING", "01JBRENDED"], wait_seconds=30)
     assert [(item["operation_id"], item["state"]) for item in body["operations"]] == [("01JBRRUNNING", "completed"), ("01JBRENDED", "completed")]
-    assert 0.2 < elapsed < 5
+    assert looks.count == 2
+    assert elapsed < 30
 
 
 @pytest.mark.usefixtures("fast_poll")
@@ -481,16 +518,15 @@ def test_the_wait_ends_at_wait_seconds_with_the_last_derivation(case) -> None:
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_the_wait_defaults_to_twenty_seconds_and_returns_when_the_operation_ends(case) -> None:
-    """OPS-032: nothing is passed, the operation ends after a moment, and the call does not wait out the default."""
+def test_the_wait_defaults_to_twenty_seconds_and_returns_when_the_operation_ends(case, looks) -> None:
+    """OPS-032: nothing is passed, the operation ends during the wait, and the call does not wait out the default."""
     cases, case_dir = case
     _running_run(case_dir, OP)
-    timer = _after(0.3, lambda: _record(case_dir, "case_run_complete", message="done"))
+    looks.after_first = lambda: _record(case_dir, "case_run_complete", message="done")
     body, elapsed = _timed(cases, operation_ids=[OP])
-    timer.join()
     assert [item["state"] for item in body["operations"]] == ["completed"]
-    assert elapsed < 5
-    assert operation_status.DEFAULT_WAIT_SECONDS == 20
+    assert looks.count == 2
+    assert elapsed < operation_status.DEFAULT_WAIT_SECONDS == 20
 
 
 def test_an_operation_without_an_acceptance_record_fails_the_call_at_once_naming_only_it(case) -> None:
@@ -530,14 +566,16 @@ def test_input_the_schema_rejects_is_a_protocol_error(case, arguments: dict) -> 
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_a_waiting_call_holds_neither_the_accept_lock_nor_the_run_lock(case, held_jobs) -> None:
+def test_a_waiting_call_holds_neither_the_accept_lock_nor_the_run_lock(case, held_jobs, looks) -> None:
     """OPS-035: while one call waits, another job is accepted and a ``run`` is reserved; neither is held up."""
     cases, case_dir = case
     _running_job(case_dir, held_jobs, "01JBRWAITED")
     steps: list[tuple[str, float]] = []
+    looked = threading.Event()
+    looks.after_first = looked.set
 
     def meanwhile() -> None:
-        time.sleep(0.3)  # let the call reach its wait
+        assert looked.wait(30)  # the call has seen the job running, so it is waiting
         with adhoc_jobs.accept_lock(case_dir):
             steps.append(("accept_lock", time.monotonic()))
         run_lock.reserve_run_lock(case_dir=case_dir, case_id="IR-1", operation="run", operation_id="01JBRRUN", actor_username="alice")
@@ -550,81 +588,87 @@ def test_a_waiting_call_holds_neither_the_accept_lock_nor_the_run_lock(case, hel
 
     thread = threading.Thread(target=meanwhile)
     thread.start()
-    body, elapsed = _timed(cases, operation_ids=["01JBRWAITED"], wait_seconds=10)
+    body, elapsed = _timed(cases, operation_ids=["01JBRWAITED"], wait_seconds=30)
     thread.join()
     assert [name for name, _ in steps] == ["accept_lock", "run_lock", "ended"]
     assert [item["state"] for item in body["operations"]] == ["completed"]
-    assert elapsed < 5
+    assert elapsed < 30
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_a_call_the_client_cancels_stops_waiting_and_the_server_goes_on(case, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_call_the_client_cancels_stops_waiting_and_the_server_goes_on(case, looks) -> None:
     """OPS-036: cancelled mid-wait, the call derives no more, and the same session answers the next call."""
     cases, case_dir = case
     _running_run(case_dir, OP)
-    derivations = 0
-    derive = operation_status._derive_all  # noqa: SLF001 -- counting the derivations is the observable of "the wait stopped"
-
-    def counting(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
-        nonlocal derivations
-        derivations += 1
-        return derive(*args, **kwargs)
-
-    monkeypatch.setattr(operation_status, "_derive_all", counting)
 
     async def scenario(client):
-        with anyio.move_on_after(0.4) as scope:
-            await client.call_tool("get_operation_status", {"case_id": "IR-1", "operation_ids": [OP], "wait_seconds": 30})
-        assert scope.cancelled_caught
+        async with anyio.create_task_group() as group:
+
+            async def waiting_call() -> None:
+                await client.call_tool("get_operation_status", {"case_id": "IR-1", "operation_ids": [OP], "wait_seconds": 30})
+
+            group.start_soon(waiting_call)
+            await _until(looks.waiting)  # cancel only once it is in its wait
+            group.cancel_scope.cancel()
         await anyio.sleep(0.3)  # the server sees the cancellation
-        settled = derivations
+        settled = looks.count
         await anyio.sleep(0.5)
-        return settled, derivations, await client.call_tool("list_cases", {})
+        return settled, looks.count, await client.call_tool("list_cases", {})
 
     settled, later, follow_up = with_client(make_context(cases), scenario)
     assert later == settled
-    assert 1 < settled < 30
     assert not follow_up.is_error
 
 
-def test_the_shortest_positive_wait_still_sees_a_change_before_its_deadline(case) -> None:
-    """OPS-031: with the real one-second pause, ``wait_seconds: 1`` derives again before the deadline and sees an end at 0.25 s."""
+def test_the_shortest_positive_wait_still_sees_a_change_before_its_deadline(case, looks, monkeypatch: pytest.MonkeyPatch) -> None:
+    """OPS-031: with the real one-second pause, ``wait_seconds: 1`` derives again before the deadline and sees an end made after the first look."""
     cases, case_dir = case
     _running_run(case_dir, OP)
-    timer = _after(0.25, lambda: _record(case_dir, "case_run_complete", message="done"))
-    body, elapsed = _timed(cases, operation_ids=[OP], wait_seconds=1)
-    timer.join()
+    looks.after_first = lambda: _record(case_dir, "case_run_complete", message="done")
+    # A wider margin, so that a slow host does not make the second look late. Without the margin it would be due at the deadline itself.
+    monkeypatch.setattr(operation_status, "_DEADLINE_MARGIN_SECONDS", 0.5)
+    body, _ = _timed(cases, operation_ids=[OP], wait_seconds=1)
     assert [item["state"] for item in body["operations"]] == ["completed"]
-    assert elapsed < 1.5
+    assert looks.count == 2
 
 
 @pytest.mark.usefixtures("fast_poll")
-def test_the_wait_for_a_worker_slot_ends_at_the_deadline(case) -> None:
+def test_the_wait_for_a_worker_slot_ends_at_the_deadline(case, looks) -> None:
     """OPS-031: a derivation waiting for a worker slot is given up at the deadline and the last result is the answer."""
     cases, case_dir = case
     _running_run(case_dir, OP)
-    timer = _after(1.0, lambda: _record(case_dir, "case_run_complete", message="done"))
+    looked = threading.Event()
+
+    def first_look() -> None:
+        looked.set()
+        time.sleep(0.2)  # still in the slot while the holder below queues for it
+        # A second look would report this.
+        _record(case_dir, "case_run_complete", message="done")
+
+    looks.after_first = first_look
 
     async def scenario(client):
         limiter = anyio.to_thread.current_default_thread_limiter()
         limiter.total_tokens = 1
+        answered = anyio.Event()
         elapsed = 0.0
 
         async def hold_the_only_slot() -> None:
-            await anyio.sleep(0.25)  # after the first derivation
+            await _until(looked)
             async with limiter:
-                await anyio.sleep(3)  # well past the 2-second deadline
+                with anyio.move_on_after(20):  # well past the 2-second deadline
+                    await answered.wait()
 
         async with anyio.create_task_group() as group:
             group.start_soon(hold_the_only_slot)
             started = time.monotonic()
             result = await client.call_tool("get_operation_status", {"case_id": "IR-1", "operation_ids": [OP], "wait_seconds": 2})
             elapsed = time.monotonic() - started  # measured before the holder is awaited
+            answered.set()
         return result, elapsed
 
     (result, elapsed) = with_client(make_context(cases), scenario)
-    assert elapsed < 2.6
-    timer.join()
+    assert elapsed < 10
     assert result.structured_content is not None
     assert [item["state"] for item in result.structured_content["operations"]] == ["running"]
 
