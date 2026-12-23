@@ -36,7 +36,7 @@ dependencies = [
     "dissect.util>=3.24",
     "mcp>=2.2.0,<3.0.0",
     "jsonschema>=4.0",
-    "anyio>=4.0",
+    "anyio>=4.16.0",
     "uvicorn>=0.31.1",
     "signify>=0.9.3,<0.10",
     "oscrypto @ git+https://github.com/wbond/oscrypto@76bfdcb7285d856c44f8d0fbafe0ecca1c6d2f8b",
