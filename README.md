@@ -94,6 +94,30 @@ each with the decision record that explains it:
 
 We tested the analysis workflow on Linux. Windows support is experimental.
 
+### Antivirus software on Windows
+
+Microsoft Defender or another antivirus product may detect files that AtoAmi
+handles, and may quarantine them.
+
+- **Tools and their dependencies.** During setup on Windows, Defender has
+  detected a temporary file of `pypykatz`, a Volatility dependency, in the uv
+  cache. See the detected path under Windows Security > Virus & threat
+  protection > Protection history. If a quarantine has left an installed tool
+  incomplete, running setup again may not restore the missing file: delete that
+  tool's folder under `tools/` (and, for a Python package, run
+  `uv cache clean <package>`), then install it again.
+- **Evidence.** Evidence can contain real malware. If a copy of it is
+  quarantined or removed, AtoAmi reports `E_INPUT_HASH_MISMATCH` or cannot read
+  the file.
+- **Exclusions.** Only on a dedicated analysis machine or an isolated VM, you may
+  exclude `cases_dir` and the folder that holds the registered evidence. Do not
+  extend the exclusion to `tools/`, the repository or your user profile. Files in
+  an excluded folder are not scanned or blocked, so remove the exclusion when you
+  finish. We do not recommend exclusions on a computer you use for daily work.
+
+See [where to put the case directory on Windows](docs/design/04-case-artifact-management.md#windowsでのケースディレクトリの置き場所)
+(in Japanese).
+
 ### Install on Linux
 
 Use an x86-64 analysis machine with [uv](https://docs.astral.sh/uv/), git,
