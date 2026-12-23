@@ -296,18 +296,28 @@ Ask for the record when you start the investigation (in Claude Code, start the
 line with `/forensic-triage`):
 
 ```text
-$forensic-triage Investigate case demo using atoami. Keep an investigation record as you go and save every report in it.
+$forensic-triage Investigate case demo using atoami. Keep an investigation record as you go and save every report in it. After each save, tell me the investigation ID and report number.
 ```
+
+The investigation ID and report number confirm that a report was saved. An
+answer shown only in the conversation is not a saved report.
 
 A new conversation, or another client, can read the record through an atoami
-server that uses the same cases directory. For example:
+server that uses the same cases directory. A case can hold several
+investigations, each with its own report numbers, so choose one first:
 
 ```text
-Using atoami, list the investigation records of case demo and show the full text of the latest report.
+Using atoami, list the investigation records of case demo with their IDs and latest report numbers.
+```
+
+Then use that ID in place of `<investigation-id>`:
+
+```text
+Using atoami, show the full text of the latest report of investigation <investigation-id> in case demo.
 ```
 
 ```text
-$forensic-triage Resume the investigation of case demo from its record. Check the latest report and the changes after it, then continue and keep saving.
+$forensic-triage Resume investigation <investigation-id> of case demo from its record. Check the latest report and the changes after it, then continue and keep saving.
 ```
 
 You can also ask for an earlier report or for the changes after a given report.
