@@ -14,8 +14,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 - Prefetch is read by the in-house reader on Windows too. Rows hold every volume a
   file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
-  with PECmd keeps those rows until you run `run` or `reanalyze` again; until then
-  `source=PECmdRunner` and the short row references issued for them are rejected.
+  with PECmd keeps those rows, but from this version on the short row references issued
+  for them (`…/PECmdRunner/…`) and `source=PECmdRunner` are rejected for good; a
+  `query_records` without `source` still returns the rows, with references that carry
+  the full class name. To replace them, run `run` or `reanalyze` over the artifact and
+  query again: by default the rows of the removed source are deleted first
+  (`--keep-orphan-sources` keeps them).
 - When `query_records` is asked for `files_loaded` in `fields`, the whole stored list
   of a Prefetch row is now readable, in stored order, within the usual array bounds
   (`max_array_items`, `array_offset`). The default no longer filters it by path
