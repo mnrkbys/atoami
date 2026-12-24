@@ -713,7 +713,8 @@ def test_a_real_recmd_answers_a_search_and_a_key_lookup(tmp_path: Path) -> None:
     context = replace(make_context(cases), tools_config_path=Path(os.environ["ATOAMI_RECMD_TOOLS"]))
     found = _ask(context, mode="search_key", query="Software")
     assert found["items"]
-    assert all(row["value_type"] is None and row["last_written"] is None for row in found["items"])
+    assert all(row["value_type"] is None for row in found["items"])
+    assert any(row["last_written"] and row["last_written"].endswith("Z") for row in found["items"])
     # Look the hits up until one has values: a key lookup carries what the search lines do not.
     for row in found["items"]:
         looked_up = _ask(context, mode="key", query=row["key_path"].removeprefix("ROOT\\"))["items"]
