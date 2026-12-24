@@ -33,7 +33,7 @@ from atoami.core.operation_log import append_operation_accepted, operation_log_p
 from atoami.core.run_lock import case_run_lock
 from atoami.runners import file_lock
 from atoami.runners.memory import adhoc_worker
-from atoami.runners.memory.adhoc_worker import AdhocJobEnd
+from atoami.runners.memory.adhoc_worker import AdhocJobEnd, AdhocJobResult
 from atoami.runners.memory.dump_job import _first_lines_not_naming, _PluginLog, output_size
 from tests.mcp_harness import make_context, operation_status, write_case
 from tests.test_adhoc_worker import (
@@ -620,10 +620,40 @@ def test_a_circular_link_in_the_way_is_refused_too(tmp_path: Path, monkeypatch: 
 
     result = _run(case_dir, "op-1", tmp_path, vol)
 
-    # The log's message says where a failure of another code came from.
+    _assert_refused_as_outside_the_case(case_dir, result)
+
+
+def test_a_circular_link_is_refused_where_resolving_it_says_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What Windows does: a non-strict ``resolve`` returns the path as it is and ``stat`` reports nothing there."""
+    case_dir, _ = _case(tmp_path)
+    loop = case_dir / HOST_ID / "dumped"
+    loop.symlink_to(loop, target_is_directory=True)
+    vol = _fake_dump_vol(tmp_path, monkeypatch, {"files": {"a.bin": 5}})
+    _accept(case_dir, "op-1")
+    real_resolve, real_stat = Path.resolve, Path.stat
+
+    def resolve(path: Path, strict: bool = False) -> Path:  # noqa: FBT001, FBT002 -- Path.resolve's signature
+        return real_resolve(path, strict=True) if strict else path.absolute()
+
+    def stat(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        if follow_symlinks and (path == loop or loop in path.parents):
+            raise FileNotFoundError(path)
+        return real_stat(path, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    monkeypatch.setattr(Path, "stat", stat)
+
+    result = _run(case_dir, "op-1", tmp_path, vol)
+
+    monkeypatch.undo()
+    _assert_refused_as_outside_the_case(case_dir, result)
+
+
+def _assert_refused_as_outside_the_case(case_dir: Path, result: AdhocJobResult) -> None:
+    # The log's messages, as one string so that pytest does not shorten them, say where another failure came from.
     with closing(sqlite3.connect(operation_log_path(case_dir))) as log:
-        entries = log.execute("SELECT * FROM operation_entries").fetchall()
-    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, "E_CASE_SCHEMA_INVALID"), entries
+        messages = " | ".join(str(row[0]) for row in log.execute("SELECT message FROM operation_entries"))
+    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, "E_CASE_SCHEMA_INVALID"), messages
     assert not (job_dir(case_dir, "op-1") / "files").exists()
 
 

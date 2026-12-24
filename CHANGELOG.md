@@ -49,6 +49,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   capabilities are run again for an existing case.
 - An MCP cursor edited into deeply nested JSON is answered with
   `E_QUERY_CURSOR_INVALID` instead of an internal error.
+- On Windows, a circular link in a case directory is refused with
+  `E_CASE_SCHEMA_INVALID`; a dump job ended with an internal error.
 - On Windows: `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
   as on Linux, so the cleanup of a removed source deletes those files; reading
   `case.yaml` while it is being rewritten is tried again; a time before 1970 in a
