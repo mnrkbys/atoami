@@ -908,7 +908,7 @@ RANGE-008は2つの警告の意味が混ざっていないことを見る。`W_E
 
 | 観点      | 内容                                                                                                  |
 | --------- | ----------------------------------------------------------------------------------------------------- |
-| HTTPS-001 | `mcp-serve --transport http --host 0.0.0.0`が`E_CONFIG_MCP_REMOTE_BIND_FORBIDDEN`で起動せずに終了する |
+| HTTPS-001 | `mcp --transport http --host 0.0.0.0`が`E_CONFIG_MCP_REMOTE_BIND_FORBIDDEN`で起動せずに終了する |
 | HTTPS-002 | CLIオプションが設定値を上書きする場合も同じ検証を通ること（設定側がループバックでも迂回できない）     |
 | HTTPS-003 | 起動したHTTPサーバがループバック以外のインターフェースで待ち受けていないこと                          |
 | HTTPS-004 | `allowed_origins`外のOriginを持つリクエストが拒否されること                                           |

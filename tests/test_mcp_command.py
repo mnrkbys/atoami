@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""``mcp-serve`` (docs/design/11-entrypoints.md 11.4節, docs/design/14-quality-and-ops.md 14.8 HTTPS-001 to 007, MCPT-001, MCPT-004).
+"""``mcp`` (docs/design/11-entrypoints.md 11.4節, docs/design/14-quality-and-ops.md 14.8 HTTPS-001 to 007, MCPT-001, MCPT-004).
 
 The command's rules are tested in-process with the serving functions replaced, and the transports are then run for real as a
 child process and spoken to by the SDK's own client: what a client sees is what is being promised.
@@ -45,7 +45,7 @@ ENTRYPOINTS = (REPO_ROOT / "docs" / "design" / "11-entrypoints.md").read_text(en
 
 def _argv(*extra: str, cases: Path | None = None) -> list[str]:
     argv = [
-        "mcp-serve",
+        "mcp",
         "--config",
         str(CONFIG_PATH),
         "--mcp-config",
@@ -104,7 +104,7 @@ def test_no_tool_stands_for_a_cli_operation_that_needs_confirmation() -> None:
 
 
 def test_the_parser_knows_the_command_and_its_options() -> None:
-    namespace = _build_parser().parse_args(["mcp-serve"])
+    namespace = _build_parser().parse_args(["mcp"])
     assert (namespace.transport, namespace.host, namespace.port, namespace.cases_dir) == (None, None, None, None)
     assert namespace.config.as_posix() == "config/config.yaml"
     assert namespace.mcp_config.as_posix() == "config/mcp.yaml"
@@ -140,9 +140,9 @@ def test_a_bad_configuration_ends_the_command_before_any_server_starts(
 ) -> None:
     bad = tmp_path / "mcp.yaml"
     bad.write_text("mcp:\n  transport: carrier-pigeon\n", encoding="utf-8")
-    assert main(["mcp-serve", "--config", str(CONFIG_PATH), "--mcp-config", str(bad)]) == 1
+    assert main(["mcp", "--config", str(CONFIG_PATH), "--mcp-config", str(bad)]) == 1
     assert "E_CONFIG_MCP_INVALID" in capsys.readouterr().err
-    assert main(["mcp-serve", "--config", str(tmp_path / "missing.yaml"), "--mcp-config", str(MCP_CONFIG_PATH)]) == 1
+    assert main(["mcp", "--config", str(tmp_path / "missing.yaml"), "--mcp-config", str(MCP_CONFIG_PATH)]) == 1
     assert served == []
 
 
@@ -152,7 +152,7 @@ def test_a_category_vocabulary_that_disagrees_is_refused_at_start_up(
     """V2: the one check that reads both files runs here, as the chapter says."""
     config = tmp_path / "config.yaml"
     config.write_text(CONFIG_PATH.read_text(encoding="utf-8").replace("category: ", "category: nonsense_", 1), encoding="utf-8")
-    assert main(["mcp-serve", "--config", str(config), "--mcp-config", str(MCP_CONFIG_PATH)]) == 1
+    assert main(["mcp", "--config", str(config), "--mcp-config", str(MCP_CONFIG_PATH)]) == 1
     assert "E_CONFIG" in capsys.readouterr().err
     assert served == []
 
@@ -178,7 +178,7 @@ def test_the_command_line_cannot_get_around_what_the_configuration_checks(
     assert "E_CONFIG_MCP_REMOTE_BIND_FORBIDDEN" in capsys.readouterr().err
     remote = tmp_path / "mcp.yaml"
     remote.write_text(MCP_CONFIG_PATH.read_text(encoding="utf-8").replace("host: 127.0.0.1", "host: 0.0.0.0", 1), encoding="utf-8")  # noqa: S104 -- refused
-    assert main(["mcp-serve", "--config", str(CONFIG_PATH), "--mcp-config", str(remote), "--transport", "http", "--host", "127.0.0.1"]) == 1
+    assert main(["mcp", "--config", str(CONFIG_PATH), "--mcp-config", str(remote), "--transport", "http", "--host", "127.0.0.1"]) == 1
     assert "E_CONFIG_MCP_REMOTE_BIND_FORBIDDEN" in capsys.readouterr().err
     assert served == []
 
@@ -344,13 +344,13 @@ def http_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tup
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            pytest.fail(f"mcp-serve exited early: {process.stderr.read().decode()}")  # type: ignore[union-attr]
+            pytest.fail(f"mcp exited early: {process.stderr.read().decode()}")  # type: ignore[union-attr]
         with contextlib.suppress(OSError), socket.create_connection(("127.0.0.1", port), timeout=0.5):
             break
         time.sleep(0.2)
     else:
         process.kill()
-        pytest.fail("mcp-serve did not start listening")
+        pytest.fail("mcp did not start listening")
     yield process, port, cases
     if process.poll() is None:
         process.send_signal(signal.SIGTERM)

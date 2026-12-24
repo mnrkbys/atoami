@@ -11,7 +11,7 @@ Run the analysis locally, then use a Model Context Protocol (MCP) client to inve
 across hosts. The included triage skill produces an initial report with sources and
 coverage gaps. Follow up in the same conversation to check a claim against the records.
 
-The first alpha is `v2026.12.0a1`, a calendar version (CalVer) tag on GitHub.
+The current alpha is `v2026.12.0a2`, a calendar version (CalVer) tag on GitHub.
 Install from the source tree. This alpha is not on PyPI.
 
 ## Supported artifacts
@@ -209,10 +209,10 @@ even if the client launches it elsewhere.
 
 ```sh
 # Codex (user configuration)
-codex mcp add atoami -- uv --directory "$PWD" run atoami mcp-serve
+codex mcp add atoami -- uv --directory "$PWD" run atoami mcp
 
 # Claude Code
-claude mcp add --scope local atoami -- uv --directory "$PWD" run atoami mcp-serve
+claude mcp add --scope local atoami -- uv --directory "$PWD" run atoami mcp
 ```
 
 The client starts the server. Only connect a client and model provider authorized

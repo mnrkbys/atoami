@@ -29,7 +29,7 @@
 
 `delete-artifact` / `replace-artifact` / `delete-host` / `delete-case`は、対象にMCPの`start_adhoc_analysis`・`start_adhoc_derivation`が受理したアドホックジョブがあれば、その結果も削除する。活動中のジョブ（実行中・開始待ち）があれば`E_STATE_CONFLICT_RUNNING`で拒否し、`--dry-run`も同じ条件で拒否する（7章「アドホックジョブ」）。拒否のメッセージには活動中のジョブの`operation_id`を含める。ジョブの結果は保持期限で消えず、不要になったものは`delete-adhoc-job`で削除する。CLIにジョブを投入・中断するコマンドは無く、`cancel`の対象は`run.lock`の保持者だけである。ジョブを止めるにはMCPの`cancel_analysis`を使うか、終わるのを待つ。ジョブのワーカーはCLIのサブコマンドではなく、内部モジュールとして起動する（本節のコマンド一覧には現れない）。派生のジョブは、解析・抽出の実行中でも`case.yaml`へ`derived_files`を加える（7章「ケース定義の書き込みロック」）。`case.yaml`を書くコマンドは、書き戻しの直前に同じロックの内側で`case.yaml`を読み直し、自分の変更だけを適用する。
 
-ケース識別子はケースを対象とする全サブコマンドで`--case-id`オプションとして受け取り、位置引数では受け取らない。`version`・`validate-config`・`setup-tools`・`mcp-serve`（11.4節）はケースを対象としないため`--case-id`を持たない。`purge-withdrawn`は撤去済みで`case.yaml`が既に存在しないケースを対象とするため、`--case-id`ではなく`--operation-id`で対象を指定する（4.7節）。
+ケース識別子はケースを対象とする全サブコマンドで`--case-id`オプションとして受け取り、位置引数では受け取らない。`version`・`validate-config`・`setup-tools`・`mcp`（11.4節）はケースを対象としないため`--case-id`を持たない。`purge-withdrawn`は撤去済みで`case.yaml`が既に存在しないケースを対象とするため、`--case-id`ではなく`--operation-id`で対象を指定する（4.7節）。
 
 ### コマンド一覧と実装状態
 
@@ -61,7 +61,7 @@
 | `version`               | 実装済み         |                                                |
 | `validate-config`       | 実装済み         |                                                |
 | `setup-tools`           | 実装済み         | サブコマンド`list` / `install` / `update` / `update-rules` / `pin` |
-| `mcp-serve`             | 実装済み         | 11.4節。`--transport stdio` / `http`           |
+| `mcp`                   | 実装済み         | 11.4節。`--transport stdio` / `http`           |
 
 「設計済み・未実装」のコマンドは仕様を最終形として維持し、パーサーには登録しない。未実装のコマンドやオプションを受理したように見せないことを実装上の要件とする（12章「extractステージの未実装機能」と同じ方針）。
 
@@ -86,7 +86,7 @@
 
 ### `validate-config`仕様
 
-`run`が検証しないV2（`recmd.maps[].category`と`registry_category_tags`の一致）を、`mcp-serve`を起動せずに確認するためのコマンド。RECmdマップ更新承認フロー（5章）の手順3に対応する。
+`run`が検証しないV2（`recmd.maps[].category`と`registry_category_tags`の一致）を、`mcp`を起動せずに確認するためのコマンド。RECmdマップ更新承認フロー（5章）の手順3に対応する。
 
 - 全検証に成功した場合は終了コード`0`とし、検証したファイルパスと項目数を標準出力へ表示する
 - 検証に失敗した場合は終了コード`1`とし、該当する`E_CONFIG_*`コードと差分（不足キー・余剰キー）を表示する
@@ -875,15 +875,16 @@ Watcherは調査者による手動CLI操作の代替経路ではなく、人間�
 
 ---
 
-## 11.4 MCPサーバ（mcp-serve）
+## 11.4 MCPサーバ（mcp）
 
 MCP準拠のクライアント、および利用者が実装するAIエージェントへ解析結果と証拠を提供するサーバ。
 契約の正本は`docs/mcp/`配下とし、本節ではCLI契約のみを定義する。
+AtoAmiのMCPの操作はサーバの起動だけなので、コマンド名は動詞を付けず短い`mcp`とする。
 
 プロトコルリビジョン・SDKバージョン範囲・結果表現の互換性ターゲットは
 `docs/mcp/01-api-overview.md`「互換性ターゲット」を正本とし、依存の宣言は`pyproject.toml`を正本とする。
 
-- `mcp-serve`（`--transport <stdio|http>` / `--host <addr>` / `--port <n>` / `--cases-dir <path>` / `--config <path>` / `--mcp-config <path>` / `--tools-config <path>`）: MCPサーバを起動する
+- `mcp`（`--transport <stdio|http>` / `--host <addr>` / `--port <n>` / `--cases-dir <path>` / `--config <path>` / `--mcp-config <path>` / `--tools-config <path>`）: MCPサーバを起動する
 
 ### 起動仕様
 

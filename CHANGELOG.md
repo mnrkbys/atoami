@@ -10,25 +10,37 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+## [2026.12.0a2] - 2026-12-24
+
+When updating from 2026.12.0a1:
+
+- Replace `mcp-serve` with `mcp` in your MCP client's configuration.
+- Run `uv sync`.
+- If you keep your own `config.yaml`, remove the PECmdRunner entry and `run_on` from
+  the SccaPrefetchRunner entry.
+- Remove `mcp.query.files_loaded` from your MCP configuration (`config/mcp.yaml`, or the
+  file given with `--mcp-config`) if it is there; `atoami mcp` does not start with it.
+
 ### Changed
 
+- **Breaking:** the command that starts the MCP server is now `atoami mcp`; the former
+  name `mcp-serve` is not accepted.
 - Prefetch is read by the in-house reader on Windows too. Rows hold every volume a
-  file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
-  with PECmd keeps those rows, but from this version on the short row references issued
-  for them (`…/PECmdRunner/…`) are rejected for good, and so is a `source` naming the
-  former runner (`atoami.runners.prefetch.pecmd.PECmdRunner`); a `query_records`
+  file references, and Prefetch analysis no longer needs PECmd or .NET.
+- A case analyzed with PECmd keeps those rows, but their short row references
+  (`…/PECmdRunner/…`) and a `source` naming the former runner
+  (`atoami.runners.prefetch.pecmd.PECmdRunner`) are now rejected. A `query_records`
   without `source` still returns the rows, with references that carry the full class
-  name. To replace them, run `run` or `reanalyze` over the artifact and
-  query again: by default the rows of the removed source are deleted first
+  name. To replace them, run `run` or `reanalyze` over the artifact and query again;
+  by default the rows of the removed source are deleted first
   (`--keep-orphan-sources` keeps them).
 - When `query_records` is asked for `files_loaded` in `fields`, the whole stored list
   of a Prefetch row is now readable, in stored order, within the usual array bounds
   (`max_array_items`, `array_offset`). The default no longer filters it by path
   prefix, an estimate of what a non-privileged user can write that could hide a DLL
   planted in a system folder. The `files_loaded_filter` argument, the
-  `mcp.query.files_loaded` configuration (remove it from your configuration),
-  the `files_loaded_total` field and the `W_QUERY_FILES_LOADED_FILTERED` warning
-  are gone; `_truncated` and `array_offset` handle long arrays as for any other
+  `mcp.query.files_loaded` configuration in `mcp.yaml`, the `files_loaded_total` field
+  and the `W_QUERY_FILES_LOADED_FILTERED` warning are gone
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 - When a YARA rules file that a scan wrote is gone or cannot be opened, for example
   because antivirus software removed or blocked it, `yara_x.scan` and
@@ -38,8 +50,7 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 ### Removed
 
 - PECmd and PECmdRunner. `setup-tools` no longer installs PECmd, and a `tools.pecmd`
-  line in `tools.yaml` is ignored. If you keep your own `config.yaml`, remove the
-  PECmdRunner entry and drop `run_on` from the SccaPrefetchRunner entry.
+  line in `tools.yaml` is ignored.
 
 ### Fixed
 
@@ -49,15 +60,17 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   capabilities are run again for an existing case.
 - An MCP cursor edited into deeply nested JSON is answered with
   `E_QUERY_CURSOR_INVALID` instead of an internal error.
+- Closing a split raw disk image closes every segment.
 - On Windows, a circular link in a case directory is refused with
   `E_CASE_SCHEMA_INVALID`; a dump job ended with an internal error.
-- On Windows: `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
-  as on Linux, so the cleanup of a removed source deletes those files; reading
-  `case.yaml` while it is being rewritten is tried again; a time before 1970 in a
-  bodyfile or on an evidence file is kept; a server log file named for an impossible process ID no longer stops the
-  server from starting; and the size limit of a memory dump is checked against the
-  current size of the files while the tool runs.
-- Closing a split raw disk image closes every segment.
+- On Windows, `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
+  as on Linux, so the cleanup of a removed source deletes those files.
+- On Windows, reading `case.yaml` while it is being rewritten is tried again.
+- On Windows, a time before 1970 in a bodyfile or on an evidence file is kept.
+- On Windows, a server log file named for an impossible process ID no longer stops the
+  server from starting.
+- On Windows, the size limit of a memory dump is checked against the current size of
+  the files while the tool runs.
 - On Windows, `sevenzip.list` and `sevenzip.extract` give the names in an archive with
   `/` between them, as on Linux, and `paths` is matched in that form.
 
@@ -65,8 +78,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 - The lock file takes opentelemetry-api 1.46.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg). In
   2026.12.0a1 an MCP client, over stdio or HTTP, could keep the server busy with an oversized
-  `tracestate` in a request's `_meta`. Run `uv sync` after updating; an environment installed
-  another way needs opentelemetry-api 1.45.2 or later.
+  `tracestate` in a request's `_meta`. An environment installed without `uv sync` needs
+  opentelemetry-api 1.45.2 or later.
 
 ## [2026.12.0a1] - 2026-12-23
 

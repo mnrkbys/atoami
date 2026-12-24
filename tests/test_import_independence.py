@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
 """Import order must not matter: every module of the packages that depend on each other imports first and alone.
 
-``atoami.mcp`` uses the command implementations in ``atoami.cli``, and ``mcp-serve`` is a CLI
+``atoami.mcp`` uses the command implementations in ``atoami.cli``, and ``mcp`` is a CLI
 command. When the CLI package initialiser imported the MCP server, importing any ``atoami.mcp`` module
 before the CLI failed with a circular import, and ``pytest tests/test_mcp_adhoc_registry.py`` could not even collect.
 Each module is imported in a fresh interpreter, because a module already imported by an earlier test hides the problem.
@@ -46,8 +46,8 @@ def test_every_module_of_cli_core_and_mcp_imports_first_and_alone() -> None:
     assert failures == {}
 
 
-def test_the_command_line_does_not_load_the_mcp_server_until_mcp_serve_runs() -> None:
-    """``mcp-serve`` is the one command that needs the MCP SDK and uvicorn; every other command must not pay for them."""
+def test_the_command_line_does_not_load_the_mcp_server_until_mcp_runs() -> None:
+    """``mcp`` is the one command that needs the MCP SDK and uvicorn; every other command must not pay for them."""
     code = (
         "import sys, atoami.cli;"
         "loaded = [m for m in ('atoami.mcp.server', 'atoami.cli.mcp_command', 'mcp', 'uvicorn') if m in sys.modules];"
@@ -57,11 +57,11 @@ def test_the_command_line_does_not_load_the_mcp_server_until_mcp_serve_runs() ->
     assert result.stdout.strip() == "[]"
 
 
-def test_mcp_serve_still_resolves_its_handler_when_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_mcp_command_still_resolves_its_handler_when_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
     from atoami import cli  # noqa: PLC0415
 
     seen: list[object] = []
     command = importlib.import_module("atoami.cli.mcp_command")
-    monkeypatch.setattr(command, "mcp_serve", lambda args: seen.append(args) or 0)
-    assert cli.main(["mcp-serve", "--transport", "stdio"]) == 0
+    monkeypatch.setattr(command, "run_mcp", lambda args: seen.append(args) or 0)
+    assert cli.main(["mcp", "--transport", "stdio"]) == 0
     assert len(seen) == 1

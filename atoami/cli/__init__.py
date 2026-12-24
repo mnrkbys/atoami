@@ -43,8 +43,8 @@ if TYPE_CHECKING:
     import argparse
 
 
-def _mcp_serve(args: argparse.Namespace) -> int:
-    """Run ``mcp-serve``, loading the MCP server only when this command is chosen.
+def _mcp(args: argparse.Namespace) -> int:
+    """Run ``mcp``, loading the MCP server only when this command is chosen.
 
     The MCP SDK, uvicorn and the server's tool modules are about 200 modules and most of this
     process's start-up time, and no other command uses them. ``atoami.mcp`` in turn
@@ -52,9 +52,9 @@ def _mcp_serve(args: argparse.Namespace) -> int:
     initialiser would also make ``import atoami.mcp.<anything>`` depend on the order
     the two packages are first imported in.
     """
-    from atoami.cli.mcp_command import mcp_serve  # noqa: PLC0415 -- see the docstring
+    from atoami.cli.mcp_command import run_mcp  # noqa: PLC0415 -- see the docstring
 
-    return mcp_serve(args)
+    return run_mcp(args)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         "reanalyze": reanalyze_handler,
         "setup-tools": setup_tools,
         "validate-config": validate_config,
-        "mcp-serve": _mcp_serve,
+        "mcp": _mcp,
     }
     handler = handlers.get(args.command)
     if handler is None:

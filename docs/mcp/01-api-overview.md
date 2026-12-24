@@ -156,7 +156,7 @@ intent定義を返すためケースに依存せず、`list_capabilities`は絞�
 ツールごとの必須／任意／不可は`docs/mcp/07-tool-catalog.md`「ツール契約マトリクス」を正本とする。
 ケース境界の担保は「全ツールが必須」ではなく「ケース内のデータを返すツールが必須」で成立する。
 
-起動口は`atoami mcp-serve`とする（`docs/design/11-entrypoints.md` 11.4節）。
+起動口は`atoami mcp`とする（`docs/design/11-entrypoints.md` 11.4節）。
 
 ## データソース
 
