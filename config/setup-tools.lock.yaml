@@ -133,8 +133,6 @@ tools:
         e_sqlite3.dll: b7385d722c83fb52142a00477a726723745916d22a555711ee89834c1111fb2e
         libe_sqlite3.dylib: 09fe20a6c050912a7944b2f2f2981debe31679f7919f523c87251ae8cf0f2daa
         libe_sqlite3.so: b0f5c48026fedcf9f05cf31c6fadf9e1e001ca59cd85aa68b8b6814e52c18a07
-    PECmd:
-      url: https://download.ericzimmermanstools.com/net/PECmd.zip
     dotnet-linux-x86_64:
       version: 10.0.16
       url: https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz

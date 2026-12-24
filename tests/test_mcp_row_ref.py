@@ -20,7 +20,7 @@ from tests.mcp_harness import host_entry, make_context, ok, write_case, write_pa
 
 EVTX_DUMP = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
 AMCACHE = "atoami.runners.amcache.amcacheparser.AmcacheParserRunner"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 CASE = "IR-1"
 TIME = {"timestamp": "2024-01-15T09:00:00.000000Z", "timestamp_unix_ms": 1705309200000}
 
@@ -77,7 +77,7 @@ def cases(tmp_path: Path) -> Path:
                 "events": [("exec", TIME["timestamp"], TIME["timestamp_unix_ms"], "last_run")],
             }
         ],
-        source=PECMD,
+        source=SCCA,
     )
     return tmp_path / "cases"
 

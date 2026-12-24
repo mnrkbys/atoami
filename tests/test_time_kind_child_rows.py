@@ -19,7 +19,7 @@ import pytest
 from atoami.runners.base import RunContext
 from atoami.runners.jumplist.jlecmd import JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
-from atoami.runners.prefetch.pecmd import PECmdRunner
+from atoami.runners.prefetch._scca_reader import parse_prefetch
 from atoami.runners.prefetch.scca import SccaPrefetchRunner
 from atoami.runners.schema import CHILD_TABLE_SPECS
 from atoami.vocabulary import ArtifactType
@@ -49,45 +49,6 @@ def _stored(db_path: Path, capability: str) -> list[tuple[str, str, str]]:
 
 def _merge(runner: ChildTableRunner, context: RunContext, records: list[dict[str, Any]]) -> Path:
     return runner._merge_and_export(context=context, incoming=records)
-
-
-def _pecmd_events(tmp_path: Path, row: dict[str, object]) -> tuple[list[tuple[str, str, str]], list[str]]:
-    context = _context(tmp_path, "prefetch_execution", ArtifactType.PREFETCH_DIR)
-    runner = PECmdRunner()
-    base = {"ExecutableName": "A.EXE", "SourceFilename": "A.EXE-1.pf", "Hash": "1"}
-    db_path = _merge(runner, context, [runner._prefetch_record({**base, **row}, context)])
-    return _stored(db_path, "prefetch_execution"), context.warnings
-
-
-def test_pecmd_names_every_run_time_and_keeps_the_position_of_an_empty_one(tmp_path: Path) -> None:
-    """MTR-008: PreviousRun1 is empty and PreviousRun2 is present, so there is a previous_run_2 and no previous_run_1."""
-    row = {
-        "LastRun": "2026-06-09 02:04:19",
-        "PreviousRun0": "2026-06-09 02:04:18",
-        "PreviousRun1": "",
-        "PreviousRun2": "2026-06-09 02:04:17",
-        "PreviousRun6": "2026-06-09 02:04:11",
-    }
-
-    events, warnings = _pecmd_events(tmp_path, row)
-
-    assert {kind: (action, timestamp) for action, timestamp, kind in events} == {
-        "last_run": ("EXECUTE", "2026-06-09T02:04:19.000000Z"),
-        "previous_run_0": ("EXECUTE", "2026-06-09T02:04:18.000000Z"),
-        "previous_run_2": ("EXECUTE", "2026-06-09T02:04:17.000000Z"),
-        "previous_run_6": ("EXECUTE", "2026-06-09T02:04:11.000000Z"),
-    }
-    assert not any("W_STORE_DUPLICATE_RECORDS" in warning for warning in warnings)
-
-
-def test_pecmd_keeps_two_run_times_holding_the_same_value(tmp_path: Path) -> None:
-    row = {"LastRun": "2026-06-09 02:04:19", "PreviousRun0": "2026-06-09 02:04:19", "PreviousRun1": "2026-06-09 02:04:19"}
-
-    events, warnings = _pecmd_events(tmp_path, row)
-
-    assert [kind for _, _, kind in events] == ["last_run", "previous_run_0", "previous_run_1"]
-    assert {timestamp for _, timestamp, _ in events} == {"2026-06-09T02:04:19.000000Z"}
-    assert not any("W_STORE_DUPLICATE_RECORDS" in warning for warning in warnings)
 
 
 @pytest.mark.parametrize("version", [17, 23, 30])
@@ -200,7 +161,7 @@ def test_a_jump_list_entry_without_a_time_is_returned_once_with_a_null_time(tmp_
         (
             "prefetch_execution",
             "prefetch_dir",
-            "atoami.runners.prefetch.pecmd.PECmdRunner",
+            "atoami.runners.prefetch.scca.SccaPrefetchRunner",
             {"executable_name": "A.EXE", "pf_hash": "h", "source_file": "A.pf"},
             ["last_run", "previous_run_0", "previous_run_0"],
         ),
@@ -239,10 +200,9 @@ def test_the_default_projection_has_time_kind_and_summarize_groups_by_it(
 
 def test_the_normalized_json_of_a_prefetch_row_carries_time_kind(tmp_path: Path) -> None:
     context = _context(tmp_path, "prefetch_execution", ArtifactType.PREFETCH_DIR)
-    runner = PECmdRunner()
-    db_path = _merge(
-        runner, context, [runner._prefetch_record({"ExecutableName": "A.EXE", "SourceFilename": "A.pf", "LastRun": "2026-06-09 02:04:19"}, context)]
-    )
+    runner = SccaPrefetchRunner()
+    parsed = parse_prefetch(build(Prefetch(executable="A.EXE", run_times=[FIRST])))
+    db_path = _merge(runner, context, [runner._record(parsed=parsed, source_file="A.pf", context=context)])
     json_path = tmp_path / "readback.json"
 
     runner.export_db_to_json(db_path=db_path, json_path=json_path, capability="prefetch_execution")

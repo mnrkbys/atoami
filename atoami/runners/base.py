@@ -743,7 +743,7 @@ class ChildTableRunner(BaseRunner):
     """
 
     #: Overridden so the lock diagnostic stays accurate: this path never calls
-    #: ``merge_normalized_records``. Runners should still name their tool ("pecmd merge").
+    #: ``merge_normalized_records``. Runners should still name their tool ("lecmd merge").
     merge_operation: ClassVar[str] = "parent/child table merge"
 
     @staticmethod

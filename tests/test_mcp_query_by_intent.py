@@ -40,7 +40,7 @@ AMCACHE = "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner"
 VOLATILITY = "atoami.runners.memory.volatility.VolatilityRunner"
 MALFIND = "vol_windows_malware_malfind"
 CONNECTIONS = "vol_windows_connections"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 BASE = datetime(2024, 1, 15, 9, 0, 0, tzinfo=UTC)
 ARGS = {"case_id": "IR-1", "intent": "program_execution"}
 
@@ -192,9 +192,9 @@ def test_no_results_yet_is_an_empty_complete_answer(tmp_path: Path) -> None:
 
 
 def test_source_all_and_a_named_source(context) -> None:
-    only_pecmd = _drain(context, source=PECMD, limit=100)
-    assert {item["capability"] for item in only_pecmd} == {"prefetch_execution"}
-    assert {item["record"]["_source"] for item in only_pecmd} == {PECMD}
+    only_scca = _drain(context, source=SCCA, limit=100)
+    assert {item["capability"] for item in only_scca} == {"prefetch_execution"}
+    assert {item["record"]["_source"] for item in only_scca} == {SCCA}
     assert {item["capability"] for item in _drain(context, source="all", limit=100)} == {
         "prefetch_execution",
         "registry_entries",
@@ -206,7 +206,7 @@ def test_source_all_and_a_named_source(context) -> None:
 def test_a_source_that_belongs_to_no_covered_capability_lists_the_valid_ones(context) -> None:
     body = error(context, "query_by_intent", {**ARGS, "source": "no.such.Runner"})
     assert body["error_code"] == "E_QUERY_INVALID_PARAM"
-    assert PECMD in body["details"]["available_sources"]
+    assert SCCA in body["details"]["available_sources"]
     assert "all" in body["details"]["available_sources"]
     # a real runner of a Capability the intent does not cover is not "a source of this intent" either
     assert (
@@ -286,7 +286,7 @@ def test_a_cursor_does_not_carry_over_to_another_query(context) -> None:
     for change, names in (
         ({"order": "time"}, ["order"]),
         ({"host_id": "DC01"}, ["host_id"]),
-        ({"source": PECMD}, ["source"]),
+        ({"source": SCCA}, ["source"]),
         ({"intent": "program_execution", "from": "2024-01-15T09:00:00Z"}, ["from"]),
         ({"to": "2024-01-15T09:00:00Z"}, ["to"]),
     ):

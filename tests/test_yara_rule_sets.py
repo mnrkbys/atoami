@@ -20,7 +20,7 @@ from atoami.config import load_mcp_config
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.integrity import sha256_of_file
 from atoami.mcp import adhoc_memory
-from atoami.runners.files import yara_rule_sets, yara_x
+from atoami.runners.files import file_job, yara_rule_sets, yara_x
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
 from tests.mcp_evidence_harness import CASE_ID
 from tests.mcp_harness import MCP_CONFIG_PATH
@@ -449,3 +449,107 @@ def test_a_relative_include_is_found_beside_its_rule_file_though_the_job_runs_el
     assert file_run["argv"].count("--include-dir") == 1
     assert [file_run["argv"][i + 1] for i, arg in enumerate(file_run["argv"]) if arg == "--include-dir"] == [str(directory)]
     assert [dir_run["argv"][i + 1] for i, arg in enumerate(dir_run["argv"]) if arg == "--include-dir"] == [str(directory), str(directory / "nested")]
+
+
+# --- YRS-023: the job's own rules file removed or blocked ----------------------------------------------------------------
+
+
+def _break(path: Path, how: str) -> None:
+    """``missing``: gone. ``unopenable``: still there, and opening it fails (a directory fails on every platform)."""
+    path.unlink(missing_ok=True)
+    if how == "unopenable":
+        path.mkdir()
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+@pytest.mark.parametrize(
+    ("after", "name"),
+    [
+        pytest.param("compile-rejected", "rules.yar", id="source-before-compile"),
+        pytest.param("compile", "rules.yarc", id="compiled-after-compile"),
+        pytest.param("scan-failed", "rules.yarc", id="compiled-at-scan"),
+    ],
+)
+def test_a_rules_file_of_the_job_that_cannot_be_read_is_named_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str, after: str, name: str
+) -> None:
+    plan = {"compile-rejected": {"compile_stderr": "cannot open"}, "compile": {}, "scan-failed": {}}[after]
+    yr, _argvfile = _fake_yr(tmp_path, monkeypatch, plan)
+    context, case_dir, _root = _server(tmp_path, yr)
+    operation_id = _accept(context, monkeypatch, rules=RULES)
+    run_tool, run_streaming = file_job.run_tool, file_job.run_tool_streaming
+
+    def compiling(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401 -- the completed process
+        completed = run_tool(command, **kwargs)
+        if command[1] == "compile" and after != "scan-failed":
+            _break(job_dir(case_dir, operation_id) / name, how)
+        return completed
+
+    def scanning(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401
+        if after == "scan-failed":
+            _break(job_dir(case_dir, operation_id) / name, how)
+            msg = "E_TOOL_EXEC_FAILED: yara_x scan exited with code 1: can not open"
+            raise RuntimeError(msg)
+        return run_streaming(command, **kwargs)
+
+    monkeypatch.setattr(file_job, "run_tool", compiling)
+    monkeypatch.setattr(file_job, "run_tool_streaming", scanning)
+
+    end = _run(context, case_dir, operation_id)
+
+    _status, code, message = _finish_record(case_dir, operation_id)
+    assert (end.end, code) == (AdhocJobEnd.FAILED, "E_TOOL_EXEC_FAILED")
+    assert f"({name}) is missing or cannot be opened; antivirus software may have" in message
+    assert str(tmp_path) not in message
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+def test_a_rule_set_file_that_cannot_be_read_at_the_compile_is_named_as_such(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str) -> None:
+    rules_file = tmp_path / "ops" / "mine.yar"
+    rules_file.parent.mkdir()
+    rules_file.write_text(RULES, encoding="utf-8")
+    yr, _argvfile = _fake_yr(tmp_path, monkeypatch, {"compile_stderr": "cannot open"})
+    context, case_dir, _root = _server(tmp_path, yr, rule_sets={"mine": str(rules_file)})
+    operation_id = _accept(context, monkeypatch, rule_set="mine")
+    run_tool = file_job.run_tool
+
+    def compiling(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401
+        if command[1] == "compile":
+            _break(rules_file, how)
+        return run_tool(command, **kwargs)
+
+    monkeypatch.setattr(file_job, "run_tool", compiling)
+
+    end = _run(context, case_dir, operation_id)
+
+    _status, code, message = _finish_record(case_dir, operation_id)
+    assert (end.end, code) == (AdhocJobEnd.FAILED, "E_ADHOC_TOOL_UNAVAILABLE")
+    assert "rule set 'mine' cannot be opened; antivirus software may have" in message
+    assert str(tmp_path) not in message
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+def test_a_rule_set_s_compiled_rules_that_cannot_be_read_for_the_hash_are_named_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    rules_file = tmp_path / "ops" / "mine.yar"
+    rules_file.parent.mkdir()
+    rules_file.write_text(RULES, encoding="utf-8")
+    yr, _argvfile = _fake_yr(tmp_path, monkeypatch, {})
+    context, case_dir, _root = _server(tmp_path, yr, rule_sets={"mine": str(rules_file)})
+    operation_id = _accept(context, monkeypatch, rule_set="mine")
+    run_tool = file_job.run_tool
+
+    def compiling(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401
+        completed = run_tool(command, **kwargs)
+        if command[1] == "compile":
+            _break(job_dir(case_dir, operation_id) / "rules.yarc", how)
+        return completed
+
+    monkeypatch.setattr(file_job, "run_tool", compiling)
+
+    end = _run(context, case_dir, operation_id)
+
+    _status, code, message = _finish_record(case_dir, operation_id)
+    assert (end.end, code) == (AdhocJobEnd.FAILED, "E_TOOL_EXEC_FAILED")
+    assert "(rules.yarc) is missing or cannot be opened" in message

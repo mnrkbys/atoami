@@ -137,7 +137,7 @@ atoami/
 │   │   ├── schema.py                # 宣言の集合から作るスキーマ・プロファイルの表（読み取り専用のビュー）
 │   │   ├── child_table.py           # パターンB（親子テーブル）の物理配置（10章「パターンB」）
 │   │   ├── source_files.py          # ツールが出したパスをアーティファクト内の相対パスへ直す（10章「共通規約」、ADR-0134）
-│   │   ├── ez_tools.py              # ディレクトリを走査するEZ Tools（LECmd・JLECmd・PECmd・RECmd）のRunnerの共通部
+│   │   ├── ez_tools.py              # ディレクトリを走査するEZ Tools（LECmd・JLECmd・RECmd）のRunnerの共通部
 │   │   ├── regional_format.py       # EZ Toolsを起動するときの日付の書式と、Windowsの暦の確認（ADR-0033）
 │   │   ├── file_lock.py             # ファイルによるプロセス間の排他ロック（保持者の終了でOSが解放する）
 │   │   ├── tool_exec.py             # 外部ツール起動・プロセス木の停止（7章「キャンセル完了条件」）
@@ -204,7 +204,7 @@ atoami/
 │   │   │   ├── pstrings.py          # PstringsRunner（binary_strings。pstringsのTSVを検証し、ファイルごとの行を書く。10.10節）
 │   │   │   └── tsv.py               # TSVの形の検証と、オフセットの二分探索・行の読み取り（Runnerと`search_strings`が共有する）
 │   │   ├── prefetch/
-│   │   │   ├── pecmd.py             # PECmdRunner
+│   │   │   ├── _full_path.py        # 実行ファイルのフルパスの決定（10章）
 │   │   │   ├── _scca_reader.py      # .pfの読み取り（ctypesの構造体とMAM展開。読めた範囲を保持）
 │   │   │   └── scca.py              # SccaPrefetchRunner（外部ツールを使わない）
 │   │   ├── lnk/lecmd.py             # LECmdRunner

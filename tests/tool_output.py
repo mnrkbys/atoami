@@ -24,44 +24,6 @@ import io
 import json
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# PECmd 2026.5.0 -- samples/results/pecmd/20260617081225_PECmd_Output.json
-# ---------------------------------------------------------------------------
-
-PECMD_FIELDS = (
-    "SourceFilename",
-    "SourceCreated",
-    "SourceModified",
-    "SourceAccessed",
-    "ExecutableName",
-    "Hash",
-    "Size",
-    "Version",
-    "RunCount",
-    "LastRun",
-    "PreviousRun0",
-    "PreviousRun1",
-    "PreviousRun2",
-    "PreviousRun3",
-    "PreviousRun4",
-    "PreviousRun5",
-    "PreviousRun6",
-    "Volume0Name",
-    "Volume0Serial",
-    "Volume0Created",
-    "Volume1Name",
-    "Volume1Serial",
-    "Volume1Created",
-    "Directories",
-    "FilesLoaded",
-    "ParsingError",
-    "Note",
-)
-
-# ---------------------------------------------------------------------------
-# LECmd 2026.5.0 -- samples/results/lecmd/20260615065854_LECmd_Output.json
-# ---------------------------------------------------------------------------
-
 LECMD_FIELDS = (
     "SourceFile",
     "SourceCreated",
@@ -346,54 +308,6 @@ def _checked(fields: tuple[str, ...], row: dict[str, Any]) -> dict[str, Any]:
         message = f"not a field this tool emits: {', '.join(unknown)}"
         raise AssertionError(message)
     return row
-
-
-def pecmd_path_list_row(**overrides: object) -> dict[str, Any]:
-    """A PECmd row carrying both path lists, in the tool's own comma-separated form."""
-    return _checked(
-        PECMD_FIELDS,
-        {
-            "SourceFilename": "C:\\Windows\\Prefetch\\CMD.EXE-ABCD1234.pf",
-            "ExecutableName": "CMD.EXE",
-            "Hash": "ABCD1234",
-            "Size": "12345",
-            "RunCount": "5",
-            "LastRun": "2026-06-09 02:04:15.7483495",
-            "Volume0Name": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}",
-            "Volume0Serial": "CEF3D9C2",
-            "Volume0Created": "2026-05-22 18:15:21.4200435",
-            "FilesLoaded": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}\\WINDOWS\\SYSTEM32\\CMD.EXE, \\VOLUME{01dcea16f3c49a73-cef3d9c2}\\WINDOWS\\SYSTEM32\\KERNEL32.DLL",
-            "Directories": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}\\USERS\\ALICE\\DOWNLOADS, \\VOLUME{01dcea16f3c49a73-cef3d9c2}\\WINDOWS\\SYSTEM32",
-            **overrides,
-        },
-    )
-
-
-def pecmd_multi_volume_row(**overrides: object) -> dict[str, Any]:
-    """The reference host's BITLOCKERWIZARDELEV.EXE entry.
-
-    PECmd numbered the uncollected volume first and the collected one second, which is
-    what reading Volume0 alone got wrong (ADR-0018).
-    """
-    return _checked(
-        PECMD_FIELDS,
-        {
-            "SourceFilename": "C:\\Windows\\Prefetch\\BITLOCKERWIZARDELEV.EXE-3E7B0B7C.pf",
-            "ExecutableName": "BITLOCKERWIZARDELEV.EXE",
-            "Hash": "3E7B0B7C",
-            "Size": "34158",
-            "RunCount": "1",
-            "LastRun": "2026-06-09 02:04:15.7483495",
-            "FilesLoaded": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}\\WINDOWS\\SYSTEM32\\BITLOCKERWIZARDELEV.EXE",
-            "Volume0Name": "\\VOLUME{0000000000000000-b6f1c893}",
-            "Volume0Serial": "B6F1C893",
-            "Volume0Created": "",
-            "Volume1Name": "\\VOLUME{01dcea16f3c49a73-cef3d9c2}",
-            "Volume1Serial": "CEF3D9C2",
-            "Volume1Created": "2026-05-22 18:15:21.4200435",
-            **overrides,
-        },
-    )
 
 
 def lecmd_row(**overrides: object) -> dict[str, Any]:

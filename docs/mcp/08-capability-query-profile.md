@@ -742,7 +742,6 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `registry_entries`       | `...registry.recmd.RECmdRunner`                         | `config_scoped`      | 絞り込みなし                                         |
 | `amcache_file_entries`・`amcache_driver_binaries`・`amcache_driver_packages` | `...registry.amcache_parser.AmcacheParserChildTableRunner`        | `full`               | 絞り込みなし                                         |
 | `amcache_device_containers`・`amcache_device_pnps` | `...registry.amcache_parser.AmcacheParserRunner`        | `full`               | 絞り込みなし                                         |
-| `prefetch_execution`     | `...prefetch.pecmd.PECmdRunner`                         | `full`               | 絞り込みなし                                         |
 | `prefetch_execution`     | `...prefetch.scca.SccaPrefetchRunner`                   | `full`               | 絞り込みなし                                         |
 | `lnk_access`             | `...lnk.lecmd.LECmdRunner`                              | `full`               | 絞り込みなし                                         |
 | `jumplist_access`        | `...jumplist.jlecmd.JLECmdRunner`                       | `full`               | 絞り込みなし                                         |

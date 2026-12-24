@@ -700,16 +700,9 @@ capabilities:
   prefetch_execution:
     artifact_types: [prefetch_dir]
     runners:
-      # Linux reads the .pf files in-house; PECmd also runs there from 2026.10, but the
-      # in-house reader stores the same data (ADR-0113, docs/design/05-configuration.md
-      #「実行環境による選択」).
-      - class: atoami.runners.prefetch.pecmd.PECmdRunner
-        os: [windows]
-        run_on: [windows]
-        enabled: true
+      # Reads the .pf files in-process on every platform; launches no external tool (ADR-0274).
       - class: atoami.runners.prefetch.scca.SccaPrefetchRunner
         os: [windows]
-        run_on: [linux]
         enabled: true
 
   recentfilecache_entries:

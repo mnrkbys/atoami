@@ -147,7 +147,7 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 | `amcache_device_containers` | Amcache.hve: device containers | `amcache_dir` | AmcacheParser (EZ Tools) | Windows |  |
 | `amcache_driver_packages` | Amcache.hve: driver packages | `amcache_dir` | AmcacheParser (EZ Tools) | Windows |  |
 | `amcache_device_pnps` | Amcache.hve: Plug and Play devices | `amcache_dir` | AmcacheParser (EZ Tools) | Windows |  |
-| `prefetch_execution` | Prefetch files: executable, run count, run times, volumes, loaded files | `prefetch_dir` | PECmd (EZ Tools) (when the analysis machine runs Windows); In-house (when the analysis machine runs Linux) | Windows | PECmd runs when the analysis machine is Windows; the in-house reader runs on Linux |
+| `prefetch_execution` | Prefetch files: executable, run count, run times, volumes, loaded files | `prefetch_dir` | In-house | Windows |  |
 | `recentfilecache_entries` | RecentFileCache.bcf, the program list of Windows 7 | `recentfilecache_dir` | In-house | Windows |  |
 | `srum_app_resource_usage` | SRUM: CPU, memory and I/O use per application | `srum_dir` | In-house | Windows |  |
 | `srum_network_usage` | SRUM: bytes sent and received per application and interface | `srum_dir` | In-house | Windows |  |
@@ -242,7 +242,7 @@ parser of this repository; the others drive an external tool.
 | evtx_dump | Event logs: every event record | evtx_dump | `event_timeline` |
 | RECmd | Registry hives, through RECmd batches and plugins | RECmd (EZ Tools) | `registry_entries` |
 | ShellBags | ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items | In-house | `shellbag_access` |
-| Prefetch | Prefetch files, including the compressed files of Windows 10 and 11 | PECmd (EZ Tools); In-house | `prefetch_execution` |
+| Prefetch | Prefetch files, including the compressed files of Windows 10 and 11 | In-house | `prefetch_execution` |
 | RecentFileCache | RecentFileCache.bcf of Windows 7 | In-house | `recentfilecache_entries` |
 | LECmd | Shortcut (.lnk) files | LECmd (EZ Tools) | `lnk_access` |
 | JLECmd | Jump Lists | JLECmd (EZ Tools) | `jumplist_access` |

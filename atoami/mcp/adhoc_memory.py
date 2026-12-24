@@ -1366,7 +1366,7 @@ def _resolved_rule_set(context: McpContext, arguments: dict[str, Any]) -> yara_r
     if not yara_rule_sets.rule_files(source.path):
         raise ToolFailure(
             error_code="E_ADHOC_TOOL_UNAVAILABLE",
-            message=f"the rule files of rule set {source.name!r} are not on this server; ask its operator",
+            message=f"the rule files of rule set {source.name!r} are not on this server (antivirus software may have removed them); ask its operator",
         )
     return source
 

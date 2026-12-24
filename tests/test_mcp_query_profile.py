@@ -486,7 +486,7 @@ class TestOrderKeyIsTotalAcrossStores:
             {
                 "_host_id": host,
                 "_artifact_id": artifact,
-                "_source": "atoami.runners.prefetch.pecmd.PECmdRunner",
+                "_source": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
                 "p.id": parent,
                 "r.id": child,
             }
@@ -511,7 +511,7 @@ class TestOrderKeyIsTotalAcrossStores:
                 "r.id": child,
             }
             for host, artifact in (("DC01", "prefetch-001"), ("DC01", "prefetch-002"), ("FS01", "prefetch-001"))
-            for source in ("atoami.runners.prefetch.pecmd.PECmdRunner",)
+            for source in ("atoami.runners.prefetch.scca.SccaPrefetchRunner",)
             for parent in (1, 2, 3)
             for child in (1, 2)
         ]

@@ -43,7 +43,7 @@ PREFETCH_TABLE_SPEC = ChildTableSpec(
             "pf_hash": TEXT,
             "size": INTEGER,
             "run_count": INTEGER,
-            # Every volume the Prefetch file references, in PECmd's own order. The
+            # Every volume the Prefetch file references, in the file's own order. The
             # first element is not the primary one: on the reference host the entry
             # for BITLOCKERWIZARDELEV.EXE names an uncollected volume first and the
             # collected one second, so a correlation has to look at all of them

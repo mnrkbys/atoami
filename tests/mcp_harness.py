@@ -278,7 +278,7 @@ def write_prefetch_store(
     artifact_id: str,
     files: list[dict[str, Any]],
     *,
-    source: str = "atoami.runners.prefetch.pecmd.PECmdRunner",
+    source: str = "atoami.runners.prefetch.scca.SccaPrefetchRunner",
     version: int = 1,
 ) -> Path:
     """Create a pattern-B ``prefetch_execution`` store. A file dict sets parent columns and ``events`` as ``(action, timestamp, unix_ms, time_kind)``."""

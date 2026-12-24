@@ -392,7 +392,6 @@ def test_eztools_install_refuses_a_platform_it_has_no_path_for(tmp_path: Path) -
 
 #: The runners whose tool comes from the EZ Tools distribution.
 _EZ_TOOLS_RUNNERS = (
-    "atoami.runners.prefetch.pecmd.PECmdRunner",
     "atoami.runners.registry.recmd.RECmdRunner",
     "atoami.runners.registry.amcache_parser.AmcacheParserRunner",
     "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner",

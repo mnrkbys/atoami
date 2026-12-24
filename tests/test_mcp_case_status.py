@@ -282,7 +282,7 @@ def test_the_status_input_is_declared_in_the_schema_with_the_task_states() -> No
 
 # --- BRF-013: ``parent_record_count`` of a pattern-B capability (ADR-0207) -----------------------------------------------
 
-PF_RUNNER = "atoami.runners.prefetch.pecmd.PECmdRunner"
+PF_RUNNER = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 
 
 def _pattern_b_case(tmp_path: Path, tasks: dict[str, TaskResult], capability: str = "prefetch_execution") -> tuple[Path, Path]:
