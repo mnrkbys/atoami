@@ -16,7 +16,7 @@ Bodyfile columns::
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from atoami.runners.base import BaseRunner, RunContext
@@ -83,15 +83,16 @@ def epoch_to_iso_z(value: str) -> str | None:
 
     Returns None both for a column that records no time and for one that cannot be
     read as epoch seconds at all -- including a value too far out of range for
-    :meth:`datetime.fromtimestamp`, which would otherwise abort the whole capability
+    :class:`datetime`, which would otherwise abort the whole capability
     over a single damaged line. :func:`is_unrecorded_epoch` separates the two.
     """
     seconds = safe_int(value)
     if not seconds:
         return None
     try:
-        return format_utc_iso(datetime.fromtimestamp(seconds, tz=UTC))
-    except (OSError, OverflowError, ValueError):
+        # Not ``fromtimestamp``: Windows refuses a time before 1970 there.
+        return format_utc_iso(datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=seconds))
+    except (OverflowError, ValueError):
         return None
 
 

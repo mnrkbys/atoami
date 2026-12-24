@@ -70,6 +70,8 @@ def process_is_dead(pid: int) -> bool:
 
 
 def _windows_process_is_dead(pid: int) -> bool:  # pragma: no cover -- Windows only
+    if not 0 < pid < 2**32:  # no DWORD, so no pid of this OS: not shown dead
+        return False
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
     kernel32.OpenProcess.restype = ctypes.c_void_p
     handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)  # noqa: FBT003 -- the Win32 signature

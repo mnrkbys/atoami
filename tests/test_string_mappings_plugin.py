@@ -42,7 +42,7 @@ pytestmark = pytest.mark.skipif(
 _SCRIPT = textwrap.dedent(
     """
     import importlib.util, json, sys, tempfile
-    from pathlib import Path
+    from pathlib import Path, PurePosixPath
 
     from volatility3.framework import interfaces, renderers
     from volatility3.framework.layers import linear
@@ -101,7 +101,7 @@ _SCRIPT = textwrap.dedent(
             return self._layer
 
 
-    layers = {"base": PlainLayer(Path("/evidence", scenario["image"]).as_uri(), 1 << 40)}
+    layers = {"base": PlainLayer(PurePosixPath("/evidence", scenario["image"]).as_uri(), 1 << 40)}
     if scenario["physical"] is None:
         layers["phys"] = layers["base"]
     else:

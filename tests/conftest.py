@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import TYPE_CHECKING
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -86,3 +88,27 @@ def task_workers_run_in_this_process() -> Iterator[None]:
         yield
     finally:
         scheduler._run_task_in_own_process = real
+
+
+@pytest.fixture(autouse=True)
+def _skip_where_no_symlink_may_be_made(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows without the privilege to create symbolic links (WinError 1314): skip a test that makes one itself.
+
+    A link the product tries to make still fails as it would for a user, so the test sees what the product does then.
+    """
+    if os.name != "nt":
+        return
+    real = os.symlink
+
+    def symlink(*args: Any, **kwargs: Any) -> None:  # noqa: ANN401 -- the signature of os.symlink
+        try:
+            real(*args, **kwargs)
+        except OSError as exc:
+            caller = sys._getframe(1)  # noqa: SLF001
+            while caller.f_back is not None and Path(caller.f_code.co_filename).stem in ("_local", "_abc", "pathlib"):
+                caller = caller.f_back
+            if getattr(exc, "winerror", None) != 1314 or Path(caller.f_code.co_filename).parent.name != "tests":
+                raise
+            pytest.skip("needs the privilege to create symbolic links")
+
+    monkeypatch.setattr(os, "symlink", symlink)

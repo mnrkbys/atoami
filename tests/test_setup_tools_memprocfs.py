@@ -240,7 +240,7 @@ def test_only_the_listed_files_become_the_package_of_a_new_venv(tmp_path: Path, 
     before_publication, command = setup.checks
     library = "leechcore.dll" if key == "windows-x64" else "leechcore.so"
     assert Path(before_publication[-1]) == made / (setup.package / library).relative_to(setup.venv)
-    assert command[0] == result.installed_path, "checked again where it is recorded"
+    assert Path(command[0]) == Path(result.installed_path), "checked again where it is recorded"
     assert command[1:3] == ["-I", "-c"]
     assert Path(command[-1]) == setup.package / library
     for name in ("LcCreate", "LcGetOption", "LcRead", "LcClose", "import memprocfs", "memprocfs.Vmm"):

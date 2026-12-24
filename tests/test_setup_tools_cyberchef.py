@@ -13,7 +13,6 @@ import io
 import json
 import os
 import re
-import resource
 import subprocess
 import sys
 import tarfile
@@ -440,6 +439,8 @@ MIB = 1024 * 1024
 
 def _under_limit(node: Path, limit_mib: int, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     """Run ``node`` with ``RLIMIT_DATA`` set to ``limit_mib`` and the V8 heap to half of it, as the worker will (ADR-0183)."""
+
+    import resource  # noqa: PLC0415 -- POSIX only; the callers are Linux only
 
     def limit() -> None:
         resource.setrlimit(resource.RLIMIT_DATA, (limit_mib * MIB, limit_mib * MIB))

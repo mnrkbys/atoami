@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict
 from atoami.core.image_files import (
     ImageOpenError,
     UnverifiedImageFileError,
+    close_container,
     compare_with_verified,
     open_container,
     opened_files,
@@ -155,9 +156,7 @@ class ImageSource:
         """Release the underlying container handle."""
         self._filesystems.clear()
         self._handles.clear()
-        close = getattr(self._container, "close", None)
-        if callable(close):
-            close()
+        close_container(self._container)
 
     def volumes(self) -> list[VolumeRef]:
         """Return the discovered volumes in deterministic enumeration order."""

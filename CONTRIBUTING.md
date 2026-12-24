@@ -30,6 +30,7 @@ CI runs the same checks, plus a scan for strings that must not be published
 `scripts/public_strings_allowlist.txt`; patterns that name an organization or a person stay out of the repository, in a private file given with `--private` or `PUBLIC_STRINGS_PRIVATE`) and gitleaks. To run them before each commit, install
 [pre-commit](https://pre-commit.com/) (`uv tool install pre-commit`) and run `pre-commit install`.
 CI has none of the external analysis tools, so a test that needs one skips itself.
+After a merge to `main`, a separate workflow runs the tests on Windows as well.
 Use a private temporary directory per test and avoid fixed ports and shared mutable state.
 Keep real case data and credentials out of fixtures.
 

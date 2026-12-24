@@ -29,6 +29,7 @@ from atoami.core.case import _sha256_for_path
 from atoami.core.integrity import sha256_of_file
 from atoami.core.operation_control import cancel_request_path, request_cancel
 from atoami.core.operation_log import operation_log_path
+from atoami.core.server_log import process_is_dead
 from atoami.runners import file_lock
 from atoami.runners.memory import adhoc_worker
 from atoami.runners.memory.adhoc import convert_adhoc_rows
@@ -199,13 +200,7 @@ def _pids(pidfile: Path) -> list[int]:
 
 
 def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return not process_is_dead(pid)  # not ``os.kill(pid, 0)``: on Windows that signals the process instead of asking
 
 
 def _gone(pidfile: Path) -> bool:

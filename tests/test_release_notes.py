@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,7 +16,8 @@ from tests.test_check_changelog import GOOD, checker
 
 NOTES_SCRIPT = Path(__file__).resolve().parents[1] / ".github" / "scripts" / "release-notes.sh"
 
-needs_bash = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+# On Windows ``bash`` is WSL's, which does not take Windows paths; the script runs in the release job, on Linux.
+needs_bash = pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
 
 
 def _git(root: Path, *args: str) -> None:

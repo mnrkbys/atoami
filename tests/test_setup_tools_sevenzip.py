@@ -8,6 +8,7 @@ Nothing is downloaded or started: the network and ``msiexec`` / ``7z i`` are sta
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
@@ -81,7 +82,7 @@ def test_linux_installs_7zz_and_the_license_and_records_it(tmp_path: Path, monke
 
     installed = tools_root / "sevenzip" / "26.06"
     assert sorted(path.name for path in installed.iterdir()) == ["7zz", "License.txt"]
-    assert (installed / "7zz").stat().st_mode & 0o100
+    assert os.name == "nt" or (installed / "7zz").stat().st_mode & 0o100  # no execute bit on Windows
     assert result.installed_path == (installed / "7zz").as_posix()
     assert _tools(config_path)["sevenzip"] == result.installed_path
     assert [argv[1:] for argv in host.argvs] == [["i"]]

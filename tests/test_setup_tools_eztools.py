@@ -12,6 +12,7 @@ verification of a file (which has its own tests) are replaced.
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import tarfile
 from datetime import UTC, datetime
@@ -182,7 +183,7 @@ def test_linux_installs_the_pinned_runtime_and_the_five_dlls(tmp_path: Path, hos
     assert [record.name for record in result.artifacts] == [*EZ_TOOL_NAMES, "dotnet-linux-x86_64"]
     assert result.artifacts[-1].version == "10.0.14"
     assert result.sources is None
-    assert (root / "dotnet" / "dotnet").stat().st_mode & 0o111 == 0o111
+    assert os.name == "nt" or (root / "dotnet" / "dotnet").stat().st_mode & 0o111 == 0o111  # no execute bit on Windows
     assert not any((tools_root / "_setup_work" / "eztools").iterdir())
 
 

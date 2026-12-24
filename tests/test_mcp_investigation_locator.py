@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -907,6 +908,8 @@ def test_a_table_that_cannot_be_trusted_right_now_is_not_a_change(tmp_path: Path
     _cite_file(investigation, "o1", "read_evidence_file", {"kind": "call"}, path="a.txt")
     table = integrity_table_path(case_dir, HOST, "file_collection-001")
     if damage == "unreadable":
+        if os.name == "nt":
+            pytest.skip("chmod does not take away the permission to read on Windows")
         table.chmod(0)
     elif damage == "garbage":
         table.write_text("{not json", encoding="utf-8")

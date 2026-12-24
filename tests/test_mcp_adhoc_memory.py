@@ -609,7 +609,7 @@ def _finish_locked(
     if rows is not None:
         path = adhoc_jobs.result_jsonl_path(case_dir, operation_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8", newline="\n")
     adhoc_jobs.update_job(
         case_dir,
         operation_id,

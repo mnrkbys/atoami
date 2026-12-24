@@ -7,10 +7,12 @@ from __future__ import annotations
 import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from atoami.atomic_io import read_text_with_retry
 from atoami.cli import main
 from atoami.core import case as case_module
 from atoami.core import manifest_lock as manifest_lock_module
@@ -22,7 +24,6 @@ from tests.test_extract_command import CASE_ID, HOST_ID, _extract_argv, _prepare
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
 
 INJECTED_ID = "file_collection-099"
 
@@ -300,3 +301,20 @@ class TestAnInputUnderTheDeletedHost:
 
         assert not evidence.exists()
         assert load_case_manifest(_manifest_path(cases_dir), base_dir=cases_dir).hosts == []
+
+
+def test_a_read_refused_while_the_file_is_replaced_is_tried_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows refuses the open while another process renames a new file over this one."""
+    path = tmp_path / "case.yaml"
+    path.write_text("x", encoding="utf-8")
+    refusals = [PermissionError(13, "Permission denied")] * 2
+    real = Path.read_text
+
+    def refused_twice(self: Path, *args: Any, **kwargs: Any) -> str:  # noqa: ANN401 -- the signature of read_text
+        if refusals:
+            raise refusals.pop()
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", refused_twice)
+
+    assert read_text_with_retry(path) == "x"

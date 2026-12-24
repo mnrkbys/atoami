@@ -194,8 +194,20 @@ class _InputWatcher:
             real_expose(link, original)
             self.routes.append("symlink" if link.is_symlink() else "copy")
 
+        real_named_input = hive_state.named_input
+
+        @contextmanager
+        def watched_named(hive: Path, logs: dict[str, Path], name: str = "hive") -> Iterator[Path]:
+            with real_named_input(hive, logs, name) as named:
+                # under the hive's own name, so a listing reads the same whichever path reached the tool
+                self.listings.append(sorted(entry.name.replace(name, hive.name, 1) for entry in named.parent.iterdir()))
+                yield named
+
         for module in modules:
-            monkeypatch.setattr(module, "tool_input", watched)
+            if hasattr(module, "tool_input"):
+                monkeypatch.setattr(module, "tool_input", watched)
+            else:
+                monkeypatch.setattr(module, "named_input", watched_named)
         monkeypatch.setattr(hive_state, "_expose", expose)
 
     def report(self, label: str) -> str:
@@ -205,7 +217,7 @@ class _InputWatcher:
 
 
 def _tool_input_modules() -> tuple[object, ...]:
-    """The modules whose ``tool_input`` the public paths use: the MCP query and the two Runners."""
+    """The modules that hand a hive to a tool: the MCP query and the two Runners."""
     from atoami.mcp import adhoc_registry  # noqa: PLC0415
     from atoami.runners.registry import amcache_parser, recmd  # noqa: PLC0415
 

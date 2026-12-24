@@ -464,7 +464,7 @@ def test_the_positions_are_written_as_one_json_line_each_and_given_as_a_file(tmp
         '{"file": "mem.raw", "file_offset": 4096}',
         '{"file": "日本 語.vmem", "file_offset": 8192}',
     ]
-    assert f"--strings-file={tmp_path}/strings.txt" in command
+    assert f"--strings-file={tmp_path / 'strings.txt'}" in command
 
 
 def test_an_invalid_request_cannot_build_a_command(tmp_path: Path) -> None:
@@ -501,7 +501,7 @@ def test_every_value_is_its_own_argv_element_after_the_analysis_startup(tmp_path
     inputs = MemoryInputs(image_path=Path("/evidence/mem.raw"), swap_paths=(None, Path("/evidence/pagefile.sys")))
     command = _command("windows.vadregexscan.VadRegExScan", {"pattern": "-not-an-option", "pid": [4, 8], "maxsize": 64}, tmp_path, inputs=inputs)
     assert command[:12] == [
-        "/venv/bin/vol",
+        str(Path("/venv/bin/vol")),
         "-q",
         "-p",
         command[3],

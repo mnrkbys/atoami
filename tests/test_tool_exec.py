@@ -493,7 +493,7 @@ def test_a_refused_stop_without_a_boundary_is_reported_rather_than_ignored(tmp_p
 
     # The job object is refused, not the whole boundary step: the tool still has to be
     # resumed, which is what an environment without job objects would also do.
-    monkeypatch.setattr(tool_exec, "_claim_process_tree", lambda _process: None)
+    monkeypatch.setattr(tool_exec, "_claim_process_tree", lambda _process, _memory_limit_bytes=None: None)
     patch_subprocess(monkeypatch, tool_exec, "run", _refused_taskkill)
     try:
         raised = _run_tool_bounded(
@@ -533,13 +533,13 @@ def test_the_tool_cannot_run_before_its_job_object_holds_it(tmp_path: Path, monk
     observed: dict[str, object] = {}
     real_claim = tool_exec._claim_process_tree
 
-    def _watch_then_claim(process: object) -> object:
+    def _watch_then_claim(process: object, memory_limit_bytes: int | None = None) -> object:
         # The barrier sits *before* the assignment, which is where the window was. A
         # tool free to run would have reached its first statement many times over by
         # the time the job is created.
         time.sleep(_STARTUP_GRACE_SECONDS)
         observed["ran_before_assignment"] = marker.exists()
-        return real_claim(process)
+        return real_claim(process, memory_limit_bytes)
 
     monkeypatch.setattr(tool_exec, "_claim_process_tree", _watch_then_claim)
 
@@ -561,11 +561,11 @@ def test_a_descendant_spawned_at_the_tool_s_first_instruction_is_still_stopped(t
     stop_path = tmp_path / "holder.stop"
     real_claim = tool_exec._claim_process_tree
 
-    def _pause_then_claim(process: object) -> object:
+    def _pause_then_claim(process: object, memory_limit_bytes: int | None = None) -> object:
         # The barrier goes where the escape used to fit: ahead of the assignment, long
         # enough that a running tool would certainly have spawned before the job exists.
         time.sleep(_STARTUP_GRACE_SECONDS)
-        return real_claim(process)
+        return real_claim(process, memory_limit_bytes)
 
     monkeypatch.setattr(tool_exec, "_claim_process_tree", _pause_then_claim)
     patch_subprocess(monkeypatch, tool_exec, "run", _refused_taskkill)

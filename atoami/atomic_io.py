@@ -87,6 +87,16 @@ def sync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
+def read_text_with_retry(path: Path) -> str:
+    """Read a UTF-8 file that :func:`replace_with_retry` rewrites: Windows can refuse the open while it is being replaced."""
+    for attempt in range(_REPLACE_ATTEMPTS - 1):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(_REPLACE_BACKOFF_SECONDS * (attempt + 1))
+    return path.read_text(encoding="utf-8")
+
+
 def replace_with_retry(tmp_path: Path, path: Path) -> None:
     for attempt in range(_REPLACE_ATTEMPTS):
         try:

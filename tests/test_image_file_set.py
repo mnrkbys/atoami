@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
 import struct
 import sys
 import threading
@@ -153,7 +154,7 @@ def test_a_changed_later_file_is_a_hash_mismatch_that_names_it(tmp_path: Path, m
     later = sorted(image_file_set(image))[1]
     _flip(later)
 
-    with pytest.raises(ValueError, match=rf"E_INPUT_HASH_MISMATCH: sha256 mismatch for {later}"):
+    with pytest.raises(ValueError, match=rf"E_INPUT_HASH_MISMATCH: sha256 mismatch for {re.escape(str(later))}"):
         verify_artifact_integrity(artifact, case_dir, "H")
 
 
@@ -454,6 +455,8 @@ def test_two_hard_links_to_one_file_are_two_members(tmp_path: Path) -> None:
     verified = verify_image_integrity(artifact, case_dir, "H")
     with open_image(image, covered=verified.files) as opened:
         assert opened._container.size == 2 * MIB  # noqa: SLF001 -- the size the reader presents is what the test is about
+        segments = list(opened._container._fhs)  # noqa: SLF001 -- Windows cannot remove a file while a handle to it is open
+    assert all(segment.closed for segment in segments)
     (tmp_path / "split.002").unlink()
 
     with pytest.raises(FileNotFoundError, match=r"E_INPUT_NOT_FOUND.*split\.002"):

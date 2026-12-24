@@ -11,6 +11,7 @@ password. Nothing here opens a job, a case or a process:
 from __future__ import annotations
 
 import re
+import sys
 import zlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
@@ -182,7 +183,7 @@ class Wanted:
 
     def take(self, item: dict[bytes, bytes]) -> bool:
         raw = item.get(b"Path")
-        return (self._default if raw is None else decode_name(raw, self._encoding)[0]) in self._paths
+        return (self._default if raw is None else shown_item_name(raw, self._encoding)[0]) in self._paths
 
 
 class Children:
@@ -305,6 +306,17 @@ class Listing:
         return None if value is None else value.decode("utf-8", "replace")
 
 
+#: Whether the 7-Zip that prints the listing is the Windows one, which puts ``\`` between the names of a path. Elsewhere a ``\``
+#: is part of a name.
+_WINDOWS = sys.platform == "win32"
+
+
+def shown_item_name(raw: bytes, encoding: str | None) -> tuple[str, str | None, bool]:
+    """:func:`decode_name` of a name in a listing, with ``/`` between the names of a path on every platform (06章「7-Zip」)."""
+    name, path_hex, exact = decode_name(raw, encoding)
+    return (name.replace("\\", "/") if _WINDOWS else name), path_hex, exact
+
+
 def decode_name(raw: bytes, encoding: str | None) -> tuple[str, str | None, bool]:
     """``(name, path_hex, exact)`` of a stored name (06章「名前の文字コード」).
 
@@ -383,7 +395,7 @@ def records(listing: Listing, *, input_name: str, name_encoding: str | None, loc
     rows = []
     for index, item in enumerate(listing.items):
         raw = item.get(b"Path") or default_name(input_name).encode("utf-8", "surrogateescape")
-        name, path_hex, _exact = decode_name(raw, name_encoding)
+        name, path_hex, _exact = shown_item_name(raw, name_encoding)
         kind = entry_type(item)
         zoned = zone_known(listing.format, item)
         modified = item.get(b"Modified")
@@ -406,7 +418,7 @@ def records(listing: Listing, *, input_name: str, name_encoding: str | None, loc
                 "crc": _text(item.get(b"CRC")),
                 "encrypted": item.get(b"Encrypted") == b"+",
                 "method": _text(item.get(b"Method")),
-                "link_target": decode_name(link, name_encoding)[0] if link else None,
+                "link_target": shown_item_name(link, name_encoding)[0] if link else None,
             }
         )
     return rows

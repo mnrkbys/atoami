@@ -160,7 +160,7 @@ def test_the_driver_and_the_readers_agree_on_the_page_size() -> None:
 
 def _table(tmp_path: Path, *lines: str) -> Path:
     path = tmp_path / "owners.tsv"
-    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n")
     return path
 
 

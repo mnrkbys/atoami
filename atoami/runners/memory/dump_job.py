@@ -93,7 +93,8 @@ def output_size(directory: Path) -> int:
                         pending.append(entry.path)
                     else:
                         try:
-                            total += entry.stat(follow_symlinks=False).st_size
+                            # Not ``entry.stat``: on Windows the directory listing can hold the old size of a file still being written.
+                            total += os.stat(entry.path, follow_symlinks=False).st_size  # noqa: PTH116
                         except FileNotFoundError:
                             continue
         except FileNotFoundError:

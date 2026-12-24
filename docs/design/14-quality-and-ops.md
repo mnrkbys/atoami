@@ -3646,3 +3646,9 @@ ADR-0268の変更を検証する。契約の正本は8章「Hayabusaの起動（
 | HBD-014 | MCP: ADR-0267より前のストア（`target_resource`等の列が無い）と新しいストアを合わせて、`fields`を省いた`query_records`と`query_by_intent`。同じ列を`fields`・`where`・`group_by`に指定する | 省略時はエラーにならない。古いストアの行は無い列のキーを持たず、新しいストアの行は7列のキーをすべて持つ（値が無ければ`null`）。`applied_fields`は、古いストアだけでも混在でも`default_fields`の全列を含む。指定すると`E_QUERY_STORE_OUTDATED` |
 | HBD-013 | 実際のHayabusa（手、リポジトリ外）: 同じEVTXから両方のRunnerで解析する | 同じレコードの7列が一致する |
 
+
+## 14.97 CIのWindowsでの全テスト
+
+Linuxの`ci.yml`に加え、`.github/workflows/windows.yml`が`windows-2025`のランナーとPython 3.13で全テスト（外部ツールなし）を走らせる。`main`へのpush（マージ後）と手動の実行だけで動き、pull requestでは動かさず、必須のチェックにもしない。
+
+ランナーは管理者の権限で動くため、実機の通常の権限ではskipするシンボリックリンクのテストも走り、実機と違う結果になり得る。
