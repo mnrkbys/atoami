@@ -99,8 +99,8 @@ Microsoft Defender or another antivirus product may detect files that AtoAmi
 handles, and may quarantine them.
 
 - **Tools and their dependencies.** During setup on Windows, Defender has
-  detected a temporary file of `pypykatz` (a Volatility dependency) in the uv
-  cache, and the compiled YARA Forge rules (`core.yarc`) that setup writes under
+  detected a temporary file of [`pypykatz`](https://github.com/skelsec/pypykatz) (a Volatility dependency) in the uv
+  cache, and the compiled [YARA Forge](https://github.com/YARAHQ/yara-forge) rules (`core.yarc`) that setup writes under
   `%TEMP%` to check them. See the detected path under Windows Security > Virus &
   threat protection > Protection history, and whether setup failed. A detection
   of a temporary file does not mean that an installed tool is damaged. Do not
