@@ -1431,8 +1431,16 @@ YARAの規則でファイルを走査し、一致を行として返す。実行�
 - `relaxed_re_syntax`は`--relaxed-re-syntax`を付ける。YARA-Xは正規表現の書式に従来のYARAより厳しく、古い規則がそのままでは通らないことがあるためである
 - モジュールへ外部のデータを渡す引数（`--module-data`）・外部変数（`--define`）・スレッド数等は公開しない
 - ワーカーは次の順に`yr`を起動する
-  1. `yr compile`で`rules.yar`（`rule_set`ではその規則のファイル）をコンパイルし、ジョブディレクトリの`rules.yarc`へ書く。失敗すれば`E_ADHOC_RULES_INVALID`で終え、`yr`の標準エラーの先頭2000文字を終了記録の`message`に残す（`get_operation_status`の`message`で読める）。規則の誤りを、ツールの実行の失敗と区別して返すためである
+  1. `yr compile`で`rules.yar`（`rule_set`ではその規則のファイル）をコンパイルし、ジョブディレクトリの`rules.yarc`へ書く。失敗すれば`E_ADHOC_RULES_INVALID`で終え、`yr`の標準エラーの先頭2000文字を終了記録の`message`に残す（`get_operation_status`の`message`で読める）。規則の誤りを、ツールの実行の失敗と区別して返すためである。`yr`はファイルを開けないときも規則の誤りと同じ終わり方をするため、下の「規則のファイルが消えた・開けない」を先に確かめる
   2. `yr scan --compiled-rules --output-format ndjson --print-strings --print-tags --print-meta --disable-console-logs`で、コンパイルした規則と対象のファイルを渡す。`relaxed_re_syntax`は手順1のコンパイルに付ける
+
+**規則のファイルが消えた・開けない。** 規則には検出する対象の文字列が並ぶため、アンチウイルスがマルウェアとみなして取り除く・開けなくすることがある。ワーカーは、次の時点で自分が書いたファイルを1バイト読めるかを確かめ、読めなければ`E_TOOL_EXEC_FAILED`で終える。`message`はファイル名（パスは書かない）と、消えたか開けないこと、アンチウイルスが原因の可能性があることを書く。原因は断定しない。
+
+- `yara_x.scan`: `rules`の依頼で`yr compile`が規則を拒んだとき（`rules.yar`）。コンパイルの後（`rules.yarc`。`rule_set`ではSHA-256を取る読み出しそのもので確かめる）。`yr scan`が失敗したとき（`rules.yarc`）
+- `memprocfs.yara`: `rules.yar`を書いた後（`rule_set`ではSHA-256を取る読み出しそのもの）。走査が失敗したとき（`rules.yar`。「MemProcFSが規則を読めない」より先に確かめる）
+
+読めることを確かめた場合の`E_ADHOC_RULES_INVALID`は変わらない。`rule_set`の`yr compile`が失敗し、規則のファイルに開けないものがあれば`E_ADHOC_TOOL_UNAVAILABLE`とし、集まりの名前と同じ可能性を書く。`memprocfs.yara`が規則のファイルを読んで失敗した場合も同じである。
+
 - 行は、一致した規則の、一致した文字列ごとに1行とする。文字列の一致を持たない規則（条件だけで一致した規則）は、`pattern`・`offset`・`match`を欠けた値とした1行になる
 
 | 列        | 型      | 内容                                                                                   |

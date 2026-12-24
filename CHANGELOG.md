@@ -30,6 +30,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   the `files_loaded_total` field and the `W_QUERY_FILES_LOADED_FILTERED` warning
   are gone; `_truncated` and `array_offset` handle long arrays as for any other
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
+- When a YARA rules file that a scan wrote is gone or cannot be opened, for example
+  because antivirus software removed or blocked it, `yara_x.scan` and
+  `memprocfs.yara` now say so (`E_TOOL_EXEC_FAILED`) instead of reporting invalid
+  rules or an internal error.
 
 ### Removed
 

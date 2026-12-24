@@ -90,6 +90,8 @@ from atoami.runners.memory.adhoc import (
     build_dump_command,
     convert_adhoc_rows,
     read_coverage_file,
+    require_job_file,
+    sha256_of_job_file,
     typedjsonl_records,
     unowned_string_record,
     validate_strings_files,
@@ -1083,16 +1085,34 @@ def _write_memprocfs_rules(rules_path: Path, args: dict[str, Any], stored: dict[
     """
     rule_files = yara_rule_sets.rule_files(Path(stored["path"])) if stored is not None else []
     if stored is not None and not rule_files:
-        msg = f"the rule files of rule set {stored['name']!r} are not on this server"
+        msg = f"the rule files of rule set {stored['name']!r} are not on this server (antivirus software may have removed them)"
         raise AdhocJobFailure(_E_ADHOC_TOOL_UNAVAILABLE, msg)
-    text = memprocfs_yara.rules_text(args, rule_files)
+    try:
+        text = memprocfs_yara.rules_text(args, rule_files)
+    except OSError:
+        # Only a rule set's files are read here: the request's own rules are in ``args``.
+        name = stored["name"] if stored is not None else None
+        msg = f"a rule file of rule set {name!r} cannot be opened; antivirus software may have removed or blocked it"
+        raise AdhocJobFailure(_E_ADHOC_TOOL_UNAVAILABLE, msg) from None
     if stored is not None and memprocfs_yara.contains_include(text):
         msg = f"rule set {stored['name']!r} holds the text 'include', which memprocfs.yara cannot run: the one file it is given must be what the recorded hash describes"
         raise AdhocJobFailure(_E_ADHOC_RULES_INVALID, msg)
     # Written as it is hashed: MemProcFS is given this file, and the rule set's own files may change after the scan.
     rules_path.write_bytes(text.encode("utf-8"))
-    if stored is not None:
-        state.rule_set_sha256 = sha256_of_file(rules_path)
+    if stored is None:
+        require_job_file(rules_path)
+    else:
+        state.rule_set_sha256 = sha256_of_job_file(rules_path)
+
+
+def _check_memprocfs_rules_failure(exc: RuntimeError, rules_path: Path, stored: dict[str, Any] | None) -> None:
+    """Name the failures of the driver's scan that are about ``rules.yar``; any other one is the caller's to raise."""
+    if str(exc).startswith("E_TOOL_EXEC_FAILED:"):
+        require_job_file(rules_path)
+    if memprocfs_yara.RULES_NOT_LOADED_MARK in str(exc):
+        # No diagnostic is returned: MemProcFS gives none, and what it would say names the server's paths.
+        msg = f"MemProcFS could not load the rules of {'rule set ' + repr(stored['name']) if stored is not None else 'the request'}; check them"
+        raise AdhocJobFailure(_E_ADHOC_RULES_INVALID, msg) from None
 
 
 def _execute_memprocfs_yara(  # noqa: PLR0913 -- the job's coordinates, the resolved tool config, and the two limits
@@ -1157,10 +1177,7 @@ def _execute_memprocfs_yara(  # noqa: PLR0913 -- the job's coordinates, the reso
             command, tool_name=f"{memprocfs_yara.TOOL}", consume=consume, timeout_seconds=timeout_seconds, timeout_error_code="E_ADHOC_TIMEOUT"
         )
     except RuntimeError as exc:
-        if memprocfs_yara.RULES_NOT_LOADED_MARK in str(exc):
-            # No diagnostic is returned: MemProcFS gives none, and what it would say names the server's paths.
-            msg = f"MemProcFS could not load the rules of {'rule set ' + repr(stored['name']) if stored is not None else 'the request'}; check them"
-            raise AdhocJobFailure(_E_ADHOC_RULES_INVALID, msg) from None
+        _check_memprocfs_rules_failure(exc, rules_path, stored)
         raise
     if matches >= min(max_results, memprocfs_yara.MAX_RESULTS_LIMIT):
         # MemProcFS stops at the number of matches it was asked for, so one that reached it may have left more unfound.
