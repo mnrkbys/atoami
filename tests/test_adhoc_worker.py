@@ -29,6 +29,7 @@ from atoami.core.case import _sha256_for_path
 from atoami.core.integrity import sha256_of_file
 from atoami.core.operation_control import cancel_request_path, request_cancel
 from atoami.core.operation_log import operation_log_path
+from atoami.core.server_log import process_is_dead
 from atoami.runners import file_lock
 from atoami.runners.memory import adhoc_worker
 from atoami.runners.memory.adhoc import convert_adhoc_rows
@@ -129,8 +130,6 @@ def _case(tmp_path: Path, root: Path) -> Path:
 def _fake_vol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plan: dict[str, Any]) -> Path:
     """The stub as a real tool the worker starts directly: a shebang script on POSIX, a launcher naming the interpreter on Windows."""
     script = tmp_path / "fake-vol.py"
-    if os.name == "nt":
-        pytest.skip("the stand-in is a script with a shebang, which Windows does not start")
     script.write_text(f"#!{sys.executable}\n{_FAKE_VOL.replace('HEADER', json.dumps(HEADER))}", encoding="utf-8")
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
@@ -201,13 +200,7 @@ def _pids(pidfile: Path) -> list[int]:
 
 
 def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return not process_is_dead(pid)  # not ``os.kill(pid, 0)``: on Windows that signals the process instead of asking
 
 
 def _gone(pidfile: Path) -> bool:

@@ -473,13 +473,12 @@ def test_a_job_that_did_not_fail_on_its_recipe_has_no_tool_error(tmp_path: Path)
     assert _status_tool_error(context, operation_id) is None
 
 
-@pytest.mark.skipif(os.name == "nt", reason="puts the install directory into a regular expression, and a Windows path is not one")
 def test_the_sentence_quotes_the_request_but_not_the_server_s_paths_or_the_stack(tmp_path: Path) -> None:
     """CCF-007 (the user accepts that the sentence can quote an input or an argument): a regular expression that is wrong is quoted back whole; a
     server path in it (here the install directory, as the start of the pattern) becomes ``<cyberchef>``; the stack and Node.js's own diagnostics
     stay in the standard error file."""
     _, directory = installed()  # type: ignore[misc]
-    recipe = [{"op": "Find / Replace", "args": [{"option": "Regex", "string": f"{directory}(unclosed"}, "x", True, False, True, False]}]
+    recipe = [{"op": "Find / Replace", "args": [{"option": "Regex", "string": f"{directory.as_posix()}(unclosed"}, "x", True, False, True, False]}]
     context, case_dir, operation_id, result = _bake(tmp_path, _value(recipe, b"abc"))
 
     assert result.error_code == "E_TOOL_EXEC_FAILED"
@@ -492,6 +491,7 @@ def test_the_sentence_quotes_the_request_but_not_the_server_s_paths_or_the_stack
     assert "Invalid regular expression" in tool_error
     assert "(unclosed" in tool_error  # the rest of the pattern is CyberChef's own sentence
     assert str(directory) not in tool_error
+    assert directory.as_posix() not in tool_error
     assert "<cyberchef>" in tool_error
     assert "    at " not in tool_error
     assert "node:internal" not in tool_error

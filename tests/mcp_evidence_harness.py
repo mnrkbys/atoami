@@ -16,6 +16,7 @@ from atoami.cli import main
 from atoami.core.case import _sha256_for_path
 from atoami.core.integrity import record_integrity_table, scan_tree, tree_sha256
 from atoami.mcp.access_log import access_log_path
+from tests.fake_tool import python_script_launcher
 from tests.installed_tools import configured_tool
 from tests.mcp_harness import make_context, write_case
 
@@ -211,8 +212,6 @@ def install_fake_recmd(  # noqa: PLR0913 -- what the stand-in prints, how slow i
     import stat  # noqa: PLC0415
     import sys  # noqa: PLC0415
 
-    if os.name == "nt":
-        pytest.skip("the stand-in is a script with a shebang, which Windows does not start")
     tools = tmp_path / "fake-tools"
     tools.mkdir(parents=True, exist_ok=True)
     log = tools / "calls.jsonl"
@@ -221,14 +220,17 @@ def install_fake_recmd(  # noqa: PLR0913 -- what the stand-in prints, how slow i
     if version_text is not None:
         config["version_text"] = version_text
     (tools / "fake_recmd.json").write_text(json.dumps(config), encoding="utf-8")
-    script = tools / ("RECmd.dll" if as_dll else "RECmd")
+    windows = os.name == "nt"  # no shebang there: the interpreter is named by a batch file
+    script = tools / ("RECmd.dll" if as_dll else "RECmd.py" if windows else "RECmd")
     body = _fake_recmd_source()
     script.write_text(body if as_dll else f"#!{sys.executable}\n{body}", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    if windows and not as_dll:
+        script = python_script_launcher(script)
     lines = [f"tools:\n  recmd: {script}\n"]
     if as_dll:
-        dotnet = tools / "dotnet"
-        dotnet.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+        dotnet = tools / ("dotnet.bat" if windows else "dotnet")
+        dotnet.write_text(f'@echo off\r\n"{sys.executable}" %*\r\n' if windows else f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
         dotnet.chmod(dotnet.stat().st_mode | stat.S_IEXEC)
         lines.append(f"  dotnet: {dotnet}\n")
     tools_config = tools / "tools.yaml"
