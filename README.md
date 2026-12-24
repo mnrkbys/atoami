@@ -283,9 +283,10 @@ in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
 #### Save and reopen an investigation
 
 When you ask for an initial, partial, consolidated or final report, the skill
-saves the full report with its sources in the case by default. It tells you
-where it will save the report before investigating. Say “do not save” to opt
-out. Individual questions and follow-up answers stay in the conversation
+saves the full report with its sources in the case by default. To opt out, include “do not
+save” in your request. The skill announces its plan and continues without
+waiting for a reply. Your client may omit intermediate messages.
+Individual questions and follow-up answers stay in the conversation
 unless you request a detailed record. Ask for a consolidated report in the
 same conversation to include those answers in the next version.
 
@@ -301,9 +302,10 @@ answer as well, ask for a detailed record from the start:
 $forensic-triage Investigate case demo using atoami. Keep a detailed investigation record, including follow-up questions and answers.
 ```
 
-The skill confirms each saved report with its investigation ID and report
-number. If it cannot confirm publication, it gives you the redacted report
-in the conversation and explains what failed. Earlier updates, including
+The first line of the final response gives the save status. For a saved
+report it includes the case, investigation ID and report number. If the
+skill cannot confirm publication, it explains why and gives you the full
+redacted report in the conversation. Earlier updates, including
 individual sections of an unfinished report, may still be in the case.
 
 A new conversation, or another client, can read the record through an atoami
