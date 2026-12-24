@@ -41,7 +41,7 @@ When updating from 2026.12.0a1:
   planted in a system folder. The `files_loaded_filter` argument, the
   `mcp.query.files_loaded` configuration in `mcp.yaml`, the `files_loaded_total` field
   and the `W_QUERY_FILES_LOADED_FILTERED` warning are gone
-  ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
+  ([ADR-0273](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0273-return-every-files-loaded-entry.md)).
 - When a YARA rules file that a scan wrote is gone or cannot be opened, for example
   because antivirus software removed or blocked it, `yara_x.scan` and
   `memprocfs.yara` now say so (`E_TOOL_EXEC_FAILED`) instead of reporting invalid
