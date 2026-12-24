@@ -43,7 +43,7 @@ Windowsのメモリイメージ（`memory_dir`）を、解析済みのCapability
 
 ## 読むときの注意
 
-- スレッド・プロセスの時刻に1600年代の値が出るのは、時刻が設定されていないことを表す（例: 実行中のスレッドの終了時刻）
+- 終了していないスレッドの終了時刻は無い（プラグインが返す1601年より前の日時は時刻なしにする）
 - 同時に動かせるVolatilityのアドホックジョブの数には、解析と書き出しを合わせてケースごとの上限がある（既定2）。`E_ADHOC_JOB_LIMIT`なら、先のジョブの完了を`get_operation_status`で待つ
 - アドレスの列（`start_vpn`・`end_vpn`等）は`where`で数値として比べられる。`start_vpn`が`lte` X かつ`end_vpn`が`gte` X で、アドレスXを含む領域を引ける
 - `failed`のCapability（`get_case_status`）は、そのイメージで失敗したもの（VolatilityのプラグインもMemProcFSのCSVもある）。どのRunnerのタスクかは、`get_case_status`の`results`をホスト・アーティファクト・Capability・Runnerの順にたどって見分け、そのタスクの`error_code`・`retryable`を読む。`retryable`が偽なら、再試行する前に原因を調べる（ツールの設定を直した後などは、同じ入力でも通ることがある）

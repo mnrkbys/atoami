@@ -11,17 +11,45 @@ plugin with no rows still declares its columns. Every following line is
 ``{"depth": <1 for the top level>, "values": [...]}`` in depth-first order. A value is a JSON
 scalar, or ``{"absent": "<UnreadableValue|UnparsableValue|NotApplicableValue|NotAvailableValue>"}``
 for a value Volatility could not provide. Dates keep their time zone, bytes are lowercase hex.
+
+Loading this file also replaces Volatility's FILETIME conversion, whose result depends on the host: on Windows
+``datetime.fromtimestamp`` rejects every date before 1970, on Linux it returns them (ADR-0275).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import inspect
 import json
 import sys
 
 from volatility3.cli import text_renderer
 from volatility3.framework import interfaces, renderers
-from volatility3.framework.renderers import format_hints
+from volatility3.framework.renderers import conversion, format_hints
+
+_UNIX_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+#: Seconds from 1601-01-01, where FILETIME starts, to the Unix epoch.
+_FILETIME_TO_UNIX_SECONDS = 11644473600
+
+
+def _wintime_to_datetime(wintime: int) -> object:
+    """``conversion.wintime_to_datetime`` with the arithmetic done here, so that every host gives the same result."""
+    seconds = wintime // 10_000_000
+    if seconds == 0:
+        return renderers.NotApplicableValue()
+    try:
+        return _UNIX_EPOCH + dt.timedelta(seconds=seconds - _FILETIME_TO_UNIX_SECONDS)
+    except OverflowError:
+        return renderers.UnparsableValue()
+
+
+# A Volatility whose function takes other arguments must not be patched blindly: the renderer then fails to load.
+# A renamed or removed function fails the same way, on the lookup.
+if list(inspect.signature(conversion.wintime_to_datetime).parameters) != ["wintime"]:
+    msg = "volatility3's conversion.wintime_to_datetime has changed; review the replacement in typedjsonl.py"
+    raise ImportError(msg)
+# Plugins look the function up on the module when they run, after the plugin directory has been loaded.
+conversion.wintime_to_datetime = _wintime_to_datetime
 
 
 def _type_name(column_type: object) -> str:

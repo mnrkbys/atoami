@@ -124,7 +124,7 @@ class VolatilityRunner(ChildTableRunner):
     #: Version 2: the page-file numbers come from the kernel's table.
     #: Version 4: a capability whose rows hold two or more times keeps them as child rows (ADR-0082).
     #: Version 5: a time of a year below 1000 is written with four digits.
-    runner_version = 5
+    runner_version = 6
 
     def _merge_records(self, *, normalized_db_path: Path, incoming: Iterable[dict[str, Any]], context: RunContext) -> None:
         """Merge into the parent/child tables of a pattern-B capability, into flat ``records`` for the rest."""
