@@ -99,8 +99,8 @@ Microsoft Defender or another antivirus product may detect files that AtoAmi
 handles, and may quarantine them.
 
 - **Tools and their dependencies.** During setup on Windows, Defender has
-  detected a temporary file of `pypykatz` (a Volatility dependency) in the uv
-  cache, and the compiled YARA Forge rules (`core.yarc`) that setup writes under
+  detected a temporary file of [`pypykatz`](https://github.com/skelsec/pypykatz) (a Volatility dependency) in the uv
+  cache, and the compiled [YARA Forge](https://github.com/YARAHQ/yara-forge) rules (`core.yarc`) that setup writes under
   `%TEMP%` to check them. See the detected path under Windows Security > Virus &
   threat protection > Protection history, and whether setup failed. A detection
   of a temporary file does not mean that an installed tool is damaged. Do not
@@ -414,12 +414,12 @@ vulnerability privately, follow the [security policy](SECURITY.md).
 
 [Mecha Hayabusa](https://github.com/Yamato-Security/mecha-hayabusa) informed
 the investigation workflow and report structure. We also studied
-[REA](https://github.com/morluto/rea), dissect.target, Hindsight, NTFS Log Tracker,
-libscca, libfwsi, yarp, Plaso, KAPE and Velociraptor.
+[REA](https://github.com/morluto/rea), [dissect.target](https://github.com/fox-it/dissect.target), [Hindsight](https://github.com/RyanDFIR/hindsight), [NTFS Log Tracker](https://sites.google.com/site/forensicnote/ntfs-log-tracker),
+[libscca](https://github.com/libyal/libscca), [libfwsi](https://github.com/libyal/libfwsi), [yarp](https://github.com/msuhanov/yarp) and [Plaso](https://github.com/log2timeline/plaso).
 
 Thanks to the maintainers of the tools and rules used in analysis, including
-Hayabusa, evtx_dump, EZ Tools, Volatility 3, MemProcFS, YARA-X, YARA Forge,
-capa, FLOSS, Detect It Easy, CyberChef, Speakeasy, 7-Zip, pstrings and ripgrep.
+[Hayabusa](https://github.com/Yamato-Security/hayabusa), [evtx_dump](https://github.com/omerbenamram/evtx), [EZ Tools](https://ericzimmerman.github.io/), [Volatility 3](https://github.com/volatilityfoundation/volatility3), [MemProcFS](https://github.com/ufrisk/MemProcFS), [YARA-X](https://github.com/VirusTotal/yara-x), [YARA Forge](https://github.com/YARAHQ/yara-forge),
+[capa](https://github.com/mandiant/capa), [FLOSS](https://github.com/mandiant/flare-floss), [Detect It Easy](https://github.com/horsicq/Detect-It-Easy), [CyberChef](https://github.com/gchq/CyberChef), [Speakeasy](https://github.com/mandiant/speakeasy), [7-Zip](https://www.7-zip.org/), [pstrings](https://github.com/mnrkbys/pstrings) and [ripgrep](https://github.com/BurntSushi/ripgrep).
 See the [setup manifest](config/setup-tools.yaml) for upstream sources.
 
 Public training materials used in evaluation included:
