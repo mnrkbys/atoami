@@ -11,7 +11,7 @@ ADR-0082 keeps memory time values as Volatility returns them, including a thread
 - The same image gave different results by host. `windows.threads` had 4,280 records on Linux and 2,326 on Windows, `windows.thrdscan` 4,226 and 2,292. Volatility converts with `datetime.fromtimestamp`, which on Windows rejects every date before 1970.
 - The value is not a time. In a 4 GiB Windows image, every thread that was not terminated (1,954 of 2,142 listed, 1,934 of 2,115 scanned) held a value with the high bit set in `ExitTime`, shaped like a kernel address. Read as a signed number it becomes a date in 1600. Every terminated thread held a time of the day of the capture.
 
-In the four `ntkrnlmp` symbol files looked at, `_ETHREAD.ExitTime` and `_ETHREAD.KeyedWaitChain` (a `_LIST_ENTRY`) share an offset, so before a thread ends the field reads as a kernel address. Volatility's `ETHREAD.get_exit_time` converts it without checking whether the thread has ended. A kernel address has its highest bit set on x64, and by the same reasoning on x86, where both halves of the list entry are at or above `0x80000000`; no x86 image was examined.
+In all six `_ETHREAD` layouts looked at in `ntkrnlmp` symbol files (five x64, one x86), `_ETHREAD.ExitTime` and `_ETHREAD.KeyedWaitChain` (a `_LIST_ENTRY`) share an offset, so before a thread ends the field reads as a kernel address. Volatility's `ETHREAD.get_exit_time` converts it without checking whether the thread has ended. A kernel address has its highest bit set on x64, and by the same reasoning on x86, where both halves of the list entry are at or above `0x80000000`; no x86 image was examined.
 
 The catalog already described a running thread as having no exit time.
 
