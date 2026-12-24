@@ -2512,7 +2512,7 @@ ACO-001〜ACO-006・ACO-008〜ACO-011はCIで実行する。ACO-007はWindowsの
 | ESN-006 | 同じ出力ディレクトリに、長い名前のファイル（`EXPAND.EXE-B4BCC1B9.pf`）と、その短い名前と同じ名前の空のファイル（`EXPAND~1.PF`）がある | 長い名前のファイルだけが抽出され、抽出は成功する。名前の順を入れ替えても結果は同じ |
 | ESN-007 | 実データ（リポジトリ外）: `Lenovo ThinkPad.E01`を既定のプロファイルで抽出する。Linux（ext4）と、Windowsのシステムボリューム（短い名前を作る）の上のケース | どちらも成功し、外れるファイルは同じ（`prefetch_dir` 37件・`browser_dir` 156件）。Windowsで`E_EXTRACT_PROFILE_INVALID`にならない |
 
-ESN-001〜ESN-006はCIで実行する。ESN-007は実データで手で確かめる。
+ESN-001〜ESN-006はCIで実行する。ESN-007は実データで手で確かめる。2026-12-24にWindows 11（10.0.26200、コミット`a894526c`）で確かめ、抽出は成功した。外れた195件（`prefetch_dir` 37件、ほか158件）はLinuxの`--dry-run`と一覧まで一致した。
 
 ## 14.44 未確保領域の文字列のテスト方針
 
@@ -3238,7 +3238,7 @@ ADR-0208の変更を検証する。MemProcFSの実物を要する観点（MPF-02
 | MPF-026 | 駆動スクリプトの`leechcore`の読み込み: ライブラリの読み込みが`OSError`で失敗する構成（代用）で`--output-dir`と`scan`を起動する | どちらも非0で終わり、標準エラー出力が読み込みの失敗の原因（ライブラリ名を含む）を示す。`vmmpyc`が無いというメッセージにはならない |
 | MPF-032 | 長いパス: `hibr://file=<パス>`が259バイトと260バイトの休止状態の主イメージの`run`と`memprocfs.yara` | 260バイト以上はMemProcFSを起動せず`E_INPUT_INVALID`でタスク・ジョブが失敗し、259バイトは起動する |
 | MPF-033 | `memprocfs.yara`の`rules.yar`が消えた・開けない: 書いた直後、駆動スクリプトが規則を読めずに終わったとき | `E_TOOL_EXEC_FAILED`で、`message`がファイル名とアンチウイルスの可能性を示し、パスを含まない |
-| MPF-029 | 実物（Windows x64。未実施）: `setup-tools install --tool memprocfs`の後、`run`で`mpfs_*`と、休止状態ファイルの`binary_strings` | 導入でき、解析と読み出しが完了する |
+| MPF-029 | 実物（Windows x64）: `setup-tools install --tool memprocfs`の後、`run`で`mpfs_*`と、休止状態ファイルの`binary_strings` | 導入でき、解析と読み出しが完了する。2026-12-24にWindows 11（10.0.26200、コミット`a894526c`）で確かめた。CLIENT-02の`mpfs_*`と別の機器の`hiberfil.sys`の`binary_strings`が完了し、Linuxとの件数の差は`mpfs_findevil`の1件（603と602）だけだった |
 | MPF-030 | 駆動スクリプトの`hibernation`（代用のLeechCore）: 大きさ、`--read`、`LcCreate`の失敗、途中の`LcRead`の失敗。パスが長く`hibr://file=<パス>`が260バイト以上の`binary_strings`の入力 | 構造体の版と指定を渡して開き、大きさ（ページに切り上げ）か、全域のバイトだけを標準出力へ書く。失敗は非0で終わり、途中で成功扱いにしない。長いパスは長さを理由に展開の失敗とする |
 | MPF-031 | 実物（リポジトリ外。Linux）: Owlの`hiberfil.sys`の全域を`hibernation`で読み、`leechcorepyc`で読んだ値と1 MiBごとのハッシュで比べる（切り替えのとき） | すべて一致する（2026-12-01の実測: 11,256塊が一致） |
 
