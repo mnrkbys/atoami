@@ -152,7 +152,7 @@
 
 #### EZ Toolsの導入
 
-WindowsもLinuxも、lockが指す`<Tool>.zip`を直接取得し、作業ディレクトリのstagingへ展開して署名を検証したうえで、`<tools_root>/eztools/net/`へ配置する。`<Tool>.zip`はSHA-256で固定しない（ADR-0046）。Windowsで`Get-ZimmermanTools`（PowerShell）を実行することはない。取得するのは、Runnerが用いるRECmd・LECmd・JLECmd・MFTECmd・AmcacheParserと、Windowsのみ加えてPECmdである。WindowsとLinuxの`<Tool>.zip`は同じファイルで、`<Tool>.exe`と`<Tool>.dll`を併せて持つ。展開すると`net/LECmd.exe`・`net/RECmd/RECmd.exe`のように、`tools.*`が指す配置になる。Windowsの.NETランタイム（.NET 10）は利用者が導入したものを使う。`setup-tools`は導入しないが、RECmdのバッチ同期で起動できるかを確かめ、.NETが見つからなければ止めて入手先を示す（下記の手順5、ADR-0118・ADR-0211）。Linuxでも同じ同期で、導入したランタイムがツールの求める版を満たすかを確かめる（下記の手順6）。設定キーは5章「EZ ToolsのLinuxでの実行」を正本とする。
+WindowsもLinuxも、lockが指す`<Tool>.zip`を直接取得し、作業ディレクトリのstagingへ展開して署名を検証したうえで、`<tools_root>/eztools/net/`へ配置する。`<Tool>.zip`はSHA-256で固定しない（ADR-0046）。Windowsで`Get-ZimmermanTools`（PowerShell）を実行することはない。取得するのは、Runnerが用いるRECmd・LECmd・JLECmd・MFTECmd・AmcacheParserである。WindowsとLinuxの`<Tool>.zip`は同じファイルで、`<Tool>.exe`と`<Tool>.dll`を併せて持つ。展開すると`net/LECmd.exe`・`net/RECmd/RECmd.exe`のように、`tools.*`が指す配置になる。Windowsの.NETランタイム（.NET 10）は利用者が導入したものを使う。`setup-tools`は導入しないが、RECmdのバッチ同期で起動できるかを確かめ、.NETが見つからなければ止めて入手先を示す（下記の手順5、ADR-0118・ADR-0211）。Linuxでも同じ同期で、導入したランタイムがツールの求める版を満たすかを確かめる（下記の手順6）。設定キーは5章「EZ ToolsのLinuxでの実行」を正本とする。
 
 Windowsは次の順に処理する。
 
@@ -161,17 +161,17 @@ Windowsは次の順に処理する。
 3. **展開。** `net/RECmd/`が既にあれば取り除き（失敗すればここで止まる）、そのうえで検証済みのstagingの内容を`net/`へ配置する
 4. **検証。** 6つの`<Tool>.exe`が存在すること
 5. **RECmdのバッチ同期と.NETの確認。** `RECmd.exe --sync`を実行する。.NETのホスト（`RECmd.exe`自身）が、.NETが見つからない（終了コード`0x80008083`）または対応する版のランタイムが無い（`0x80008096`）として終了した場合は、`E_SETUP_DOTNET_NOT_FOUND`で止まる（ADR-0211）。終了コードは32ビットの値として比べる。メッセージには、`RECmd/RECmd.runtimeconfig.json`の`framework`の名前と版（現在は`Microsoft.NETCore.App` 10.0.0）、入手先`https://dotnet.microsoft.com/download/dotnet/<主版>.0`、導入した後に`setup-tools install --tool eztools`（または`update`）をもう一度実行すること、および.NETのホストの出力を含める。止まるときは、配置したツールと`config/tools.yaml`を実行前へ戻す（初回なら何も残さない）。それ以外の0でない終了は`E_SETUP_RECMD_SYNC_FAILED`で止まり、同じく戻す
-6. **記録。** `tools.pecmd`・`tools.recmd`・`tools.lecmd`・`tools.jlecmd`・`tools.mftecmd`・`tools.amcache_parser`（各`.exe`）を1回の更新で記録する
+6. **記録。** `tools.recmd`・`tools.lecmd`・`tools.jlecmd`・`tools.mftecmd`・`tools.amcache_parser`（各`.exe`）を1回の更新で記録する
 
 Linuxは次の順に処理する。
 
 1. **ICUの確認。** 共有ライブラリ`libicuuc`が動的リンカから見えなければ、何も取得せず`E_SETUP_ICU_NOT_FOUND`で止める。メッセージには導入すべきパッケージ（Ubuntu 26.04では`libicu78`）と、他の配布物での名前の調べ方を含める。ICUを使わないモードへは切り替えない。この確認は、他のツールのOS要件と一緒に、コマンドの先頭で、lockの確認（`E_SETUP_NOT_PINNED`）より前に行う（本節「部分失敗」の「OS要件の事前確認」）
-2. **取得と照合・署名の検証。** lockが固定したランタイムのtarball（`dotnet-linux-<アーキテクチャ>`）と、RECmd・LECmd・JLECmd・MFTECmd・AmcacheParserの`<Tool>.zip`を作業ディレクトリへ取得する。tarballはSHA-256を照合し、一致しなければ`E_SETUP_DIGEST_MISMATCH`で止まる。`<Tool>.zip`は「署名の検証」（下記）を行い、1つでも失敗すれば`E_SETUP_SIGNATURE_INVALID`（署名の無いファイルの固定との不一致は`E_SETUP_DIGEST_MISMATCH`）で止まる。どちらの場合もルートには何も置かない。PECmdはLinuxのRunnerが使わないため取得しない（5章「EZ ToolsのLinuxでの実行」）。`dotnet-install.sh`は実行しない
+2. **取得と照合・署名の検証。** lockが固定したランタイムのtarball（`dotnet-linux-<アーキテクチャ>`）と、RECmd・LECmd・JLECmd・MFTECmd・AmcacheParserの`<Tool>.zip`を作業ディレクトリへ取得する。tarballはSHA-256を照合し、一致しなければ`E_SETUP_DIGEST_MISMATCH`で止まる。`<Tool>.zip`は「署名の検証」（下記）を行い、1つでも失敗すれば`E_SETUP_SIGNATURE_INVALID`（署名の無いファイルの固定との不一致は`E_SETUP_DIGEST_MISMATCH`）で止まる。どちらの場合もルートには何も置かない。`dotnet-install.sh`は実行しない
 3. **ランタイムの展開。** 何かを展開する前に、既存の`<tools_root>/eztools/dotnet/`と`net/RECmd/`を取り除き（失敗すればここで止まる）、そのうえで照合したtarballを展開する。上へ重ねない。重ねると旧版の`host/fxr/<版>`と`shared/Microsoft.NETCore.App/<版>`が残り、`dotnet`は最も新しいものを選ぶため、lockより新しい（または照合していない）ランタイムが動きうる。展開は、絶対パス・`..`を含むパス・展開先の外を指すリンクを持つ取得物を拒否する。`sudo`は使わない
 4. **ツールの配置。** 検証済みのstagingの内容（5つの`<Tool>.zip`の中身）を`<tools_root>/eztools/net/`へ配置する
 5. **検証。** 5つの`<Tool>.dll`と`dotnet/dotnet`が存在し、`dotnet/shared/Microsoft.NETCore.App/`の版がlockの`version`だけであること
 6. **RECmdのバッチ同期と.NETの確認。** `[dotnet, RECmd.dll, --sync]`を実行する。.NETのホストが、ホストの部品が無い（終了コード131）または対応する版のランタイムが無い（150）として終了した場合は、Windowsの手順5と同じく`E_SETUP_DOTNET_NOT_FOUND`で止め、配置と記録を戻す。131・150は`0x80008083`・`0x80008096`の下位8ビットであり、Linuxの終了コードは8ビットのため下位8ビットで比べる。手順5で版を確かめたlockのランタイムが、ツールの求める版を満たさないことを意味する（EZ Toolsが.NETの主版を上げたのにlockのランタイムが古い場合）。メッセージには、`RECmd/RECmd.runtimeconfig.json`の`framework`の名前と版、導入したランタイムの版、`config/setup-tools.yaml`の`eztools.dotnet_releases_url`をその主版の`releases.json`へ移し`setup-tools pin --tool eztools`でlockを更新したうえで`setup-tools update --tool eztools`を実行すること、および.NETのホストの出力を含める。それ以外の0でない終了は`E_SETUP_RECMD_SYNC_FAILED`で止まる
-7. **記録。** `tools.recmd`・`tools.lecmd`・`tools.jlecmd`・`tools.mftecmd`・`tools.amcache_parser`（各`.dll`）と`tools.dotnet`を1回の更新で記録する。`tools.pecmd`は書き換えない
+7. **記録。** `tools.recmd`・`tools.lecmd`・`tools.jlecmd`・`tools.mftecmd`・`tools.amcache_parser`（各`.dll`）と`tools.dotnet`を1回の更新で記録する
 
 **署名の検証。** 取得した`<Tool>.zip`は、作業ディレクトリの空の新規ディレクトリ（staging）へ、`<Tool>.zip`ごとに展開する。ランタイムのtarballと同じく、絶対パス・`..`を含むパス・展開先の外を指すリンクを持つ取得物は拒否する。信頼するもの（署名者・ルート・時刻の扱い）は5章「EZ Toolsの署名検証」を正本とする。
 
@@ -232,7 +232,7 @@ Linuxは次の順に処理する。
 - 6まで通れば、作業用のvenvを`venv/`と入れ替え、最終の場所でもう一度6の確認をしてから`tools.memprocfs`を記録する（パッケージを持たないvenvは移しても動くが、記録するのは確かめた場所にする）。取得・照合・展開・確認のどこで失敗しても以前の導入は触れられておらず、入れ替えの後の失敗（最終の場所の確認、記録）では以前の導入へ戻る（下記「冪等性と安全性」）。`install`と`update`は同一である
 - MemProcFS（AGPL-3.0）と`libMSCompression.so`（GPLv3）は、本パッケージのプロセスへ読み込まない。Runnerとワーカーがvenvの駆動スクリプトをargvリストで起動する（8章「MEMORY_DIRの処理方針（MemProcFS Runner）」）。本パッケージもAGPL-3.0-or-laterであり、ライセンスの上では組み合わせられる。分けるのは異常終了と停止を本体に及ぼさないためである
 - 束縛は版に依存しないPythonのABIを使う（Windowsは`python3.dll`を読む。LinuxはPython 3.13で確かめた）
-- Linuxは、5.19.5の配布物だけの構成が、以前の構成（5.19.4のwheelに5.19.5のライブラリを足したもの）とCLIENT-02のフォレンジックモードの全CSVで同じ行を出すことを確かめた。**Windowsは配布物の中身を確かめただけで、実行は未確認である**（14章MPF-029）。5.19.6への更新（2026-12-14）も同じ確認をした: 5.19.5と5.19.6のCLIENT-02の38のCSVのうち36が行の多重集合で一致し、残る2つ（`timeline_all`・`timeline_ntfs`）は、5.19.6が孤立ディレクトリ（`$_ORPHAN\$<番号>`）に付ける番号と、その86行のボリューム番号だけが違う。5.19.6を2回走らせると全CSVが一致する（14章MPF-028）
+- Linuxは、5.19.5の配布物だけの構成が、以前の構成（5.19.4のwheelに5.19.5のライブラリを足したもの）とCLIENT-02のフォレンジックモードの全CSVで同じ行を出すことを確かめた。Windowsは、導入と実行が完了することを確かめた（14章MPF-029）。5.19.6への更新（2026-12-14）も同じ確認をした: 5.19.5と5.19.6のCLIENT-02の38のCSVのうち36が行の多重集合で一致し、残る2つ（`timeline_all`・`timeline_ntfs`）は、5.19.6が孤立ディレクトリ（`$_ORPHAN\$<番号>`）に付ける番号と、その86行のボリューム番号だけが違う。5.19.6を2回走らせると全CSVが一致する（14章MPF-028）
 - **以前の構成（PyPIのパッケージ）からの更新。** `setup-tools.yaml`の`memprocfs.pip_package`は廃止した。`--setup-config`で指定する自分の設定ファイルにこのキーが残っていれば、未知キーとして`E_SETUP_CONFIG_INVALID`になるので消す。`--memprocfs-requirements`オプションと`config/memprocfs-requirements.txt`も無くなった。そのうえで、lockに`memprocfs`の2つの欄がある状態で`setup-tools update --tool memprocfs`を実行する
 - **版を上げるときの確認。** `pin`で版が変わったら、(1) 配布物の`leechcore.h`の`LC_CONFIG_VERSION`と`MAX_PATH`が駆動スクリプトの値（`0xc0fd0002`、260）と同じことを確かめる。違えば駆動スクリプトの構造体を合わせる（合わせないままでは`LcCreate`が失敗し、休止状態ファイルの読み出しが失敗する）。(2) 上の表のファイルがそろい、実物で動くことを確かめる（14章MPF-023・MPF-028・MPF-029）
 - 駆動スクリプトの`--version`は、版に加えてYARAのライブラリが`memprocfs`パッケージのディレクトリにあるかを返す（Linuxは`vmmyara.so`か`vmmyara2.so`のどちらか、Windowsは`vmmyara.dll`）。Linuxで2つとも見るのは、MemProcFSが`vmmyara.so`を読み込めなければ`vmmyara2.so`を読むためである（MemProcFSの`vmm/vmmyarawrap.c`の読み込みの順。2つは依存するOpenSSLが3と1.1で違う）。無い構成は、`memprocfs.yara`を使えないものとし（`docs/mcp/06-evidence-access.md`）、同意したときの解析では警告する（8章）
@@ -383,7 +383,7 @@ OSのパッケージを要るツールとその欠け方は、5章「ホスト�
 
 `list`の`sources`と`--dry-run`の`steps[]`の`source`は、`setup-tools.yaml`の取得元、つまり`pin`（`yara_forge`は`install`・`update`・`update-rules`）が最新版を解決する元を示す。`yara_forge`は固定の対象でないため、`list`の`pinned`にキーが無く、`--dry-run`の`yara_forge`の要素は`pinned`を持たない（固定の対象で欄が無いツールの`null`とは区別する）。`list`の`pinned`は、ツール名をキーに、この実行環境で`install`・`update`が取得するlockの取得物（`artifacts[]`の要素と同じ形の配列。lockが持たない`sha256`と、導入のときに初めて決まる`signature`は持たない）を示す。lockに欄が無いツールと、この実行環境に導入できないツールは`null`とする。`volatility3`は、要件ファイルのパス・SHA-256・パッケージ（ファイルが固定する全マーカー分の`<名前>==<版>`の配列）を持つオブジェクト`{"requirements": …, "sha256": …, "packages": […]}`とし、要件ファイルが無ければ`null`とする。`memprocfs`は、他のlockの対象のツールと同じく、この実行環境の配布物（本節「MemProcFSの導入」）の`artifacts[]`の形の配列で、lockが無ければ`null`とする。`list`の`sources.memprocfs`は`{"release_url": …}`とする。`steps[]`の固定の対象のツールの要素にも同じ形の`pinned`を加える。
 
-`list`の`sources.eztools`は、`download_base_url`と、この実行環境で取得するツール名の配列`tools`（Linuxは`RECmd`・`LECmd`・`JLECmd`・`MFTECmd`・`AmcacheParser`、Windowsは`PECmd`を加えた6つ）を持つオブジェクトとする。Linuxはさらに`dotnet_releases_url`を持つ。`hayabusa`・`evtx_dump`・`volatility3`の`sources`の形は変えない。
+`list`の`sources.eztools`は、`download_base_url`と、この実行環境で取得するツール名の配列`tools`（両方の実行環境で`RECmd`・`LECmd`・`JLECmd`・`MFTECmd`・`AmcacheParser`の5つ）を持つオブジェクトとする。Linuxはさらに`dotnet_releases_url`を持つ。`hayabusa`・`evtx_dump`・`volatility3`の`sources`の形は変えない。
 
 実行環境の判定は`install`・`update`と同じものを用いる。WindowsとLinux以外、およびLinuxのx86_64・aarch64以外では`install`・`update`が`E_SETUP_NOT_IMPLEMENTED`となる（本節「実行環境による制約」）。`list`と`--dry-run`は取得を行わないため失敗させない。`--dry-run`の`steps[]`の`summary`は、導入できないことを`install`と同じ`E_SETUP_NOT_IMPLEMENTED`の理由で述べる。lockが無い、またはこの実行環境で必要な取得物が欠けているツールの`summary`は、`install`と同じ`E_SETUP_NOT_PINNED`の理由で述べる。いずれも`--dry-run`自体は失敗させない。取得を行わないプレビューであり、`--all`で他のツールの計画まで失わせないためである。固定済みの取得物の`summary`は、導入する版（`version`が無い取得物は`sha256`の先頭。EZ Toolsの`<Tool>.zip`は、署名を検証する旨と`ZimTech LLC`）を述べる。古い版を削除するツール（本節「古い版の削除」）の`summary`は、`install`・`update`とも、条件を満たせば古い版を削除することを述べる（削除する対象は列挙しない）。Linuxで選ぶ配布物の名前（例: `lin-x64-gnu`、`x86_64-unknown-linux-gnu`）は、`pinned`のURLに現れる。
 

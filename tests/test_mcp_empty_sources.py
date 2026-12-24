@@ -20,7 +20,7 @@ from tests.mcp_harness import host_entry, make_context, ok, write_case, write_me
 HAYABUSA = "atoami.runners.evtx.hayabusa.HayabusaRunner"
 EVTX_DUMP = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
 AMCACHE = "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 WARNING = "W_QUERY_SOURCE_EMPTY"
 NOT_COMPLETED = "W_QUERY_SOURCE_NOT_COMPLETED"
 BASE = {"case_id": "IR-1", "capability": "event_timeline"}
@@ -167,7 +167,7 @@ def test_esr_007_query_by_intent_warns_only_when_every_capability_is_empty(case_
         "DC01",
         "pf-001",
         [{"source_file": "A.EXE-1.pf", "executable_name": "A.EXE", "events": [(None, "2024-01-15T09:00:00.000000Z", 1705309200000, "last_run")]}],
-        source=PECMD,
+        source=SCCA,
     )
     one_with_rows = _call(case_dir, "query_by_intent", case_id="IR-1", intent="program_execution")
 

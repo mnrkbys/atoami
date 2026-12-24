@@ -45,9 +45,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _EZ_MODULE = "atoami.tool_setup.handlers.eztools"
-_LINUX_TOOLS = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser")
 _LINUX_KEYS = ("recmd", "lecmd", "jlecmd", "mftecmd", "amcache_parser", "dotnet")
-_WINDOWS_KEYS = ("pecmd", "recmd", "lecmd", "jlecmd", "mftecmd", "amcache_parser")
+_WINDOWS_KEYS = ("recmd", "lecmd", "jlecmd", "mftecmd", "amcache_parser")
 _RUNTIME_URL = {"linux-x86_64": "dotnet-runtime-10.0.14-linux-x64.tar.gz", "linux-aarch64": "dotnet-runtime-10.0.14-linux-arm64.tar.gz"}
 
 
@@ -132,8 +131,8 @@ def host(monkeypatch: pytest.MonkeyPatch) -> _Host:
 # ---------------------------------------------------------------------------
 
 
-def test_windows_installs_the_six_pinned_zips_without_the_downloader_script(tmp_path: Path, host: _Host) -> None:
-    """STL-035: no Get-ZimmermanTools, no PowerShell; the same net/ layout, PECmd included."""
+def test_windows_installs_the_five_pinned_zips_without_the_downloader_script(tmp_path: Path, host: _Host) -> None:
+    """STL-035: no Get-ZimmermanTools, no PowerShell; the same net/ layout as Linux."""
     source = eztools_lock(tmp_path, host.upstream)
     tools_root = tmp_path / "tools"
     config_path = tmp_path / "tools.yaml"
@@ -144,7 +143,6 @@ def test_windows_installs_the_six_pinned_zips_without_the_downloader_script(tmp_
     assert host.upstream.requests == [f"{EZ_BASE_URL}{name}.zip" for name in EZ_TOOL_NAMES]
     assert host.commands == [[str(root / "net" / "RECmd" / "RECmd.exe"), "--sync"]]
     assert yaml.safe_load(config_path.read_text(encoding="utf-8"))["tools"] == {
-        "pecmd": (root / "net" / "PECmd.exe").as_posix(),
         "recmd": (root / "net" / "RECmd" / "RECmd.exe").as_posix(),
         "lecmd": (root / "net" / "LECmd.exe").as_posix(),
         "jlecmd": (root / "net" / "JLECmd.exe").as_posix(),
@@ -158,7 +156,7 @@ def test_windows_installs_the_six_pinned_zips_without_the_downloader_script(tmp_
     assert (root / "net" / "RECmd" / "BatchExamples" / "DFIRBatch.reb").is_file()
 
 
-def test_linux_installs_the_pinned_runtime_and_the_five_dlls_but_not_pecmd(tmp_path: Path, host: _Host) -> None:
+def test_linux_installs_the_pinned_runtime_and_the_five_dlls(tmp_path: Path, host: _Host) -> None:
     """STL-015 / STL-017 / STL-018 / STL-035: the Linux path on any host, through the platform parameter."""
     source = eztools_lock(tmp_path, host.upstream)
     tools_root = tmp_path / "tools"
@@ -168,12 +166,12 @@ def test_linux_installs_the_pinned_runtime_and_the_five_dlls_but_not_pecmd(tmp_p
     result = _handler(source).install(tools_root=tools_root, config_path=config_path)
 
     root = tools_root / "eztools"
-    assert host.upstream.requests == [f"{EZ_BASE_URL}{name}.zip" for name in _LINUX_TOOLS] + [
+    assert host.upstream.requests == [f"{EZ_BASE_URL}{name}.zip" for name in EZ_TOOL_NAMES] + [
         f"https://example.invalid/{_RUNTIME_URL['linux-x86_64']}"
     ]
     assert host.commands == [[str(root / "dotnet" / "dotnet"), str(root / "net" / "RECmd" / "RECmd.dll"), "--sync"]]
     assert yaml.safe_load(config_path.read_text(encoding="utf-8"))["tools"] == {
-        # The Windows entry is left as it was: Linux neither fetches nor records PECmd.
+        # A line of a tool that is no longer installed is left as it was.
         "pecmd": "C:/Tools/eztools/net/PECmd.exe",
         "recmd": (root / "net" / "RECmd" / "RECmd.dll").as_posix(),
         "lecmd": (root / "net" / "LECmd.dll").as_posix(),
@@ -182,7 +180,7 @@ def test_linux_installs_the_pinned_runtime_and_the_five_dlls_but_not_pecmd(tmp_p
         "amcache_parser": (root / "net" / "AmcacheParser.dll").as_posix(),
         "dotnet": (root / "dotnet" / "dotnet").as_posix(),
     }
-    assert [record.name for record in result.artifacts] == [*_LINUX_TOOLS, "dotnet-linux-x86_64"]
+    assert [record.name for record in result.artifacts] == [*EZ_TOOL_NAMES, "dotnet-linux-x86_64"]
     assert result.artifacts[-1].version == "10.0.14"
     assert result.sources is None
     assert os.name == "nt" or (root / "dotnet" / "dotnet").stat().st_mode & 0o111 == 0o111  # no execute bit on Windows
@@ -260,7 +258,7 @@ def test_linux_refuses_an_architecture_before_the_lock_is_read(tmp_path: Path, h
 @pytest.mark.parametrize(
     ("platform", "machine", "omit"),
     [
-        ("win32", "AMD64", "PECmd"),
+        ("win32", "AMD64", "LECmd"),
         ("win32", "AMD64", "RECmd"),
         ("linux", "x86_64", "MFTECmd"),
         ("linux", "x86_64", "dotnet-linux-x86_64"),
@@ -282,15 +280,6 @@ def test_a_lock_missing_any_needed_artifact_is_refused_before_anything_is_fetche
     assert host.upstream.requests == []
     assert not (tmp_path / "tools").exists()
     assert not (tmp_path / "tools.yaml").exists()
-
-
-def test_linux_does_not_need_pecmd_pinned(tmp_path: Path, host: _Host) -> None:
-    """PECmd does not run on Linux, so a lock without it installs there."""
-    source = eztools_lock(tmp_path, host.upstream, omit=("PECmd",))
-
-    _handler(source).install(tools_root=tmp_path / "tools", config_path=tmp_path / "tools.yaml")
-
-    assert not any("PECmd" in url for url in host.upstream.requests)
 
 
 # ---------------------------------------------------------------------------
@@ -374,7 +363,7 @@ def test_only_the_executables_are_verified_at_any_depth_and_the_data_files_are_p
     names = [path.name for path in host.verified]
     assert "RegistryPlugin.A.dll" in names, "a plugin DLL under RECmd/Plugins is verified too"
     assert all(path.suffix.lower() in {".exe", ".dll"} for path in host.verified)
-    tools = _LINUX_TOOLS if platform == "linux" else EZ_TOOL_NAMES
+    tools = EZ_TOOL_NAMES
     assert sorted(name for name in names if name != "RegistryPlugin.A.dll") == sorted(
         f"{tool}{suffix}" for tool in tools for suffix in (".exe", ".dll")
     )
@@ -631,7 +620,7 @@ def test_a_previous_tree_that_is_simply_absent_is_not_an_error(tmp_path: Path, h
 
 def _runtime_lock(tmp_path: Path, host: _Host, tarball: bytes, *, version: str = "10.0.14") -> SetupLockSource:
     entries = {}
-    for name in _LINUX_TOOLS:
+    for name in EZ_TOOL_NAMES:
         url = f"{EZ_BASE_URL}{name}.zip"
         host.upstream.serve(url, ez_zip(name))
         entries[name] = (None, url, None)
@@ -893,14 +882,14 @@ def test_the_zip_member_is_found_where_the_real_archives_put_it(tmp_path: Path, 
 
 
 def test_list_names_the_sources_pin_resolves_from_and_the_tools_each_platform_installs(tmp_path: Path) -> None:
-    """STL-019: Linux adds the runtime's release metadata and drops PECmd; the fields keep their shape."""
+    """STL-019: Linux adds the runtime's release metadata; the fields keep their shape."""
     settings = SetupToolsSettings().eztools
     source = SetupLockSource(tmp_path / "none.yaml")
 
     assert _handler(source).listed_source() == {
         "download_base_url": settings.download_base_url,
         "dotnet_releases_url": settings.dotnet_releases_url,
-        "tools": list(_LINUX_TOOLS),
+        "tools": list(EZ_TOOL_NAMES),
     }
     assert _handler(source, "win32").listed_source() == {"download_base_url": settings.download_base_url, "tools": list(EZ_TOOL_NAMES)}
 
@@ -908,8 +897,8 @@ def test_list_names_the_sources_pin_resolves_from_and_the_tools_each_platform_in
 @pytest.mark.parametrize(
     ("platform", "machine", "names", "runtime"),
     [
-        ("linux", "x86_64", [*_LINUX_TOOLS, "dotnet-linux-x86_64"], "10.0.14"),
-        ("linux", "aarch64", [*_LINUX_TOOLS, "dotnet-linux-aarch64"], "10.0.14"),
+        ("linux", "x86_64", [*EZ_TOOL_NAMES, "dotnet-linux-x86_64"], "10.0.14"),
+        ("linux", "aarch64", [*EZ_TOOL_NAMES, "dotnet-linux-aarch64"], "10.0.14"),
         ("win32", "AMD64", list(EZ_TOOL_NAMES), None),
     ],
 )
@@ -923,7 +912,6 @@ def test_dry_run_reports_the_pinned_artifacts_this_platform_installs(
         assert step.source == SetupToolsSettings().eztools.download_base_url
         assert step.pinned is not None
         assert [record.name for record in step.pinned] == names
-        assert ("PECmd" in step.summary) == (platform == "win32")
         # The lock holds no digest for an archive (it is verified by signature) and one for the runtime.
         assert all(("sha256" in record.as_json()) == record.name.startswith("dotnet-") for record in step.pinned)
         assert all("signature" not in record.as_json() for record in step.pinned), "a signature is only known once an install has verified it"

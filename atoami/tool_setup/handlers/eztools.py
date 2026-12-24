@@ -84,11 +84,7 @@ class EZToolsSetupHandler(ToolSetupHandler):
         "jlecmd": "JLECmd",
         "mftecmd": "MFTECmd",
         "amcache_parser": "AmcacheParser",
-        "pecmd": "PECmd",
     }
-
-    #: The tools installed on Linux: all but PECmd, which does not run there (design ch.5).
-    _LINUX_TOOLS: ClassVar[dict[str, str]] = {key: name for key, name in _KNOWN_TOOLS.items() if key != "pecmd"}
 
     def __init__(
         self,
@@ -112,16 +108,12 @@ class EZToolsSetupHandler(ToolSetupHandler):
         """Windows, or Linux on an architecture hayabusa and evtx_dump are installed for too (11.1「実行環境による制約」)."""
         return unsupported_host_reason("eztools", platform=self._platform, machine=self._machine)
 
-    def _tools(self) -> dict[str, str]:
-        """``tools.<key>`` -> ``<Tool>`` installed on this host."""
-        return self._LINUX_TOOLS if self._platform == "linux" else self._KNOWN_TOOLS
-
     def os_requirement_problems(self) -> list[str]:
         """Linux: ICU, which .NET refuses to start without (ADR-0028); Windows has no OS package to check."""
         return [_ICU_NOT_FOUND] if self._platform == "linux" and find_library("icuuc") is None else []
 
     def lock_keys(self) -> list[str]:
-        keys = list(self._tools().values())
+        keys = list(self._KNOWN_TOOLS.values())
         if self._platform == "linux":
             keys.append(f"dotnet-{lock_key(setup_target('eztools', platform=self._platform, machine=self._machine))}")
         return keys
@@ -132,14 +124,14 @@ class EZToolsSetupHandler(ToolSetupHandler):
         listed: dict[str, object] = {"download_base_url": settings.download_base_url}
         if self._platform == "linux":
             listed["dotnet_releases_url"] = settings.dotnet_releases_url
-        listed["tools"] = list(self._tools().values())
+        listed["tools"] = list(self._KNOWN_TOOLS.values())
         return listed
 
     def _plan(self, action: SetupAction) -> PlannedStep:
         verb = "Install" if action == "install" else "Refresh"
 
         def describe(records: list[ArtifactRecord]) -> str:
-            tools = ", ".join(self._tools().values())
+            tools = ", ".join(self._KNOWN_TOOLS.values())
             runtime = next((record for record in records if record.name.startswith("dotnet-")), None)
             runtime_text = "" if runtime is None else f"the .NET {runtime.version} runtime and "
             return (
@@ -237,7 +229,7 @@ class EZToolsSetupHandler(ToolSetupHandler):
         # Nothing below touches the root until every executable has passed: a signature that
         # does not verify stops the run here, with the root exactly as it was.
         stagings, summaries = self._verify_archives(archives, pinned, work_dir, action)
-        members = {key: self._member(stagings[name], name, ".dll" if linux else ".exe") for key, name in self._tools().items()}
+        members = {key: self._member(stagings[name], name, ".dll" if linux else ".exe") for key, name in self._KNOWN_TOOLS.items()}
         # Both trees are cleared before anything is unpacked, so one that cannot be cleared
         # stops the run with nothing written. RECmd loads every DLL in Plugins/, and dotnet
         # runs the newest runtime it finds, so neither may be overlaid.
@@ -246,7 +238,7 @@ class EZToolsSetupHandler(ToolSetupHandler):
             self._remove_tree(install_root / "dotnet")
             self._install_dotnet(archives[self._runtime_key()], pinned[self._runtime_key()], install_root / "dotnet")
         installed: dict[str, Path] = {}
-        for key, name in self._tools().items():
+        for key, name in self._KNOWN_TOOLS.items():
             emit_setup_log("eztools", f"{action}: publishing {name}")
             # The verified files themselves are placed, not the archive unpacked a second time.
             self._publish_staging(stagings[name], tools_dir)
@@ -300,7 +292,7 @@ class EZToolsSetupHandler(ToolSetupHandler):
         stagings: dict[str, Path] = {}
         summaries: dict[str, signature.SignatureSummary] = {}
         suffixes = (".exe", ".dll")
-        for name in self._tools().values():
+        for name in self._KNOWN_TOOLS.values():
             staging = work_dir / "staging" / name
             emit_setup_log("eztools", f"{action}: verifying the signatures of {name}.zip")
             extract_zip_checked(archives[name], staging)

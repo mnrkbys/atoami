@@ -157,9 +157,9 @@ _PARTITION_RECORDS = {
 def test_the_parent_of_prefetch_lnk_and_jumplist_takes_the_partition_or_null(tmp_path: Path, capability: str) -> None:
     from atoami.runners.jumplist.jlecmd import JLECmdRunner  # noqa: PLC0415 -- only this test needs them
     from atoami.runners.lnk.lecmd import LECmdRunner  # noqa: PLC0415
-    from atoami.runners.prefetch.pecmd import PECmdRunner  # noqa: PLC0415
+    from atoami.runners.prefetch.scca import SccaPrefetchRunner  # noqa: PLC0415
 
-    runner = {"prefetch_execution": PECmdRunner, "lnk_access": LECmdRunner, "jumplist_access": JLECmdRunner}[capability]()
+    runner = {"prefetch_execution": SccaPrefetchRunner, "lnk_access": LECmdRunner, "jumplist_access": JLECmdRunner}[capability]()
     spec = CHILD_TABLE_SPECS[capability]
     partition = {"partition_index": 1}
     stored = {}
@@ -178,13 +178,11 @@ def test_the_parent_of_prefetch_lnk_and_jumplist_takes_the_partition_or_null(tmp
     assert stored["without"] is None
 
 
-def test_the_four_prefetch_lnk_and_jumplist_runners_state_the_runner_version_of_the_partition() -> None:
+def test_the_prefetch_lnk_and_jumplist_runners_state_the_runner_version_of_the_partition() -> None:
     from atoami.runners.jumplist.jlecmd import JLECmdRunner  # noqa: PLC0415
     from atoami.runners.lnk.lecmd import LECmdRunner  # noqa: PLC0415
-    from atoami.runners.prefetch.pecmd import PECmdRunner  # noqa: PLC0415
     from atoami.runners.prefetch.scca import SccaPrefetchRunner  # noqa: PLC0415
 
-    assert PECmdRunner.runner_version == 6  # a year below 1000 in a volume's creation time is padded (docs/design/10「共通規約」)
     assert SccaPrefetchRunner.runner_version == 5  # its FILETIMEs start at 1601, so nothing of its output changed
     assert LECmdRunner.runner_version == 4  # source_file became relative to the artifact (ADR-0134)
     assert JLECmdRunner.runner_version == 5  # entry_number is the hexadecimal EntryNumber as an integer (ADR-0142)

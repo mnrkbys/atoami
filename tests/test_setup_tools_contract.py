@@ -627,7 +627,7 @@ def test_a_failed_group_write_leaves_no_key_and_no_draft(tmp_path: Path, monkeyp
     implemented, rather than only through the one caller that records a group.
     """
     config_path = tmp_path / "tools.yaml"
-    _config.save_tool_paths(config_path, {"pecmd": Path("tools/eztools/PECmd.exe")})
+    _config.save_tool_paths(config_path, {"lecmd": Path("tools/eztools/LECmd.exe")})
     config_before = config_path.read_bytes()
 
     def _fail_to_publish(_tmp_path: Path, _path: Path) -> None:
@@ -651,7 +651,7 @@ def test_a_failed_draft_cleanup_keeps_the_original_error_and_names_the_draft(tmp
     draft was left behind anyway with nothing naming it.
     """
     config_path = tmp_path / "tools.yaml"
-    _config.save_tool_paths(config_path, {"pecmd": Path("tools/eztools/PECmd.exe")})
+    _config.save_tool_paths(config_path, {"lecmd": Path("tools/eztools/LECmd.exe")})
     config_before = config_path.read_bytes()
 
     def _fail_to_publish(_tmp_path: Path, _path: Path) -> None:

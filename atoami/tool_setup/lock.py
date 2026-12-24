@@ -39,7 +39,7 @@ DIE_KEYS: Final = ("windows-x64",)
 
 SEVENZIP_KEYS: Final = ("windows-x64", "linux-x86_64")
 
-EZTOOLS_ARCHIVE_KEYS: Final = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser", "PECmd")
+EZTOOLS_ARCHIVE_KEYS: Final = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser")
 EZTOOLS_RUNTIME_KEYS: Final = ("dotnet-linux-x86_64", "dotnet-linux-aarch64")
 
 #: The tools the lock covers, in the order the file lists them, and the artifact keys of each.

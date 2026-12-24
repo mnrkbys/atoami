@@ -78,7 +78,6 @@ tools:
   evtx_dump: C:/Tools/evtx/evtx_dump.exe
   recmd: C:/Tools/RECmd/RECmd.exe
   amcache_parser: C:/Tools/AmcacheParser/AmcacheParser.exe
-  pecmd: C:/Tools/PECmd/PECmd.exe
   lecmd: C:/Tools/LECmd/LECmd.exe
   jlecmd: C:/Tools/JLECmd/JLECmd.exe
   mftecmd: C:/Tools/MFTECmd/MFTECmd.exe
@@ -118,7 +117,7 @@ EZ ToolsのうちRunnerが用いるRECmd・LECmd・JLECmd・MFTECmd・AmcachePar
 - `tools.dotnet`を必須とするのは、実行対象Runnerのツールのパスに`.dll`がある場合に限る（本章「run時のtools必須条件」）
 - .NETはICU（`libicu`）を必須とする。ICUを使わないモード（`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT`）へは切り替えない。ICUは利用者がOSのパッケージとして導入する（Ubuntu 26.04では`libicu78`）。無い場合は`setup-tools`が取得を始める前に止める（11章）。導入後に取り除かれた場合は、.NET自身が起動時に中止し、そのメッセージを伴う`E_TOOL_EXEC_FAILED`となる
 - カルチャは`LC_ALL=C.UTF-8`で固定して起動する。利用者のシェルのロケールに出力を左右させないためである（8章「.NETツールのカルチャ」）
-- PECmdは2026.10からLinuxでも動く（Windows 10以降の圧縮形式のPrefetchを、WindowsのAPIではなくツール自身で展開する）。ただしLinuxでは自前の`SccaPrefetchRunner`を使い（本章「実行環境による選択（`run_on`）」）、Linuxの`setup-tools`はPECmdを取得も記録もしない。照合で格納するデータに違いが無く、PECmd 2026.10が加えたフルパスの確認も自前で行うためである（10.4節「パスのハッシュによる確認」、ADR-0113）
+- PECmdは取得も使用もしない。Prefetchは両方の実行環境で自前の`SccaPrefetchRunner`が読む（10.4節、ADR-0274）
 - AmcacheParserは、Linuxではx64でだけSQLiteを使える。2026.10が`Inventory*.db`を読むために同梱するSQLiteのネイティブライブラリが、Linux用はx64（`libe_sqlite3.so`）だけのためである（本章「EZ Toolsの署名検証」）。ほかのEZ Toolsはマネージドコードだけで、.NETランタイムのあるアーキテクチャならどれでも動く。aarch64で、`Amcache.hve`だけを読む場合に動くか、SQLiteを読む段で失敗するかは確かめていない（12章）
 - Windowsの.NETランタイム（.NET 10）は利用者が導入する。`setup-tools`は導入しないが、見つからなければ`E_SETUP_DOTNET_NOT_FOUND`で入手先を示して止まり、配置と記録を取り消す（11章「EZ Toolsの導入」、ADR-0118・ADR-0211）。導入しないまま`run`すると、EZ Toolsを使うタスクは.NETのホストの出力を伴う`E_TOOL_EXEC_FAILED`となる。Linuxで`setup-tools`が導入したランタイムがツールの求める版を満たさない場合も、同じエラーで`dotnet_releases_url`と`pin`による更新を案内する（11章「EZ Toolsの導入」）
 - ランタイムとICUの用意の仕方、および`tools.yaml`の書き方で却下した代替案はADR-0028。ランタイムは版を固定したtarballを直接取得して照合する（本章「`setup-tools.lock.yaml`」、ADR-0045）
@@ -202,7 +201,7 @@ tools:
 | `cyberchef`        | `windows-x64` / `linux-x86_64` / `linux-aarch64`。値はNode.jsの公式の配布物（`version`はNode.jsの版）。CyberChefとその依存のnpmのパッケージはlockに無く、本リポジトリの`config/cyberchef/package-lock.json`が版と完全性のハッシュを固定する（11章「CyberChefの導入」） |
 | `rg`               | `windows-x64` / `linux-x86_64` / `linux-aarch64`                                                                     |
 | `sevenzip`         | `windows-x64`（公式のMSI） / `linux-x86_64`（公式のtar.xz）。Linuxのaarch64は対象にしない（ADR-0224） |
-| `eztools`          | `RECmd` / `LECmd` / `JLECmd` / `MFTECmd` / `AmcacheParser` / `PECmd`（実行環境を問わない配布物）、`dotnet-linux-x86_64` / `dotnet-linux-aarch64` |
+| `eztools`          | `RECmd` / `LECmd` / `JLECmd` / `MFTECmd` / `AmcacheParser`（実行環境を問わない配布物）、`dotnet-linux-x86_64` / `dotnet-linux-aarch64` |
 | `volatility3`      | lockの対象外。固定値は別のファイル`config/volatility3-requirements.txt`（本章「`volatility3-requirements.txt`」） |
 | `speakeasy`        | lockの対象外。固定値は別のファイル`config/speakeasy-requirements.txt`（本章「`speakeasy-requirements.txt`」） |
 | `memprocfs`        | `windows-x64` / `linux-x86_64`。値はMemProcFSのGitHubリリースの配布物（zip・tar.gz。`version`はそのMemProcFSの版で、2つは同じ版）で、必要なファイルだけを取り出す（11章「MemProcFSの導入」、ADR-0231） |
@@ -294,7 +293,7 @@ EZ Toolsの`<Tool>.zip`は、lockのSHA-256ではなく、展開した実行フ�
 `run`はresolverで解決された実行対象Runnerに応じて、`config/tools.yaml`の必要な`tools.*`のみを必須とする。
 
 - 必須判定は「artifact typeの固定表」ではなく「runnableに展開されたrunnerが要求するtool key」で行う
-- `enabled: false`、OS不一致、または`run_on`の不一致（本章「実行環境による選択（`run_on`）」）で選ばれないrunnerに対応する`tools.*`は必須にしない。Linux上の`run`は、`run_on: [windows]`のPECmdRunnerのために`tools.pecmd`を要求しない
+- `enabled: false`、OS不一致、または`run_on`の不一致（本章「実行環境による選択（`run_on`）」）で選ばれないrunnerに対応する`tools.*`は必須にしない。Linux上の`run`は、`run_on: [windows]`のRunnerのためにそのツールの`tools.*`を要求しない
 - `tools.dotnet`は、runnableに展開されたrunnerのツールのパスに`.dll`が1つでもある場合に必須とする。欠落は`E_CONFIG_TOOL_DOTNET_REQUIRED`とする（本章「EZ ToolsのLinuxでの実行」）
 - 解決可能なartifactが1件もない場合は`E_NO_SUPPORTED_ARTIFACT`で失敗する
 
@@ -382,13 +381,8 @@ capabilities:
   prefetch_execution:
     artifact_types: [prefetch_dir]
     runners:
-      - class: atoami.runners.prefetch.pecmd.PECmdRunner
-        os: [windows]
-        run_on: [windows]
-        enabled: true
       - class: atoami.runners.prefetch.scca.SccaPrefetchRunner
         os: [windows]
-        run_on: [linux]
         enabled: true
 
   recentfilecache_entries:
@@ -554,7 +548,7 @@ capabilities:
 - 空リストと未知の値はスキーマ層のエラー（`E_CONFIG_CAPABILITIES_INVALID`）とする。`run`・`reanalyze`・`validate-config`はいずれも起動時に拒否する
 - 実行環境は`sys.platform`から決める。`win32`は`windows`、`linux`は`linux`に対応する。それ以外のプラットフォームはどの値にも一致しないため、`run_on`を持つRunnerは選ばれず、持たないRunnerだけが選ばれる
 
-同一Capability・同一入力型に対して、実行環境ごとに別のRunnerを割り当てるために用いる。同梱設定では、`prefetch_execution`をWindows上ではPECmdRunner、Linux上ではSccaPrefetchRunnerが担う。Windowsの実行ファイルだけを配布するツールのRunnerにも付け、動かない実行環境では選ばれないようにする。付けずにおくと、Linux上の`run`は動かせないRunnerのためにそのツールの`tools.*`を要求して開始できない。PECmdは2026.10からLinuxでも動くが、Linuxでは外部ツールを使わないSccaPrefetchRunnerを選ぶ（本章「EZ ToolsのLinuxでの実行」、ADR-0113）。
+同一Capability・同一入力型に対して、実行環境ごとに別のRunnerを割り当てるために用いる。Windowsの実行ファイルだけを配布するツールのRunnerにも付け、動かない実行環境では選ばれないようにする。付けずにおくと、Linux上の`run`は動かせないRunnerのためにそのツールの`tools.*`を要求して開始できない。
 
 選択の規則と、`run_on`によってRunnerが1つも残らない場合のskip理由は6章が正本である。
 

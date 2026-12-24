@@ -398,8 +398,8 @@ tool: query_by_intent
       "record": {
         "_host_id": "DC01",
         "_artifact_id": "prefetch-001",
-        "_source": "atoami.runners.prefetch.pecmd.PECmdRunner",
-        "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/PECmdRunner/1/1/97be2696633e",
+        "_source": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
+        "_ref": "r2:IR-2024-001/DC01/prefetch-001/prefetch_execution/SccaPrefetchRunner/1/1/97be2696633e",
         "timestamp": "2024-01-15T09:00:00Z",
         "time_kind": "last_run",
         "executable_name": "POWERSHELL.EXE",

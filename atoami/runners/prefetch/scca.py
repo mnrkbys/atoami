@@ -2,10 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
 """Prefetch runner that reads ``.pf`` files in-process, with no external tool.
 
-It fills the same ``prefetch_execution`` columns as PECmdRunner from the files
-themselves (docs/design/10-normalized-schema.md「SccaPrefetchRunner」), so the
-capability is available where PECmd is not; ``config.yaml`` picks one of the two by the
-platform AtoAmi runs on (docs/design/05-configuration.md「実行環境による選択」).
+It fills the ``prefetch_execution`` columns from the files themselves
+(docs/design/10-normalized-schema.md「SccaPrefetchRunner」), on every platform (ADR-0274).
 """
 
 from __future__ import annotations
@@ -17,8 +15,8 @@ from typing import TYPE_CHECKING, Any
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import ChildTableRunner, RunContext
 from atoami.runners.common import write_raw_jsonl
+from atoami.runners.prefetch._full_path import _PATH_MATCH_AMBIGUOUS_THRESHOLD, _find_prefetch_matches
 from atoami.runners.prefetch._scca_reader import ParsedPrefetch, PrefetchReadError, parse_prefetch
-from atoami.runners.prefetch.pecmd import _PATH_MATCH_AMBIGUOUS_THRESHOLD, _find_prefetch_matches
 from atoami.runners.tool_exec import require_input_dir
 from atoami.vocabulary import ArtifactType
 
@@ -36,8 +34,7 @@ W_PARSE_FAILED = "W_PREFETCH_PARSE_FAILED"
 #: executed", and a re-run reads the same bytes (14.2「既定retryableの例外」).
 E_PREFETCH_INVALID = "E_PARSE_PREFETCH_INVALID"
 
-#: Format version -> PECmd's name for it, so ``details.Version`` reads the same from both
-#: prefetch runners.
+#: Format version -> its name in ``details.Version``, in PECmd's vocabulary.
 _VERSION_NAMES = {
     17: "Windows XP or Windows Server 2003",
     23: "Windows Vista or Windows 7",
@@ -68,7 +65,7 @@ def _filetime_to_iso(value: int) -> str | None:
 def _execution_timestamps(parsed: ParsedPrefetch) -> list[tuple[str, str]]:
     """Every recorded run time as ``(timestamp, time_kind)``, in the order the file keeps them.
 
-    The first is ``last_run`` and the rest ``previous_run_0`` onward by position, as PECmd names them; a zero
+    The first is ``last_run`` and the rest ``previous_run_0`` onward by position; a zero
     time is skipped without renumbering the ones after it, and a time equal to another is its own event
     (docs/design/10-normalized-schema.md「prefetch_execution」, ADR-0133).
     """
@@ -175,7 +172,7 @@ class SccaPrefetchRunner(ChildTableRunner):
         # tool_path is unused: the files are parsed in-process (see module docstring).
         del tool_path
         require_input_dir(artifact_path, "prefetch_dir")
-        # Recursive and case-insensitive, like PECmd's -d, so both runners read the same files.
+        # Recursive and case-insensitive: a collected directory may keep them under subfolders.
         pf_paths = sorted(path for path in artifact_path.rglob("*") if path.suffix.lower() == ".pf" and path.is_file())
 
         records: list[dict[str, object]] = []

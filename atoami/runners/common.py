@@ -25,7 +25,7 @@ _ISO_DATETIME_STRICT_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
 )
 
-# ISO 8601 datetime pattern — lenient mode (PECmd runner, TZ optional)
+# ISO 8601 datetime pattern — lenient mode (TZ optional)
 _ISO_DATETIME_LENIENT_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$",
 )
@@ -41,7 +41,7 @@ def _truncate_iso_at_7(value: str, *, require_tz: bool = True) -> str:
     Args:
         value: ISO 8601 datetime string to truncate.
         require_tz: If True (default), reject naive datetimes without timezone offset.
-                    If False, accept naive datetimes (PECmd runner behavior).
+                    If False, accept naive datetimes.
 
     Returns:
         The input string with fractional seconds truncated to at most 6 digits.
@@ -89,7 +89,7 @@ def _truncate_iso_at_7(value: str, *, require_tz: bool = True) -> str:
 def _normalize_to_iso_z(value: str | None) -> str | None:
     """Normalize a datetime string to ISO 8601 with trailing Z, always 6-digit microseconds.
 
-    Handles JLECmd/LECcmd/PecMD style inputs in both formats:
+    Handles JLECmd/LECmd style inputs in both formats:
       - Space-separated: ``"2024-01-15 09:00:00.0000000"``
       - T-separated:     ``"2024-01-15T09:00:00.123456Z"``
       - With TZ offset:  ``"2024-01-15T09:00:00+09:00"``

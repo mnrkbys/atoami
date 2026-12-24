@@ -90,7 +90,7 @@ def pinned_source(
 # ---------------------------------------------------------------------------
 
 EZ_BASE_URL = "https://download.ericzimmermanstools.com/net/"
-EZ_TOOL_NAMES = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser", "PECmd")
+EZ_TOOL_NAMES = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser")
 DOTNET_RUNTIME_KEYS = {"linux-x86_64": "dotnet-linux-x86_64", "linux-aarch64": "dotnet-linux-aarch64"}
 
 #: What each ``<Tool>.zip`` holds, as the real archives lay it out: RECmd in a folder, the rest at the root.

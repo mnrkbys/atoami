@@ -9,7 +9,6 @@ import multiprocessing
 import os
 import shutil
 import sqlite3
-import subprocess
 import sys
 import threading
 from contextlib import closing
@@ -38,11 +37,13 @@ from atoami.runners import regional_format, tool_exec
 from atoami.runners.base import BaseRunner, RunContext
 from atoami.runners.catalog import RUNNER_DISPATCH_TABLE
 from atoami.runners.evtx.hayabusa import HayabusaRunner
+from atoami.runners.prefetch.scca import SccaPrefetchRunner
 from atoami.runners.regional_format import UserLocale
 from atoami.runners.registry.recmd import BatchRun
 from atoami.vocabulary import ArtifactType
-from tests.fake_tool import clean_run, python_script_launcher
+from tests.fake_tool import python_script_launcher
 from tests.hayabusa_support import write_verbose
+from tests.synthetic_prefetch import Prefetch, build
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,11 +60,9 @@ EXPECTED_MIXED_COMPLETED = 2
 EXPECTED_ISOLATED_TASKS = 4
 HAYABUSA_TOOL_PATHS = {"hayabusa": Path("C:/Tools/Hayabusa/hayabusa.exe")}
 EVTX_DUMP_TOOL_PATHS = {"evtx_dump": Path("C:/Tools/evtx/evtx_dump.exe")}
-PECMD_TOOL_PATHS = {"pecmd": Path("C:/Tools/EZTools/PECmd.exe")}
-MIXED_TOOL_PATHS = {
-    "hayabusa": Path("C:/Tools/Hayabusa/hayabusa.exe"),
-    "pecmd": Path("C:/Tools/EZTools/PECmd.exe"),
-}
+#: The prefetch runner reads in-process and needs no tool.
+PREFETCH_TOOL_PATHS: dict[str, Path] = {}
+MIXED_TOOL_PATHS = HAYABUSA_TOOL_PATHS
 
 
 def _default_scheduler_mapping() -> CapabilityMappingConfig:
@@ -84,7 +83,7 @@ def _default_scheduler_mapping() -> CapabilityMappingConfig:
                     "artifact_types": ["prefetch_dir"],
                     "runners": [
                         {
-                            "class": "atoami.runners.prefetch.pecmd.PECmdRunner",
+                            "class": "atoami.runners.prefetch.scca.SccaPrefetchRunner",
                             "os": ["windows"],
                             "enabled": True,
                         },
@@ -139,44 +138,6 @@ def _write_hayabusa_parallel_stub(*, tool_path: Path, start_marker: Path, peer_m
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             '{{"Timestamp":"2026-03-31T23:13:04.893666Z","RuleTitle":"Rule A","Level":"info","Computer":"h1","Channel":"Security","EventID":1,"RuleID":"rid-1","Details":{{}},"AllFieldInfo":{{}},"EvtxFile":' + __import__('json').dumps(sys.argv[sys.argv.index('-d') + 1] + '/Security.evtx') + '}}',
-            encoding='utf-8',
-        )
-        """,
-    )
-
-
-def _write_pecmd_parallel_stub(*, tool_path: Path, start_marker: Path, peer_marker: Path) -> Path:
-    return _write_tool_wrapper(
-        tool_path,
-        script_body=f"""
-        import sys
-        import time
-        from pathlib import Path
-
-        tool_args = sys.argv[1:]
-        output_dir = None
-        output_name = None
-        for index, value in enumerate(tool_args):
-            if value == "--json" and index + 1 < len(tool_args):
-                output_dir = tool_args[index + 1]
-            if value == "--jsonf" and index + 1 < len(tool_args):
-                output_name = tool_args[index + 1]
-
-        if not output_dir or not output_name:
-            raise SystemExit(2)
-
-        Path(r'{start_marker}').write_text('started', encoding='utf-8')
-        for _ in range(300):
-            if Path(r'{peer_marker}').exists():
-                break
-            time.sleep(0.1)
-        if not Path(r'{peer_marker}').exists():
-            raise SystemExit(6)
-
-        output_path = Path(output_dir) / output_name
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\Device\\\\HarddiskVolume3","Hash":"ABCD1234"}}]',
             encoding='utf-8',
         )
         """,
@@ -324,10 +285,30 @@ def _build_manifest(*, tmp_path: Path, case_id: str, host_os: str) -> tuple[Path
     return evtx_dir, manifest
 
 
-def _build_prefetch_manifest(*, tmp_path: Path, case_id: str, host_os: str) -> tuple[Path, CaseManifest]:
+def _write_pf(path: Path, *, executable: str = "CMD.EXE", run_times: tuple[int, ...] = (134_000_000_000_000_000,)) -> None:
+    path.write_bytes(build(Prefetch(executable=executable, run_times=list(run_times), run_count=len(run_times))))
+
+
+def _count_prefetch_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """The inputs SccaPrefetchRunner was run on, one per run."""
+    runs: list[Path] = []
+    run = SccaPrefetchRunner._run  # noqa: SLF001 -- the runner's own entry, spied on
+
+    def spied(self: SccaPrefetchRunner, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
+        runs.append(artifact_path)
+        return run(self, context=context, tool_path=tool_path, artifact_path=artifact_path)
+
+    monkeypatch.setattr(SccaPrefetchRunner, "_run", spied)
+    return runs
+
+
+def _build_prefetch_manifest(*, tmp_path: Path, case_id: str, host_os: str, never_run: bool = False) -> tuple[Path, CaseManifest]:
     prefetch_dir = tmp_path / f"{case_id}-prefetch"
     prefetch_dir.mkdir(parents=True)
-    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_text("dummy", encoding="utf-8")
+    _write_pf(prefetch_dir / "CMD.EXE-12345ABC.pf")
+    if never_run:
+        # No run time: still evidence that the executable has an entry, so a parent row with no events.
+        _write_pf(prefetch_dir / "IDLE.EXE-DEADBEEF.pf", executable="IDLE.EXE", run_times=())
     manifest = canonicalize_case_request(
         {
             "schema_version": "1.0",
@@ -893,42 +874,31 @@ def test_scheduler_removes_raw_output_before_rerun(tmp_path: Path, monkeypatch: 
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
-def test_scheduler_completes_prefetch_task_and_updates_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_scheduler_completes_prefetch_task_and_updates_status(tmp_path: Path) -> None:
     case_id = "IR-SCH-008"
     case_dir = tmp_path / "cases" / case_id
     case_dir.mkdir(parents=True)
     _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
-
     run_case_schedule(
         case_id=case_id,
         case_dir=case_dir,
         case_manifest=manifest,
-        tool_paths=PECMD_TOOL_PATHS,
+        tool_paths=PREFETCH_TOOL_PATHS,
         export_normalized_json=False,
     )
 
     status = load_case_status(case_dir, case_id)
     assert status.status == "completed"
     assert status.status_counts["completed"] == 1
-    runner = status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.pecmd.PECmdRunner"]
+    runner = status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.scca.SccaPrefetchRunner"]
     assert runner.status == "completed"
 
     meta_path = case_dir / "host-1" / "pf-001" / "prefetch_execution" / "_meta.json"
     assert meta_path.exists()
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    assert meta["runners"][0]["runner"] == "atoami.runners.prefetch.pecmd.PECmdRunner"
-    assert meta["runners"][0]["raw_output_paths"] == ["raw/pecmd"]
+    assert meta["runners"][0]["runner"] == "atoami.runners.prefetch.scca.SccaPrefetchRunner"
+    assert meta["runners"][0]["raw_output_paths"] == ["raw/scca"]
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
@@ -941,7 +911,7 @@ def test_scheduler_completes_mixed_evtx_and_prefetch_tasks(tmp_path: Path, monke
     evtx_dir.mkdir(parents=True)
     prefetch_dir = tmp_path / "mixed-prefetch"
     prefetch_dir.mkdir(parents=True)
-    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_text("dummy", encoding="utf-8")
+    _write_pf(prefetch_dir / "CMD.EXE-12345ABC.pf")
 
     manifest = canonicalize_case_request(
         {
@@ -980,17 +950,7 @@ def test_scheduler_completes_mixed_evtx_and_prefetch_tasks(tmp_path: Path, monke
             encoding="utf-8",
         )
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
     monkeypatch.setattr("atoami.runners.evtx.hayabusa.run_hayabusa_on_evtx_dir", _fake_hayabusa_run)
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
 
     run_case_schedule(
         case_id=case_id,
@@ -1004,7 +964,7 @@ def test_scheduler_completes_mixed_evtx_and_prefetch_tasks(tmp_path: Path, monke
     assert status.status == "completed"
     assert status.status_counts["completed"] == EXPECTED_MIXED_COMPLETED
     assert status.results["host-1"]["evtx-001"]["event_timeline"]["atoami.runners.evtx.hayabusa.HayabusaRunner"].status == "completed"
-    assert status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.pecmd.PECmdRunner"].status == "completed"
+    assert status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.scca.SccaPrefetchRunner"].status == "completed"
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
@@ -1022,7 +982,7 @@ def test_scheduler_runs_remaining_tasks_after_a_task_fails(tmp_path: Path, monke
     evtx_dir.mkdir(parents=True)
     prefetch_dir = tmp_path / "rte-prefetch"
     prefetch_dir.mkdir(parents=True)
-    (prefetch_dir / "CMD.EXE-12345ABC.pf").write_text("dummy", encoding="utf-8")
+    _write_pf(prefetch_dir / "CMD.EXE-12345ABC.pf")
 
     manifest = canonicalize_case_request(
         {
@@ -1048,17 +1008,7 @@ def test_scheduler_runs_remaining_tasks_after_a_task_fails(tmp_path: Path, monke
         msg = "E_TOOL_EXEC_FAILED: hayabusa exited with code 1: boom"
         raise RuntimeError(msg)
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
     monkeypatch.setattr("atoami.runners.evtx.hayabusa.run_hayabusa_on_evtx_dir", _failing_hayabusa_run)
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
 
     with pytest.raises(RuntimeError, match="E_CASE_RUN_FAILED"):
         run_case_schedule(
@@ -1075,7 +1025,7 @@ def test_scheduler_runs_remaining_tasks_after_a_task_fails(tmp_path: Path, monke
     assert status.status_counts["completed"] == 1
     assert status.status_counts["pending"] == 0, "no task may be left unattempted"
     assert status.results["host-1"]["evtx-001"]["event_timeline"]["atoami.runners.evtx.hayabusa.HayabusaRunner"].status == "failed"
-    assert status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.pecmd.PECmdRunner"].status == "completed"
+    assert status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.scca.SccaPrefetchRunner"].status == "completed"
 
 
 def test_scheduler_fails_fast_when_enabled_runner_not_implemented(tmp_path: Path) -> None:
@@ -2157,34 +2107,23 @@ def test_scheduler_records_execution_window_and_record_count(tmp_path: Path, mon
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
-def test_scheduler_records_record_count_for_parent_child_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_scheduler_records_record_count_for_parent_child_layout(tmp_path: Path) -> None:
     """The parent/child store counts through its parent table, since `records` has no _source."""
     case_id = "IR-SCH-021"
     case_dir = tmp_path / "cases" / case_id
     case_dir.mkdir(parents=True)
     _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
 
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
-
     run_case_schedule(
         case_id=case_id,
         case_dir=case_dir,
         case_manifest=manifest,
-        tool_paths=PECMD_TOOL_PATHS,
+        tool_paths=PREFETCH_TOOL_PATHS,
         export_normalized_json=False,
     )
 
     status = load_case_status(case_dir, case_id)
-    runner = status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.pecmd.PECmdRunner"]
+    runner = status.results["host-1"]["pf-001"]["prefetch_execution"]["atoami.runners.prefetch.scca.SccaPrefetchRunner"]
     assert runner.status == "completed"
     assert runner.record_count is not None
     assert runner.record_count > 0
@@ -3195,7 +3134,7 @@ def test_the_parallel_dispatcher_rejects_every_completed_runner_of_a_damaged_sto
     assert any(HAYABUSA_RUNNER in message or "but _meta.json records" in message for message in messages)
 
 
-PREFETCH_RUNNER = "atoami.runners.prefetch.pecmd.PECmdRunner"
+PREFETCH_RUNNER = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 PREFETCH_CAPABILITY_DIR_PARTS = ("host-1", "pf-001", "prefetch_execution")
 
 
@@ -3288,55 +3227,30 @@ def test_a_pattern_b_store_missing_its_parent_table_is_analyzed_again(
     case_dir = tmp_path / "cases" / case_id
     case_dir.mkdir(parents=True)
     _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
-    calls = {"count": 0}
-
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        calls["count"] += 1
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,'
-            '"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\\\\\Device\\\\\\\\HarddiskVolume3","Hash":"ABCD1234"}]',
-            encoding="utf-8",
-        )
-        return clean_run()
-
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
+    runs = _count_prefetch_runs(monkeypatch)
 
     run_kwargs: dict[str, object] = {
         "case_id": case_id,
         "case_dir": case_dir,
         "case_manifest": manifest,
-        "tool_paths": PECMD_TOOL_PATHS,
+        "tool_paths": PREFETCH_TOOL_PATHS,
         "export_normalized_json": False,
     }
 
     run_case_schedule(**run_kwargs)
-    assert calls["count"] == 1
+    assert len(runs) == 1
 
     damage(case_dir)
 
     run_case_schedule(**run_kwargs)
 
-    assert calls["count"] == EXPECTED_FORCE_CALLS
+    assert len(runs) == EXPECTED_FORCE_CALLS
     messages = _rejected_reconcile_messages(case_dir)
     assert len(messages) == 1
     assert expected_reason in messages[0]
     # The parent rows the records describe are back.
     with closing(sqlite3.connect(_prefetch_store(case_dir))) as conn:
         assert int(conn.execute("SELECT COUNT(*) FROM pf_files WHERE _source = ?", (PREFETCH_RUNNER,)).fetchone()[0]) > 0
-
-
-#: Two Prefetch files, one of which PECmd reports without a single run timestamp.
-#: The second record is a real one -- a Prefetch file whose run times could not be
-#: read is still evidence that the executable has an entry -- and it becomes a parent
-#: row with an empty event list.
-PECMD_ONE_RECORD_WITHOUT_EVENTS = (
-    '[{"ExecutableName":"cmd.exe","SourceFilename":"CMD.EXE-12345ABC.pf","RunCount":1,'
-    '"LastRun":"2026-04-15 01:29:30","Volume0Name":"\\\\Device\\\\HarddiskVolume3","Hash":"ABCD1234"},'
-    '{"ExecutableName":"idle.exe","SourceFilename":"IDLE.EXE-DEADBEEF.pf","RunCount":0,'
-    '"Volume0Name":"\\\\Device\\\\HarddiskVolume3","Hash":"DEADBEEF"}]'
-)
 
 
 def _pf_counts(case_dir: Path) -> tuple[int, int]:
@@ -3369,28 +3283,19 @@ def test_a_pattern_b_record_with_no_events_is_not_lost_behind_the_event_count(
     case_id = "IR-SCH-PATTERN-B-EVENTLESS"
     case_dir = tmp_path / "cases" / case_id
     case_dir.mkdir(parents=True)
-    _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
-    calls = {"count": 0}
-
-    def _fake_pecmd_run(*, pecmd_path: Path, prefetch_dir: Path, output_path: Path) -> subprocess.CompletedProcess[str]:
-        _ = (pecmd_path, prefetch_dir)
-        calls["count"] += 1
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(PECMD_ONE_RECORD_WITHOUT_EVENTS, encoding="utf-8")
-        return clean_run()
-
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", _fake_pecmd_run)
+    _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows", never_run=True)
+    runs = _count_prefetch_runs(monkeypatch)
 
     run_kwargs: dict[str, object] = {
         "case_id": case_id,
         "case_dir": case_dir,
         "case_manifest": manifest,
-        "tool_paths": PECMD_TOOL_PATHS,
+        "tool_paths": PREFETCH_TOOL_PATHS,
         "export_normalized_json": False,
     }
 
     run_case_schedule(**run_kwargs)
-    assert calls["count"] == 1
+    assert len(runs) == 1
     # The fixture only means anything if one of the two records really has no events.
     assert _pf_counts(case_dir) == (2, 1)
 
@@ -3403,7 +3308,7 @@ def test_a_pattern_b_record_with_no_events_is_not_lost_behind_the_event_count(
 
     run_case_schedule(**run_kwargs)
 
-    assert calls["count"] == EXPECTED_FORCE_CALLS
+    assert len(runs) == EXPECTED_FORCE_CALLS
     messages = _rejected_reconcile_messages(case_dir)
     assert len(messages) == 1
     assert f"holds 1 parent rows for {PREFETCH_RUNNER} but its completed entry records 2" in messages[0]
@@ -4046,6 +3951,28 @@ def test_scheduler_refuses_a_dll_tool_without_tools_dotnet_before_running_anythi
         )
 
 
+_LNK_MAPPING = CapabilityMappingConfig.model_validate(
+    {
+        "capabilities": {
+            "lnk_access": {
+                "artifact_types": ["lnk_dir"],
+                "runners": [{"class": "atoami.runners.lnk.lecmd.LECmdRunner", "os": ["windows"], "enabled": True}],
+            }
+        }
+    },
+)
+
+
+def _build_lnk_manifest(*, tmp_path: Path, case_id: str) -> CaseManifest:
+    lnk_dir = tmp_path / f"{case_id}-lnk"
+    lnk_dir.mkdir(parents=True)
+    artifact = {"artifact_id": "lnk-001", "type": "lnk_dir", "path": str(lnk_dir)}
+    host = {"host_id": "host-1", "os": "windows", "artifacts": [artifact]}
+    return canonicalize_case_request(
+        {"schema_version": "1.0", "case_id": case_id, "name": case_id, "hosts": [host]}, creation_operation_id="op-create"
+    )
+
+
 def test_scheduler_refuses_ez_tools_on_an_unsupported_windows_regional_format_before_running_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -4053,14 +3980,21 @@ def test_scheduler_refuses_ez_tools_on_an_unsupported_windows_regional_format_be
     case_id = "IR-SCH-REGIONAL"
     case_dir = tmp_path / "cases" / case_id
     case_dir.mkdir(parents=True)
-    _, manifest = _build_prefetch_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
+    manifest = _build_lnk_manifest(tmp_path=tmp_path, case_id=case_id)
     monkeypatch.setattr(regional_format, "_IS_WINDOWS", True)
     monkeypatch.setattr(regional_format, "read_user_locale", lambda: UserLocale(name="ja-JP", calendar_type=3))
     started: list[object] = []
-    monkeypatch.setattr("atoami.runners.prefetch.pecmd.run_pecmd_on_prefetch_dir", lambda **kwargs: started.append(kwargs))
+    monkeypatch.setattr("atoami.runners.lnk.lecmd.run_tool", lambda *args, **_: started.append(args))
 
     with pytest.raises(ValueError, match=r"^E_SYSTEM_REGIONAL_FORMAT_UNSUPPORTED: .*ja-JP.*Japanese era"):
-        run_case_schedule(case_id=case_id, case_dir=case_dir, case_manifest=manifest, tool_paths=PECMD_TOOL_PATHS, export_normalized_json=False)
+        run_case_schedule(
+            case_id=case_id,
+            case_dir=case_dir,
+            case_manifest=manifest,
+            tool_paths={"lecmd": Path("C:/Tools/EZTools/LECmd.exe")},
+            capability_mapping=_LNK_MAPPING,
+            export_normalized_json=False,
+        )
 
     assert started == []
 

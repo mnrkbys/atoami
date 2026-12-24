@@ -30,7 +30,6 @@ from atoami.vocabulary import ArtifactType, HostOS
 from tests.synthetic_prefetch import Prefetch, Volume, build, compress_mam
 
 RUNNER_NAME = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
-PECMD_NAME = "atoami.runners.prefetch.pecmd.PECmdRunner"
 
 SYSTEM_VOLUME = "\\VOLUME{01dcea16f3c49a73-cef3d9c2}"
 USB_VOLUME = "\\VOLUME{0000000000000000-0a59f263}"
@@ -549,9 +548,9 @@ def test_the_runner_needs_no_tool_and_owns_its_raw_directory() -> None:
     assert spec.runner_class is SccaPrefetchRunner
 
 
-@pytest.mark.parametrize(("platform", "expected"), [(HostOS.WINDOWS, PECMD_NAME), (HostOS.LINUX, RUNNER_NAME)])
-def test_the_bundled_config_reads_prefetch_with_pecmd_on_windows_and_directly_on_linux(tmp_path: Path, platform: HostOS, expected: str) -> None:
-    """5章「実行環境による選択」: one config.yaml, one prefetch runner per platform."""
+@pytest.mark.parametrize("platform", [HostOS.WINDOWS, HostOS.LINUX])
+def test_the_bundled_config_reads_prefetch_in_house_on_every_platform(tmp_path: Path, platform: HostOS) -> None:
+    """ADR-0274: one config.yaml, the same prefetch runner on every platform, and no tool path."""
     prefetch_dir = tmp_path / "Prefetch"
     prefetch_dir.mkdir()
     manifest = canonicalize_case_request(
@@ -574,7 +573,7 @@ def test_the_bundled_config_reads_prefetch_with_pecmd_on_windows_and_directly_on
         platform=platform,
     )
 
-    assert [task.runner_name for task in resolved.runnable_tasks if task.capability == "prefetch_execution"] == [expected]
+    assert [task.runner_name for task in resolved.runnable_tasks if task.capability == "prefetch_execution"] == [RUNNER_NAME]
     assert resolved.skipped_tasks == []
 
 

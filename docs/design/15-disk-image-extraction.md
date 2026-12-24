@@ -448,7 +448,7 @@ ADS上に置いた実行ファイル（`C:\work\host.txt:payload.exe`）を実�
 
 `/Windows/Prefetch/*.pf`はベースファイル名（`HOST.TXT`）にしか照合されず`.pf`で終わらないため、この形のPrefetchには到達できない。ホストファイル名もパスハッシュも事前に分からないためリテラル指定も不可能であり、ストリーム名globが必要になる理由がここにある（`docs/adr/0003-ads-stream-glob-in-extract-profiles.md`）。
 
-出力名は`.pf`で終わるため、`prefetch_dir`へ通常のPrefetchと同じディレクトリへ materialize すれば、`prefetch_execution`のRunner（PECmdRunner・SccaPrefetchRunner）は変更なしにこれを解析する。ベースファイル名は出力名と`extract_manifest.json`の`files[].source_path`の双方に残る。
+出力名は`.pf`で終わるため、`prefetch_dir`へ通常のPrefetchと同じディレクトリへ materialize すれば、`prefetch_execution`のRunner（SccaPrefetchRunner）は変更なしにこれを解析する。ベースファイル名は出力名と`extract_manifest.json`の`files[].source_path`の双方に残る。
 
 #### レジストリのトランザクションログ
 

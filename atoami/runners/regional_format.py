@@ -49,7 +49,7 @@ EZ_TOOLS_DATETIME_ARGS = ("--dt", "yyyy-MM-dd HH':'mm':'ss.fffffffK")
 REGIONAL_FORMAT_UNSUPPORTED = "E_SYSTEM_REGIONAL_FORMAT_UNSUPPORTED"
 
 #: ``config/tools.yaml`` keys of the EZ Tools the runners drive, all .NET programs.
-EZ_TOOLS_KEYS = frozenset({"amcache_parser", "jlecmd", "lecmd", "mftecmd", "pecmd", "recmd"})
+EZ_TOOLS_KEYS = frozenset({"amcache_parser", "jlecmd", "lecmd", "mftecmd", "recmd"})
 
 #: ``CAL_GREGORIAN``, ``CAL_GREGORIAN_US``, ``CAL_GREGORIAN_ME_FRENCH``,
 #: ``CAL_GREGORIAN_ARABIC``, ``CAL_GREGORIAN_XLIT_ENGLISH`` and

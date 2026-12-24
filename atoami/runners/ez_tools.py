@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""What the runners of the directory-walking EZ Tools (LECmd, JLECmd, PECmd, RECmd) share.
+"""What the runners of the directory-walking EZ Tools (LECmd, JLECmd, RECmd) share.
 
 From 2026.10 these tools exit with code 1 when they could not open a file or folder, and still
 write the output for the rest. The runners read the output after exit code 0 and after 1, record

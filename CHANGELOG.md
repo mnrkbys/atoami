@@ -12,6 +12,15 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- Prefetch is read by the in-house reader on Windows too. Rows hold every volume a
+  file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
+  with PECmd keeps those rows, but from this version on the short row references issued
+  for them (`…/PECmdRunner/…`) are rejected for good, and so is a `source` naming the
+  former runner (`atoami.runners.prefetch.pecmd.PECmdRunner`); a `query_records`
+  without `source` still returns the rows, with references that carry the full class
+  name. To replace them, run `run` or `reanalyze` over the artifact and
+  query again: by default the rows of the removed source are deleted first
+  (`--keep-orphan-sources` keeps them).
 - When `query_records` is asked for `files_loaded` in `fields`, the whole stored list
   of a Prefetch row is now readable, in stored order, within the usual array bounds
   (`max_array_items`, `array_offset`). The default no longer filters it by path
@@ -21,6 +30,16 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   the `files_loaded_total` field and the `W_QUERY_FILES_LOADED_FILTERED` warning
   are gone; `_truncated` and `array_offset` handle long arrays as for any other
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
+- When a YARA rules file that a scan wrote is gone or cannot be opened, for example
+  because antivirus software removed or blocked it, `yara_x.scan` and
+  `memprocfs.yara` now say so (`E_TOOL_EXEC_FAILED`) instead of reporting invalid
+  rules or an internal error.
+
+### Removed
+
+- PECmd and PECmdRunner. `setup-tools` no longer installs PECmd, and a `tools.pecmd`
+  line in `tools.yaml` is ignored. If you keep your own `config.yaml`, remove the
+  PECmdRunner entry and drop `run_on` from the SccaPrefetchRunner entry.
 
 ### Fixed
 

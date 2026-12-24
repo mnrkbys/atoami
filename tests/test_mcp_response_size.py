@@ -32,7 +32,7 @@ from tests.mcp_harness import (
 
 EVTX_DUMP = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
 RECMD = "atoami.runners.registry.recmd.RECmdRunner"
-PECMD = "atoami.runners.prefetch.pecmd.PECmdRunner"
+SCCA = "atoami.runners.prefetch.scca.SccaPrefetchRunner"
 BASE = datetime(2024, 1, 15, 9, 0, 0, tzinfo=UTC)
 LIMITED = "W_QUERY_PAGE_SIZE_LIMITED"
 ROWS = 8
@@ -317,7 +317,7 @@ WIDE_CASES = pytest.mark.parametrize(
         pytest.param("query_records", {**QUERY, "order": "time"}, lambda cases: _events_case(cases, 40, width=WIDTH), id="query_records"),
         pytest.param(
             "query_by_intent",
-            {**INTENT, "source": PECMD, "order": "time"},
+            {**INTENT, "source": SCCA, "order": "time"},
             lambda cases: _intent_case(cases, 20, registry_rows=0, width=WIDTH),
             id="query_by_intent",
         ),

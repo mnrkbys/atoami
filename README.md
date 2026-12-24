@@ -60,9 +60,8 @@ each with the decision record that explains it:
   ([ADR-0015](docs/adr/0015-dirty-hive-detection.md),
   [ADR-0013](docs/adr/0013-registry-transaction-logs-in-extract.md),
   [ADR-0199](docs/adr/0199-replay-a-single-transaction-log-in-shellbag-runner.md)).
-- **Compressed Prefetch files.** On a Linux analysis machine, the compressed Prefetch
-  files of Windows 10 and 11 are decompressed with an in-house MS-XCA decoder; a Windows
-  analysis machine uses PECmd
+- **Prefetch files.** They are read in-house, and the compressed files of Windows 10 and 11
+  are decompressed with an in-house MS-XCA decoder
   ([ADR-0030](docs/adr/0030-decode-mam-prefetch-with-an-in-house-ms-xca-decoder.md)).
 - **Chromium session, LevelDB and IndexedDB data.** Session files, LevelDB stores
   (Local Storage, Session Storage) and IndexedDB values are decoded from the format.
@@ -93,6 +92,39 @@ each with the decision record that explains it:
 ## Getting started
 
 We tested the analysis workflow on Linux. Windows support is experimental.
+
+### Antivirus software on Windows
+
+Microsoft Defender or another antivirus product may detect files that AtoAmi
+handles, and may quarantine them.
+
+- **Tools and their dependencies.** During setup on Windows, Defender has
+  detected a temporary file of `pypykatz` (a Volatility dependency) in the uv
+  cache, and the compiled YARA Forge rules (`core.yarc`) that setup writes under
+  `%TEMP%` to check them. See the detected path under Windows Security > Virus &
+  threat protection > Protection history, and whether setup failed. A detection
+  of a temporary file does not mean that an installed tool is damaged. Do not
+  restore a detected file only because setup wrote it. If an installed tool is
+  incomplete, running setup again may not restore the missing file: delete only
+  that tool's folder under `tools/` (tools that setup installs together, such as
+  the EZ Tools, share one), for a Python package run
+  `uv cache clean <package>`, and install it again.
+- **Evidence.** Evidence can contain real malware. If a copy of it is
+  quarantined or removed, AtoAmi reports `E_INPUT_HASH_MISMATCH` or cannot read
+  the file.
+- **Exclusions.** AtoAmi does not change your antivirus settings. Consider an
+  exclusion only on a dedicated analysis machine or an isolated VM where you do
+  static analysis and never open or execute evidence, and limit it to
+  `cases_dir` and the folder that holds the registered evidence. It does not
+  cover the temporary files of setup under `%TEMP%`. Do not extend it to
+  `tools/`, the repository or your user profile. It lowers protection: malware
+  in an excluded folder may be neither detected nor blocked. It also does not
+  turn off every protection feature, so detections can still happen. Remove the
+  exclusion when you finish. We do not recommend exclusions on a computer you
+  use for daily work.
+
+See [where to put the case directory on Windows](docs/design/04-case-artifact-management.md#windowsでのケースディレクトリの置き場所)
+(in Japanese).
 
 ### Install on Linux
 
@@ -247,6 +279,53 @@ access on ws01, and what other explanations fit them?”
 Read the sample report for **DFIR Madness Case 001 (The Stolen Szechuan Sauce)**
 in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
 [Japanese](docs/examples/dfirmadness-case001-szechuan-sauce.ja.md).
+
+#### Save and reopen an investigation
+
+Reports are not saved automatically. Unless you ask for an investigation record,
+they remain only in your client's conversation history.
+
+The record is `investigation-<generation>.sqlite` in the case directory. It holds
+the full text of each saved report, findings, supporting observations, coverage,
+and your questions with their answers. Do not edit the file. Deleting the case
+deletes the record too; it is not copied to the audit archive. The record can
+quote evidence, so protect it as you protect the case.
+
+Ask for the record when you start the investigation (in Claude Code, start the
+line with `/forensic-triage`):
+
+```text
+$forensic-triage Investigate case demo using atoami. Keep an investigation record as you go and save every report in it. After each save, tell me the investigation ID and report number.
+```
+
+The investigation ID and report number confirm that a report was saved. An
+answer shown only in the conversation is not a saved report.
+
+A new conversation, or another client, can read the record through an atoami
+server that uses the same cases directory. A case can hold several
+investigations, each with its own report numbers, so choose one first:
+
+```text
+Using atoami, list the investigation records of case demo with their IDs and latest report numbers.
+```
+
+Then use that ID in place of `<investigation-id>`:
+
+```text
+Using atoami, show the full text of the latest report of investigation <investigation-id> in case demo.
+```
+
+```text
+$forensic-triage Resume investigation <investigation-id> of case demo from its record. Check the latest report and the changes after it, then continue and keep saving.
+```
+
+You can also ask for an earlier report or for the changes after a given report.
+There is currently no command or tool that exports a record to an HTML or Word
+file.
+
+See [`record_investigation`](docs/mcp/07-tool-catalog.md#record_investigation)
+and [`get_investigation_record`](docs/mcp/07-tool-catalog.md#get_investigation_record),
+and the [triage workflow](docs/forensic-triage.md) (all in Japanese).
 
 ## How it works
 

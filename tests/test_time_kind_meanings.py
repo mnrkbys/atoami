@@ -9,7 +9,6 @@ from pathlib import Path
 from atoami.mcp.discovery import _UNDECLARED_MEANING
 from atoami.runners.capabilities import CAPABILITY_SPECS
 from atoami.runners.memory.catalog.model import load_catalog as load_memory_catalog
-from atoami.runners.prefetch import pecmd
 from atoami.runners.registry.amcache_catalog import TABLES as AMCACHE_TABLES
 from atoami.runners.registry.plugin_time_meanings import KEY_LAST_WRITE_MEANING, PLUGIN_TIME_MEANINGS
 from atoami.runners.registry.plugin_times import KEY_LAST_WRITE, PLUGIN_TIME_FIELDS
@@ -47,7 +46,7 @@ def test_the_hand_written_capabilities_declare_exactly_the_kinds_their_runners_w
     for table in AMCACHE_TABLES.values():
         if table.pattern_b:
             assert set(TIME_KIND_MEANINGS[table.capability]) == {column.name for column in table.time_columns}, table.capability
-    assert set(TIME_KIND_MEANINGS["prefetch_execution"]) == {"last_run", *(f"previous_run_{n}" for n in range(pecmd._PREVIOUS_RUN_COUNT))}
+    assert set(TIME_KIND_MEANINGS["prefetch_execution"]) == {"last_run", *(f"previous_run_{n}" for n in range(7))}
     assert set(TIME_KIND_MEANINGS["lnk_access"]) == {"target_created", "target_modified", "target_accessed", "tracker_created_on"}
     assert set(TIME_KIND_MEANINGS["jumplist_access"]) == {
         "target_created",
