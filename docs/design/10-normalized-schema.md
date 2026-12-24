@@ -396,7 +396,8 @@ nullだけでは「読めなかった」と「当てはまらない」（実行�
 - 親`mem_rows`のカラムは上記の共通カラムと変換した列から、`datetime`の列とその`*_unix_ms`を除いたものである。一意性は`UNIQUE(_host_id, _artifact_id, _source, source_plugin, row_index)`で変わらない
 - 子は`action`（null）・`timestamp`・`timestamp_unix_ms`・`time_kind`を持つ。`time_kind`は列の変換後の名前（`create_time`・`exit_time`等）である
 - nullの値（欠けた値を含む）は子にしない。欠けた値の種類は親の`details.absent`に、列の変換後の名前で残る
-- 値はプラグインが返したまま子にする。参照イメージの`windows.thrdscan.ThrdScan`は実行中のスレッドの`ExitTime`に1600年の値を返し（1,389行中1,266行）、これも子になる
+- 値はプラグインが返したまま子にする。ただし1601年より前の日時は欠けた値（`unparsable`）とする（ADR-0275）。FILETIMEは1601年からの符号なしの値で、それより前は時刻ではないためである。`windows.threads`と`windows.thrdscan`は、終了していないスレッドの`ExitTime`を1600年の日時にする。`_ETHREAD`の`ExitTime`は`KeyedWaitChain`と同じ位置を共有し、終了前はそのカーネルアドレス（最上位ビットが立つ）が入るためである。元の値はRAWの出力に残る
+- Volatilityの`wintime_to_datetime`は、Windowsでは1970年より前を変換できない。`typedjsonl`はこの関数を差し替え、どのOSでも1970年より前を同じ日時にする（ADR-0275）
 - どの時刻も持たない行は親だけを格納する。参照イメージの`windows.shimcachemem.ShimcacheMem`は1,024行中264行、`windows.registry.scheduled_tasks.ScheduledTasks`は176行中7行がそうである
 
 参照イメージ（Snapshot38）で該当するのは次の10である。
@@ -842,7 +843,7 @@ UTF-16LEとして読めない部分（対にならないサロゲート、奇数
 | `UserAssist` | `LastExecuted`（`last_executed`。最終実行。値が0のときRECmdは`null`と書く） |
 | `WindowsApp` | `InstallTime`（`install_time`） |
 
-- **解釈。** 宣言した項目のうち、**明示した`Z`または数値のオフセット（`+00:00`・`+09:00`等）を持つ日時だけ**を子にする。RECmdが書く日時の2つの形（`2024-06-20T06:32:01.8255201Z`、`2024-06-20 06:32:01.8255201+00:00`。8章「.NETツールのカルチャ」）がこれに当たる。UTCへ換算した`timestamp`（ISO 8601、小数は6桁。7桁目以降は切り捨てる）と`timestamp_unix_ms`にする。オフセットも`Z`も無い日時と、日付だけの値は、宣言した項目でも子にしない（時刻帯を推測しない）。`null`の項目、読めない値（オフセットの書式が壊れているものを含む）、FILETIMEのゼロ値（`1601-01-01T00:00:00`。RECmdの「書かれていない」）も子にしない。換算は、他のRunnerが時刻を読む関数と同じものを使い、`timestamp_unix_ms`もその値である。プラグインが書いた文字列は`details`にそのまま残る（ADR-0150）。`1619-01-28T…`のように、RECmdが書いた値が実在しえない時刻でも、そのまま子にする（Memory系の1600年代の時刻と同じ。「値はあるがまま」）
+- **解釈。** 宣言した項目のうち、**明示した`Z`または数値のオフセット（`+00:00`・`+09:00`等）を持つ日時だけ**を子にする。RECmdが書く日時の2つの形（`2024-06-20T06:32:01.8255201Z`、`2024-06-20 06:32:01.8255201+00:00`。8章「.NETツールのカルチャ」）がこれに当たる。UTCへ換算した`timestamp`（ISO 8601、小数は6桁。7桁目以降は切り捨てる）と`timestamp_unix_ms`にする。オフセットも`Z`も無い日時と、日付だけの値は、宣言した項目でも子にしない（時刻帯を推測しない）。`null`の項目、読めない値（オフセットの書式が壊れているものを含む）、FILETIMEのゼロ値（`1601-01-01T00:00:00`。RECmdの「書かれていない」）も子にしない。換算は、他のRunnerが時刻を読む関数と同じものを使い、`timestamp_unix_ms`もその値である。プラグインが書いた文字列は`details`にそのまま残る（ADR-0150）。`1619-01-28T…`のように、RECmdが書いた値が実在しえない時刻でも、そのまま子にする（「値はあるがまま」。Memory系の1601年より前の日時を時刻なしにする規則（10.1節、ADR-0275）は、ここには適用しない）
 - **宣言しない項目。** 時刻がUTCではない・日付だけ・書式が一定でないものは、時刻の軸に載せない。宣言しない項目は、値が`Z`付きの日時に見えても名前で決まり、子にしない。ホストのローカル時刻でRECmdが書く`KnownNetworks`の`FirstConnectLOCAL`・`LastConnectedLOCAL`、日付だけの`Products`・`UnInstall`の`InstallDate`（`20240810`の形）、カルチャの書式の文字列である`ETW`の`LastWriteTimestamp`と、自由文の中の日時（上記）、まだ値を観測していない`UserAccounts`の`ExpiresOn`である。これらは`details`に残る
 - **同じ時刻の別の項目は別の子とする。** 例として`RecentDocs`の`OpenedOn`が行のキーの`LastWriteTimestamp`に等しいとき、`opened_on`と`key_last_write_timestamp`の2つの子を持つ（本章「パターンB」3）
 - **新しい項目の見落としを防ぐ。** 宣言の表（`plugin_times.py`）は、表の項目のほかに、日時の形をしているが時刻の軸に載せないと決めた項目（上の「宣言しない項目」）と、時刻ではないと分かっている項目（`DriverDate`・`InstallLocation`等）の2つの短い一覧を持つ。14章のテストは、リポジトリ内の合成の入力で、これらのどれにも無い日時の形の項目を名前を示して失敗させる。標本のある環境では、実際のRECmdの出力でも同じ検証を行う（14.39節）

@@ -209,7 +209,7 @@ capabilities:
     plugins: [windows.orphan_kernel_threads.Threads]
     time_meanings:
       "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
-      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし"
     coverage: detection_filtered  # only kernel threads that belong to no module
 
   - os: windows
@@ -331,14 +331,14 @@ capabilities:
     coverage: full
     time_meanings:
       "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
-      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし"
 
   - os: windows
     plugins: [windows.threads.Threads]
     coverage: full
     time_meanings:
       "CreateTime": "スレッドの作成時刻（ETHREADの`CreateTime`）"
-      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし"
+      "ExitTime": "スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし"
 
   - os: windows
     plugins: [windows.timers.Timers]

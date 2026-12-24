@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import textwrap
 from pathlib import Path
@@ -222,3 +223,60 @@ def test_a_layer_data_is_the_layers_padded_read_whatever_pages_are_mapped() -> N
     assert ours["some"] == "00" * 16 + json.loads(completed.stdout)["some"][1][32:64] + "00" * 16
     assert len(ours["some"]) == 96
     assert ours["all"] == json.loads(completed.stdout)["all"][1]
+
+
+_CONVERSION_SCRIPT = textwrap.dedent(
+    """
+    import importlib.util, json, sys
+
+    from volatility3.framework.renderers import conversion
+
+    original = conversion.wintime_to_datetime
+    spec = importlib.util.spec_from_file_location("typedjsonl", sys.argv[1])
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def text(result):
+        return result.isoformat() if hasattr(result, "isoformat") else type(result).__name__
+
+    values = [0, 133578000000000000, 100000000000000000, -81305777245000, 2**63 - 1]
+    # Only dates from 1970 on, which the original converts on every host.
+    shared = [0, 9999999, 116444736010000000, 133578000000000000]
+    print(json.dumps({
+        "replaced": [text(conversion.wintime_to_datetime(value)) for value in values],
+        "same_as_original": [text(original(value)) == text(conversion.wintime_to_datetime(value)) for value in shared],
+        "root": conversion.__file__.rsplit("framework", 1)[0],
+    }))
+    """,
+)
+
+
+def test_loading_the_renderer_makes_the_filetime_conversion_independent_of_the_host() -> None:
+    """Dates before 1970 are converted, where Windows' ``fromtimestamp`` refuses them (ADR-0275)."""
+    python = _volatility_python()
+    assert python is not None
+    completed = subprocess.run(  # noqa: S603
+        [str(python), "-c", _CONVERSION_SCRIPT, str(PLUGIN_DIR / "typedjsonl.py")],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+
+    result = json.loads(completed.stdout)
+    assert result["same_as_original"] == [True] * 4
+    # A plugin that imported the function by name would keep the original one.
+    sources = list(Path(result["root"]).rglob("*.py"))
+    assert sources
+    assert not [
+        path
+        for path in sources
+        if re.search(r"import[^\n(]*\bwintime_to_datetime\b|=\s*(conversion\.)?wintime_to_datetime\b(?!\()", path.read_text("utf-8"))
+    ]
+    assert result["replaced"] == [
+        "NotApplicableValue",
+        "2024-04-17T04:00:00+00:00",
+        "1917-11-21T17:46:40+00:00",
+        "1600-09-28T21:30:22+00:00",
+        "UnparsableValue",
+    ]

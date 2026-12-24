@@ -342,6 +342,22 @@ def test_a_row_with_no_absent_value_stores_empty_details_as_json(tmp_path: Path,
     assert (record["handles"], record["exit_time"], record["exit_time_unix_ms"]) == (5, "2026-08-19T02:00:00.000000Z", 1787104800000)
 
 
+@pytest.mark.parametrize(
+    ("returned", "stored"),
+    [("1601-01-01T00:30:00+01:00", None), ("1600-12-31T23:30:00-01:00", "1601-01-01T00:30:00.000000Z")],
+)
+def test_the_1601_boundary_is_the_utc_instant_not_the_written_year(
+    returned: str, stored: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = _context(tmp_path, PROCESSES)
+    _install_fake_volatility(monkeypatch, rows_by_plugin={PSLIST_PLUGIN: [{**PSLIST_ROW, "ExitTime": returned}]})
+
+    _run(tmp_path, context)
+
+    [record] = _read_records(context)
+    assert record["exit_time"] == stored
+
+
 def test_a_tree_plugin_keeps_its_depth_and_parents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pstree = next(c for c in load_catalog().capabilities if "windows.pstree.PsTree" in c.plugins)
     context = _context(tmp_path, pstree.name)
@@ -831,11 +847,11 @@ def test_the_runner_rejects_an_artifact_type_other_than_memory_dir(tmp_path: Pat
         _run(tmp_path, context)
 
 
-def test_the_runner_stamps_the_class_it_is_dispatched_by_and_is_at_runner_version_five() -> None:
+def test_the_runner_stamps_the_class_it_is_dispatched_by_and_is_at_runner_version_six() -> None:
     assert VolatilityRunner().source_name == "atoami.runners.memory.volatility.VolatilityRunner"
     # Raised from 1 when the page file numbers began to come from the kernel's table, and again when pattern B was added,
-    # and again when a time of a year below 1000 began to be written with four digits.
-    assert VolatilityRunner.runner_version == 5
+    # and again when a time of a year below 1000 began to be written with four digits, and again for ADR-0275.
+    assert VolatilityRunner.runner_version == 6
 
 
 # ---------------------------------------------------------------------------
@@ -844,12 +860,13 @@ def test_the_runner_stamps_the_class_it_is_dispatched_by_and_is_at_runner_versio
 
 
 def test_each_time_of_a_process_row_is_a_child_row_and_a_missing_one_is_only_in_the_details(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MTR-004: a value is a child (the year-1600 ExitTime of a running thread included); an absent one is not, and a row with none is a parent only."""
+    """MTR-004: a value is a child (an old date included); an absent one or a date before 1601 is not, and a row with none is a parent only."""
     context = _context(tmp_path, PROCESSES)
     rows = [
         {**PSLIST_ROW, "PID": 1, "ExitTime": "2026-08-19T02:00:00+00:00"},  # both times
         {**PSLIST_ROW, "PID": 2},  # ExitTime is NotApplicable
-        {**PSLIST_ROW, "PID": 3, "ExitTime": "1600-01-01T00:00:00+00:00"},  # the value Volatility returns for a running process
+        {**PSLIST_ROW, "PID": 3, "ExitTime": "1600-09-29T21:30:23+00:00"},  # no FILETIME can hold this (ADR-0275)
+        {**PSLIST_ROW, "PID": 5, "ExitTime": "1601-01-01T00:00:01+00:00"},  # old, but a FILETIME can hold it
         {**PSLIST_ROW, "PID": 4, "CreateTime": NOT_APPLICABLE},  # no time at all
     ]
     _install_fake_volatility(monkeypatch, rows_by_plugin={PSLIST_PLUGIN: rows})
@@ -866,14 +883,17 @@ def test_each_time_of_a_process_row_is_a_child_row_and_a_missing_one_is_only_in_
             )
             for pid in parents
         }
-        thread_exit = conn.execute(
-            "SELECT r.timestamp, r.timestamp_unix_ms FROM records AS r JOIN mem_rows AS p ON p.id = r.mem_row_id WHERE p.pid = 3 AND r.time_kind = 'exit_time'"
+        old_exit = conn.execute(
+            "SELECT r.timestamp, r.timestamp_unix_ms FROM records AS r JOIN mem_rows AS p ON p.id = r.mem_row_id WHERE p.pid = 5 AND r.time_kind = 'exit_time'"
         ).fetchone()
         details = dict(conn.execute("SELECT pid, details FROM mem_rows"))
         actions = conn.execute("SELECT DISTINCT action FROM records").fetchall()
-    assert parents == [1, 2, 3, 4]
-    assert kinds == {1: ["create_time", "exit_time"], 2: ["create_time"], 3: ["create_time", "exit_time"], 4: []}
-    assert thread_exit == ("1600-01-01T00:00:00.000000Z", -11676096000000)
+    assert parents == [1, 2, 3, 5, 4]
+    assert kinds == {1: ["create_time", "exit_time"], 2: ["create_time"], 3: ["create_time"], 4: [], 5: ["create_time", "exit_time"]}
+    assert old_exit == ("1601-01-01T00:00:01.000000Z", -11644473599000)
+    assert json.loads(details[3])["absent"]["exit_time"] == "Unparsable"
+    # The value the plugin returned stays in the raw output.
+    assert any("1600-09-29T21:30:23+00:00" in path.read_text("utf-8") for path in context.output_dir.rglob("*.jsonl"))
     assert json.loads(details[2])["absent"]["exit_time"] == "NotApplicable"
     assert json.loads(details[4])["absent"] == {"handles": "Unreadable", "create_time": "NotApplicable", "exit_time": "NotApplicable"}
     assert actions == [(None,)]
