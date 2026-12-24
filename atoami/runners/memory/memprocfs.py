@@ -195,7 +195,7 @@ class MemProcFSRunner(ChildTableRunner):
         shutil.copyfile(source, raw_copy)
 
         # The copy is what is read and what is recorded (``raw_output_paths``), so the rows can be traced to a file that stays.
-        context.raw_output_paths = [str(RAW_DIR / raw_copy.name)]
+        context.raw_output_paths = [(RAW_DIR / raw_copy.name).as_posix()]  # stored the same on every OS
         check_shape(capability, raw_copy)
         return self._merge_and_export(context=context, incoming=self._records(context=context, capability=capability, path=raw_copy))
 

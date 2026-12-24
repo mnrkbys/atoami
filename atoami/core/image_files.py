@@ -156,6 +156,15 @@ def open_container(image_path: Path) -> Any:  # noqa: ANN401 -- a dissect.target
         raise ImageOpenError(msg) from exc
 
 
+def close_container(handle: Any) -> None:  # noqa: ANN401 -- a dissect.target container
+    """Close a container and every file it holds open."""
+    close = getattr(handle, "close", None)
+    if callable(close):
+        close()
+    for segment in getattr(handle, "_fhs", ()):  # dissect's split raw container closes nothing itself
+        segment.close()
+
+
 def image_file_set(image_path: Path) -> list[Path]:
     """The files the reader opens for ``image_path``, as absolute paths in path order (the image's own path among them).
 
@@ -164,10 +173,7 @@ def image_file_set(image_path: Path) -> list[Path]:
     # A file that cannot be read is unreadable evidence (``E_INPUT_UNREADABLE``, ADR-0109), not an image that failed to open.
     read_checked(image_path, lambda: image_path.open("rb").close())
     with recording_opens() as recorded:
-        handle = open_container(image_path)
-        close = getattr(handle, "close", None)
-        if callable(close):
-            close()
+        close_container(open_container(image_path))
     return opened_files(recorded, image_path=image_path)
 
 

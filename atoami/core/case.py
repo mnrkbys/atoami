@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from atoami.atomic_io import flush_to_disk, replace_with_retry, sync_directory, utc_now
+from atoami.atomic_io import flush_to_disk, read_text_with_retry, replace_with_retry, sync_directory, utc_now
 from atoami.core.file_stamp import utc_text
 from atoami.core.image_files import entry_key, file_from_key, image_file_set
 from atoami.core.integrity import (
@@ -965,7 +965,7 @@ def load_case_manifest(
     artifact may live under the directory it deleted (4.5節).
     """
     try:
-        raw_text = case_manifest_path.read_text(encoding="utf-8")
+        raw_text = read_text_with_retry(case_manifest_path)
     except UnicodeDecodeError as exc:
         msg = f"E_CASE_SCHEMA_INVALID: case manifest is not valid UTF-8: {case_manifest_path}: {exc}"
         raise ValueError(msg) from exc

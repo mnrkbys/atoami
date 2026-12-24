@@ -331,7 +331,7 @@ class PstringsRunner(BaseRunner):
             raise
         # The rows are committed: what they point at is this run's raw output from here on, whatever fails after this, so the
         # scheduler records it in ``_meta.json`` even for a failed task and a later cleanup deletes it (docs/design/08「rawの公開」).
-        context.raw_output_paths = [str(RAW_DIR / path.name) for path in self._published]
+        context.raw_output_paths = [(RAW_DIR / path.name).as_posix() for path in self._published]
         self._remove_previous()
 
     def _unpublish(self) -> None:

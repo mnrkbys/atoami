@@ -22,6 +22,16 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   are gone; `_truncated` and `array_offset` handle long arrays as for any other
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 
+### Fixed
+
+- On Windows: `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
+  as on Linux, so the cleanup of a removed source deletes those files; reading
+  `case.yaml` while it is being rewritten is tried again; a bodyfile time before 1970
+  is kept; a server log file named for an impossible process ID no longer stops the
+  server from starting; and the size limit of a memory dump is checked against the
+  current size of the files while the tool runs.
+- Closing a split raw disk image closes every segment.
+
 ### Security
 
 - The lock file takes opentelemetry-api 1.46.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg). In

@@ -14,9 +14,11 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
@@ -31,7 +33,7 @@ from atoami.core.run_lock import case_run_lock
 from atoami.runners import file_lock
 from atoami.runners.memory import adhoc_worker
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd
-from atoami.runners.memory.dump_job import _first_lines_not_naming, _PluginLog
+from atoami.runners.memory.dump_job import _first_lines_not_naming, _PluginLog, output_size
 from tests.mcp_harness import make_context, operation_status, write_case
 from tests.test_adhoc_worker import (
     ACTOR,
@@ -48,6 +50,9 @@ from tests.test_adhoc_worker import (
     _tools,
     _write_table,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 PLUGIN = "windows.dumpfiles.DumpFiles"
 ARGS: dict[str, Any] = {"pid": 4}
@@ -1044,3 +1049,26 @@ def test_a_failure_to_write_the_spool_stops_volatility_at_once_and_ends_the_job_
     assert not (job_dir(case_dir, "op-1") / "files").exists()
     assert not (job_dir(case_dir, "op-1") / "plugin_log.txt").exists()
     assert _dumps(case_dir) == []
+
+
+def test_the_size_is_read_from_the_file_and_not_from_the_directory_listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """MDP-006 on Windows: the listing can keep the old size of a file the tool is still writing."""
+    (tmp_path / "a.bin").write_bytes(b"x" * 10)
+    real = os.scandir
+
+    class StaleEntry:
+        def __init__(self, entry: os.DirEntry[str]) -> None:
+            self.path = entry.path
+            self.is_dir = entry.is_dir
+
+        def stat(self, **_kwargs: object) -> SimpleNamespace:
+            return SimpleNamespace(st_size=0)
+
+    @contextmanager
+    def stale(path: str | Path) -> Iterator[list[StaleEntry]]:
+        with real(path) as entries:
+            yield [StaleEntry(entry) for entry in entries]
+
+    monkeypatch.setattr(os, "scandir", stale)
+
+    assert output_size(tmp_path) == 10
