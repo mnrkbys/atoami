@@ -28,8 +28,8 @@ E_SCHEMA_MISMATCH = "E_TOOL_OUTPUT_SCHEMA_MISMATCH"
 _INT64_LIMIT = 1 << 63
 _UINT64_LIMIT = 1 << 64
 
-#: FILETIME counts from 1601 and is unsigned, so an earlier date is some other value read as a time (ADR-0275).
-#: ``typedjsonl`` writes ISO 8601 with a four-digit year, which orders as text.
+#: FILETIME counts from 1601-01-01 UTC and is unsigned, so an earlier instant is some other value read as a time
+#: (ADR-0275). Compared with the normalized UTC text, whose four-digit year orders as text.
 _FIRST_FILETIME_DATE = "1601"
 
 #: A time zone designator at the end of an ISO 8601 date-time: ``Z`` or ``+09:00`` / ``-0500``.
@@ -86,8 +86,6 @@ def _address(plugin: str, column: Column, value: int) -> str:
 
 def convert_value(plugin: str, column: Column, value: object) -> tuple[Any, str | None]:
     """The stored value for one cell, and the kind of absence when the plugin reported none (10.1 "欠けた値")."""
-    if column.kind == "datetime" and isinstance(value, str) and value < _FIRST_FILETIME_DATE:
-        value = {"absent": "UnparsableValue"}
     if isinstance(value, dict):
         absent = value.get("absent")
         if len(value) == 1 and absent in ABSENT_KINDS:
@@ -121,13 +119,16 @@ def _fill_columns(
     events: list[tuple[None, str, str]] = []
     for index, column in converted.items():
         value, absence = convert_value(plugin, column, values[index])
+        instant = _utc_instant(value) if column.kind == "datetime" and value is not None else None
+        if instant and instant[0] < _FIRST_FILETIME_DATE:
+            value, absence, instant = None, ABSENT_KINDS["UnparsableValue"], None
         if absence:
             absent[column.name] = absence
         if column.kind == "datetime" and multi_time:
-            if value is not None:
-                events.append((None, _utc_instant(value)[0], column.name))
-        elif column.kind == "datetime" and value is not None:
-            record[column.name], record[column.unix_ms_name] = _utc_instant(value)  # type: ignore[index]
+            if instant:
+                events.append((None, instant[0], column.name))
+        elif instant:
+            record[column.name], record[column.unix_ms_name] = instant  # type: ignore[index]
         else:
             record[column.name] = value
             if column.unix_ms_name:

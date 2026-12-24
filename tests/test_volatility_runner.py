@@ -342,6 +342,22 @@ def test_a_row_with_no_absent_value_stores_empty_details_as_json(tmp_path: Path,
     assert (record["handles"], record["exit_time"], record["exit_time_unix_ms"]) == (5, "2026-08-19T02:00:00.000000Z", 1787104800000)
 
 
+@pytest.mark.parametrize(
+    ("returned", "stored"),
+    [("1601-01-01T00:30:00+01:00", None), ("1600-12-31T23:30:00-01:00", "1601-01-01T00:30:00.000000Z")],
+)
+def test_the_1601_boundary_is_the_utc_instant_not_the_written_year(
+    returned: str, stored: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = _context(tmp_path, PROCESSES)
+    _install_fake_volatility(monkeypatch, rows_by_plugin={PSLIST_PLUGIN: [{**PSLIST_ROW, "ExitTime": returned}]})
+
+    _run(tmp_path, context)
+
+    [record] = _read_records(context)
+    assert record["exit_time"] == stored
+
+
 def test_a_tree_plugin_keeps_its_depth_and_parents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pstree = next(c for c in load_catalog().capabilities if "windows.pstree.PsTree" in c.plugins)
     context = _context(tmp_path, pstree.name)
