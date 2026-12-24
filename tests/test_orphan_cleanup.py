@@ -9,6 +9,7 @@ which the configuration still enables; the scheduler-level tests only check the 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path, PureWindowsPath
@@ -426,6 +427,8 @@ class TestPlainNames:
         raw = capability_dir(case_dir) / "raw"
         raw.mkdir()
         decoys = [raw / "Z:external-evidence.txt", raw / "a:b", raw / "x\\..\\y", raw / "x"]
+        if os.name == "nt":  # Windows cannot hold the other names; refusing the recorded form is what is left to see
+            decoys = [raw / "x"]
         for decoy in decoys:
             decoy.write_text("keep me", encoding="utf-8")
 

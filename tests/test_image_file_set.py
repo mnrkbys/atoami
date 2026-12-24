@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
 import struct
 import sys
 import threading
@@ -153,7 +154,7 @@ def test_a_changed_later_file_is_a_hash_mismatch_that_names_it(tmp_path: Path, m
     later = sorted(image_file_set(image))[1]
     _flip(later)
 
-    with pytest.raises(ValueError, match=rf"E_INPUT_HASH_MISMATCH: sha256 mismatch for {later}"):
+    with pytest.raises(ValueError, match=rf"E_INPUT_HASH_MISMATCH: sha256 mismatch for {re.escape(str(later))}"):
         verify_artifact_integrity(artifact, case_dir, "H")
 
 

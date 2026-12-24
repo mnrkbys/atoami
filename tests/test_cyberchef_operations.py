@@ -112,6 +112,7 @@ def test_the_roster_is_what_the_installed_node_api_runs_in_a_recipe() -> None:
         [str(node), "--no-warnings", str(cyberchef.RUNNER_SCRIPT), "--operations", str(directory)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
         timeout=300,
     )

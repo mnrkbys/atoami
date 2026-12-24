@@ -5,6 +5,7 @@ from __future__ import annotations
 # ruff: noqa: S101
 import hashlib
 import io
+import os
 import tarfile
 import zipfile
 from dataclasses import dataclass
@@ -230,7 +231,7 @@ def test_pstrings_linux_install_checks_the_elf_gives_it_execute_bits_and_starts_
     handler.install(tools_root=tools_root, config_path=tmp_path / "config.yaml")
 
     executable = tools_root / "pstrings" / "0.1.46" / "pstrings"
-    assert executable.stat().st_mode & 0o111 == 0o111
+    assert os.name == "nt" or executable.stat().st_mode & 0o111 == 0o111  # no execute bit on Windows
     assert started, "pstrings --version was not run"
     assert started[0][1:] == ["--version"]
     assert Path(started[0][0]).name == "pstrings"
@@ -445,5 +446,5 @@ def test_rg_linux_install_takes_the_musl_archive_checks_the_elf_and_starts_it(tm
     handler.install(tools_root=tools_root, config_path=tmp_path / "config.yaml")
 
     executable = tools_root / "rg" / "15.2.0" / "rg"
-    assert executable.stat().st_mode & 0o111 == 0o111
+    assert os.name == "nt" or executable.stat().st_mode & 0o111 == 0o111  # no execute bit on Windows
     assert [command[1:] for command in started] == [["--version"]]

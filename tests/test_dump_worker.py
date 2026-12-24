@@ -342,6 +342,8 @@ def test_a_dump_of_exactly_max_bytes_is_registered(tmp_path: Path, monkeypatch: 
 @pytest.mark.parametrize("shape", ["subdir", "link"])
 def test_an_output_that_is_not_plain_files_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str) -> None:
     """MDP-007."""
+    if shape == "link":
+        (tmp_path / "probe").symlink_to(tmp_path)  # the stand-in makes its link in a process of its own
     plan: dict[str, Any] = {"files": {"a.bin": 5}, "subdir": "nested"} if shape == "subdir" else {"files": {"a.bin": 5}, "link": str(tmp_path)}
     case_dir, result = _complete(tmp_path, monkeypatch, plan)
 

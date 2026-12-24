@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import sqlite3
 import tarfile
 import zipfile
@@ -363,6 +364,9 @@ def test_a_cp932_name_is_read_when_asked(tmp_path: Path, monkeypatch: pytest.Mon
     plain = _rows(context, _run(context, case_dir, monkeypatch, "j.zip"))
     read = _rows(context, _run(context, case_dir, monkeypatch, "j.zip", name_encoding="cp932"))
 
+    if os.name == "nt":  # 06章「名前の文字コード」: ``path_hex`` is Linux's
+        assert "日本.txt" in read
+        return
     expected_hex = (raw + b".txt").hex()
     assert [(row["path_hex"], "�" in path) for path, row in plain.items() if row["path_hex"]] == [(expected_hex, True)]
     assert read["日本.txt"]["path_hex"] == expected_hex

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
@@ -305,7 +306,7 @@ def test_a_listing_that_fails_part_way_is_not_taken_for_a_complete_one(tmp_path:
 
     monkeypatch.setattr(os, "scandir", scandir)
 
-    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {target}: Input/output error"):
+    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {re.escape(str(target))}: Input/output error"):
         integrity.scan_tree(directory)
 
 
@@ -329,7 +330,7 @@ def test_a_file_whose_size_cannot_be_read_after_it_was_hashed_is_unreadable(tmp_
     monkeypatch.setattr(integrity, "sha256_of_file", hashing)
     monkeypatch.setattr(Path, "stat", stat)
 
-    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {target}: Input/output error"):
+    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {re.escape(str(target))}: Input/output error"):
         integrity.scan_tree(directory)
 
 
@@ -349,7 +350,7 @@ def test_what_a_path_is_cannot_be_asked_without_being_able_to_read_it(tmp_path: 
     if which == "entry":  # the listing is asked first; when it cannot answer, the path is asked
         fault_entries(monkeypatch, {target: {"is_file": raise_eio}})
 
-    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {target}: Input/output error"):
+    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {re.escape(str(target))}: Input/output error"):
         _sha256_for_path(directory)
 
 
@@ -444,7 +445,7 @@ def test_run_and_the_integrity_check_reject_registered_evidence_whose_existence_
     restore = _fail_stat_of(monkeypatch, directory)
     capsys.readouterr()
 
-    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {directory}: Input/output error"):
+    with pytest.raises(ValueError, match=rf"^E_INPUT_UNREADABLE: cannot read {re.escape(str(directory))}: Input/output error"):
         verify_artifact_integrity(artifact, cases_dir / CASE_ID, HOST_ID)
     assert main(["run", "--case-id", CASE_ID, "--cases-dir", str(cases_dir)]) == 1
 

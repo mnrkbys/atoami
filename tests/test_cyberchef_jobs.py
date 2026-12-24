@@ -12,6 +12,7 @@ import base64
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -413,6 +414,7 @@ def test_a_derivation_output_over_the_bound_registers_nothing(tmp_path: Path) ->
     assert "narrow the input range" in message
 
 
+@pytest.mark.skipif(os.name == "nt", reason="looks for the Node.js process in /proc")
 def test_a_run_past_the_timeout_is_stopped_and_leaves_nothing(tmp_path: Path) -> None:
     """CCF-006: ``E_ADHOC_TIMEOUT``, the temporary files removed; no Node.js process of the job is left."""
     slow = [{"op": "Bcrypt", "args": [18]}]
@@ -471,6 +473,7 @@ def test_a_job_that_did_not_fail_on_its_recipe_has_no_tool_error(tmp_path: Path)
     assert _status_tool_error(context, operation_id) is None
 
 
+@pytest.mark.skipif(os.name == "nt", reason="puts the install directory into a regular expression, and a Windows path is not one")
 def test_the_sentence_quotes_the_request_but_not_the_server_s_paths_or_the_stack(tmp_path: Path) -> None:
     """CCF-007 (the user accepts that the sentence can quote an input or an argument): a regular expression that is wrong is quoted back whole; a
     server path in it (here the install directory, as the start of the pattern) becomes ``<cyberchef>``; the stack and Node.js's own diagnostics
@@ -1068,7 +1071,8 @@ def test_names_that_cannot_be_written_and_names_that_meet_an_earlier_one_are_rep
     assert result.end is AdhocJobEnd.COMPLETED
     tree = _registered_tree(case_dir)
     written = sorted(path.relative_to(tree).as_posix() for path in tree.rglob("*") if path.is_file())
-    assert written == ["Dir/a", "ok.txt", "ok.txt ", "p/q", "x", "z/y"]
+    # a trailing space is not a file name on Windows, so that item is refused there
+    assert written == [name for name in ("Dir/a", "ok.txt", "ok.txt ", "p/q", "x", "z/y") if os.name != "nt" or not name.endswith(" ")]
     assert not (tmp_path / "escape.txt").exists()
     assert not list(tmp_path.rglob("escape.txt"))
     failures = _finish(case_dir, operation_id, "adhoc_derivation")[3]["dump_failures"]

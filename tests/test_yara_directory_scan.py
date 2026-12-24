@@ -195,6 +195,7 @@ def test_another_tool_still_reads_one_file(tmp_path: Path, monkeypatch: pytest.M
 # --- YRS-009: which files are listed -----------------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="NTFS holds no tab in a file name")
 def test_the_files_listed_are_those_list_evidence_files_lists_without_the_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """YRS-009: no link is a target, inside or outside, file or directory; the targets are the regular files ``list_evidence_files`` shows below."""
     outside = tmp_path / "outside"
@@ -434,6 +435,7 @@ def test_a_line_break_anywhere_in_a_path_fails_the_job_before_yr(tmp_path: Path,
         assert str(case_root) not in _finish_record(case_dir, operation_id)[2]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="NTFS holds no line break in a file name")
 def test_a_line_break_in_the_artifact_s_own_path_fails_the_job_without_naming_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """YRS-009: the artifact's directory is a part of every line of the list too."""
     base = tmp_path / "ro\not"

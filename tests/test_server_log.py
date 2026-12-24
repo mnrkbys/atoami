@@ -44,6 +44,7 @@ def _fresh_root_logger() -> Iterator[None]:
     root.setLevel(level)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the POSIX rule asks the running OS what an absolute path is")
 @pytest.mark.parametrize(
     ("environ", "expected"),
     [

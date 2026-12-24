@@ -198,9 +198,11 @@ def test_a_rule_sets_entry_of_the_wrong_shape_is_refused_at_startup(tmp_path: Pa
 
 def test_a_relative_rule_set_path_is_read_from_the_directory_of_mcp_yaml(tmp_path: Path) -> None:
     """YRS-003: a relative path is resolved from ``mcp.yaml``'s directory, an absolute one stays as it is; the path need not exist."""
-    config = load_mcp_config(_mcp_yaml(tmp_path, {"rel": "rules/x.yar", "abs": "/opt/rules"}))
+    outside = (tmp_path / "opt" / "rules").as_posix()
 
-    assert config.mcp.adhoc.yara.rule_sets == {"rel": str((tmp_path / "conf" / "rules" / "x.yar").absolute()), "abs": "/opt/rules"}
+    config = load_mcp_config(_mcp_yaml(tmp_path, {"rel": "rules/x.yar", "abs": outside}))
+
+    assert config.mcp.adhoc.yara.rule_sets == {"rel": str((tmp_path / "conf" / "rules" / "x.yar").absolute()), "abs": outside}
 
 
 # --- YRS-004: the operator's rules -------------------------------------------------------------------------------------

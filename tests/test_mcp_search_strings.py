@@ -1092,7 +1092,7 @@ def _add_text(cases: Path, name: str, text: str) -> None:
     from atoami.core.case import _sha256_for_path  # noqa: PLC0415
 
     root = cases.parent / "evidence" / "WS01" / "mem-001"
-    (root / name).write_text(text, encoding="utf-8")
+    (root / name).write_text(text, encoding="utf-8", newline="\n")  # the test counts these bytes
     manifest = yaml.safe_load((cases / "IR-1" / "case.yaml").read_text(encoding="utf-8"))
     host = next(item for item in manifest["hosts"] if item["host_id"] == "WS01")
     next(item for item in host["artifacts"] if item["artifact_id"] == "mem-001")["sha256"] = _sha256_for_path(root)

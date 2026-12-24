@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
 import signal
 import socket
@@ -105,9 +106,9 @@ def test_no_tool_stands_for_a_cli_operation_that_needs_confirmation() -> None:
 def test_the_parser_knows_the_command_and_its_options() -> None:
     namespace = _build_parser().parse_args(["mcp-serve"])
     assert (namespace.transport, namespace.host, namespace.port, namespace.cases_dir) == (None, None, None, None)
-    assert str(namespace.config) == "config/config.yaml"
-    assert str(namespace.mcp_config) == "config/mcp.yaml"
-    assert str(namespace.tools_config) == "config/tools.yaml"
+    assert namespace.config.as_posix() == "config/config.yaml"
+    assert namespace.mcp_config.as_posix() == "config/mcp.yaml"
+    assert namespace.tools_config.as_posix() == "config/tools.yaml"
 
 
 # --- starting: what is refused, and what the server is given ---------------------------------------------------------------
@@ -434,7 +435,8 @@ def test_a_call_over_http_is_recorded_as_http_and_the_server_stops_on_a_signal(
     anyio.run(scenario)
     assert access_entries(case_dir)[-1]["actor_origin"] == "mcp_http"
     process.send_signal(signal.SIGTERM)
-    assert process.wait(timeout=20) == 0
+    stopped = process.wait(timeout=20)
+    assert os.name == "nt" or stopped == 0  # Windows ends the process there instead of signalling it
 
 
 def test_a_port_override_alone_still_serves_the_correctly_started_servers_own_clients(http_server: tuple[subprocess.Popen[bytes], int, Path]) -> None:
@@ -521,6 +523,7 @@ def test_an_error_on_the_servers_thread_reaches_the_caller(monkeypatch: pytest.M
         mcp_command._run_until_signalled(object())  # type: ignore[arg-type]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot send SIGINT to one process")
 def test_sigint_also_stops_a_real_server_cleanly(http_server: tuple[subprocess.Popen[bytes], int, Path]) -> None:
     process, _, _ = http_server
     process.send_signal(signal.SIGINT)
@@ -535,7 +538,7 @@ def test_a_real_server_whose_port_is_taken_fails_and_says_so(tmp_path: Path) -> 
         process = _spawn("--transport", "http", "--port", str(port), cases=tmp_path)
         _, stderr = process.communicate(timeout=60)
     assert process.returncode != 0
-    assert str(port) in stderr.decode() or "address" in stderr.decode().lower()
+    assert str(port) in stderr.decode(errors="replace") or "address" in stderr.decode(errors="replace").lower()
 
 
 def test_the_query_registry_adhoc_description_is_the_catalogs() -> None:

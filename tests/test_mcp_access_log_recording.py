@@ -50,7 +50,7 @@ _SQLITE_COORDINATION = ("normalized.sqlite-shm", "normalized.sqlite-wal", "opera
 def _tree(root: Path) -> dict[str, str]:
     """Every file under ``root`` with a digest of its content, leaving out a store's SQLite coordination files."""
     return {
-        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(root.rglob("*"))
         if path.is_file() and not path.name.endswith(_SQLITE_COORDINATION)
     }

@@ -261,7 +261,7 @@ def test_the_venv_is_created_and_synced_without_config_for_the_running_python(mo
     assert _option(create, "--python") == sys.executable
     assert sync[:3] == ["uv", "pip", "sync"]
     assert "--no-config" in sync
-    assert _option(sync, "--python") == "venv/bin/python"
+    assert Path(_option(sync, "--python")) == Path("venv/bin/python")
     assert "--require-hashes" in sync
     assert "--reinstall" in sync, "an installed package of the same version is not trusted"
     assert _option(sync, "--only-binary") == ":all:"

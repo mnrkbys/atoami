@@ -1917,6 +1917,7 @@ class TestRecmdLogReadsKnownPathsOnly:
 
         assert _read_log(log)[0] == {"/r/SYSTEM": None}  # before ADR-0242 the forged line split the section: "/elsewhere/FORGED" was a hive
 
+    @pytest.mark.skipif(os.name == "nt", reason="a Windows path holds no line break")
     def test_a_hive_path_with_a_line_break_and_its_prefix_are_both_matched(self, tmp_path):
         long_path = "/r/SAM\nSOFTWARE"
         log = _log(

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -210,6 +211,8 @@ def install_fake_recmd(  # noqa: PLR0913 -- what the stand-in prints, how slow i
     import stat  # noqa: PLC0415
     import sys  # noqa: PLC0415
 
+    if os.name == "nt":
+        pytest.skip("the stand-in is a script with a shebang, which Windows does not start")
     tools = tmp_path / "fake-tools"
     tools.mkdir(parents=True, exist_ok=True)
     log = tools / "calls.jsonl"

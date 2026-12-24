@@ -41,7 +41,7 @@ pytestmark = pytest.mark.skipif(
 
 PAGE = 0x1000
 
-#: Runs inside Volatility's Python. ``argv[1]`` is the plugin file, ``argv[2]`` a JSON scenario; it prints the result as JSON.
+#: Runs inside Volatility's Python. ``argv[1]`` is the plugin file, standard input a JSON scenario; it prints the result as JSON.
 _SCRIPT = textwrap.dedent(
     """
     import importlib.util, json, sys
@@ -50,7 +50,7 @@ _SCRIPT = textwrap.dedent(
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    scenario = json.loads(sys.argv[2])
+    scenario = json.loads(sys.stdin.read())
     region = bytes.fromhex(scenario["region"])
     holes = [tuple(hole) for hole in scenario["holes"]]
 
@@ -185,7 +185,8 @@ def _run(scenario: dict[str, Any]) -> Any:  # noqa: ANN401 -- the scenario and i
     python = _volatility_python()
     assert python is not None
     completed = subprocess.run(  # noqa: S603
-        [str(python), "-c", _SCRIPT, str(PLUGIN_DIR / "pe_headers.py"), json.dumps(scenario)],
+        [str(python), "-c", _SCRIPT, str(PLUGIN_DIR / "pe_headers.py")],
+        input=json.dumps(scenario),  # a region in hex is longer than a Windows command line may be
         capture_output=True,
         text=True,
         check=False,

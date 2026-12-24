@@ -85,7 +85,7 @@ def test_a_linux_cache_below_the_cache_home_is_the_local_profile_of_its_profile(
         ("chromium", "chrome", "Default", "google-chrome", False),
         ("chromium", "chrome", "Default", "google-chrome", True),
     }
-    roots = {(p.local, str(p.root.relative_to(artifact))) for p in find_profiles(artifact)}
+    roots = {(p.local, p.root.relative_to(artifact).as_posix()) for p in find_profiles(artifact)}
     assert roots == {(False, "alice/.config/google-chrome"), (True, "alice/.cache/google-chrome")}
 
 
