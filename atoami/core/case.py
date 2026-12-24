@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import uuid
@@ -252,6 +253,18 @@ def require_addressable_case_id(case_id: str) -> None:
             raise ValueError(msg)
 
 
+def require_links_followable(root: Path, candidate: Path) -> None:
+    """Follow every link from ``candidate`` up to ``root``; one that leads nowhere or back to itself raises.
+
+    A non-strict ``resolve`` does not say so everywhere: on Windows it returns a circular link's path as it is.
+    """
+    for part in (candidate, *candidate.parents):
+        if part == root:
+            return
+        if part.is_symlink() or part.is_junction():
+            part.resolve(strict=True)
+
+
 def require_path_within(root: Path, candidate: Path, *, label: str) -> Path:
     """Return ``candidate`` once it is confirmed to resolve inside ``root``.
 
@@ -264,7 +277,10 @@ def require_path_within(root: Path, candidate: Path, *, label: str) -> Path:
     try:
         resolved = candidate.resolve()
         resolved.relative_to(root.resolve())
-    except (ValueError, OSError) as exc:
+        # A link whose target does not exist yet is not refused here, a circular one is.
+        with contextlib.suppress(FileNotFoundError):
+            require_links_followable(root, candidate)
+    except (ValueError, OSError, RuntimeError) as exc:  # RuntimeError: Python 3.12's resolve() on a circular link
         msg = f"E_CASE_SCHEMA_INVALID: {label} resolves outside {root}: {candidate}"
         raise ValueError(msg) from exc
     return candidate

@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import base64
 import json
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from atoami.mcp.errors import ToolFailure
-from atoami.mcp.paging import canonical_json, decode_cursor, encode_cursor
+from atoami.mcp.paging import canonical_json, decode_cursor, decode_store_cursor, encode_cursor
 from atoami.mcp.record_sql import Condition, binding_of
 from tests.mcp_harness import error, ok
 from tests.test_mcp_query_records import _where_case
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from atoami.mcp.context import McpContext
@@ -132,11 +134,19 @@ def test_a_short_binding_is_carried_as_it_was_before_digests() -> None:
     assert "digests" not in payload
 
 
+def _nested(depth: int) -> list[Any]:
+    """A list nested ``depth`` deep: longer than a cursor carries inline, and shallow enough to encode on every platform."""
+    value: list[Any] = []
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
         (lambda payload: payload.update(query={**payload["query"], "where": "a" * 300}), "undecodable"),
-        (lambda payload: payload.update(query={**payload["query"], "where": json.loads("[" * 5000 + "]" * 5000)}), "undecodable"),
+        (lambda payload: payload.update(query={**payload["query"], "where": _nested(500)}), "undecodable"),
         (lambda payload: payload.update(digests=[]), "undecodable"),
         (lambda payload: payload.update(digests={"where": 1}), "undecodable"),
         (lambda payload: payload.update(digests={"where": "x"}), "arguments_differ"),
@@ -147,3 +157,13 @@ def test_an_edited_binding_is_refused(context: McpContext, change: Any, reason: 
     change(payload)
     body = error(context, "query_records", {**QUERY, "cursor": _encoded(payload)})
     assert (body["error_code"], body["details"]["reason"]) == ("E_QUERY_CURSOR_INVALID", reason)
+
+
+@pytest.mark.parametrize("decode", [decode_cursor, partial(decode_store_cursor, position_length=1)], ids=["cursor", "store_cursor"])
+def test_a_cursor_nested_deeper_than_the_decoder_goes_is_refused(decode: Callable[..., object]) -> None:
+    text = base64.urlsafe_b64encode(b"[" * 100_000 + b"]" * 100_000).decode("ascii")
+
+    with pytest.raises(ToolFailure) as refused:
+        decode(text, tool="t", query={})
+
+    assert refused.value.error_object.details["reason"] == "undecodable"

@@ -159,7 +159,7 @@ def encode_cursor(*, tool: str, query: dict[str, Any], generation: str, after: s
 def _read(text: str) -> Any:  # noqa: ANN401 -- whatever JSON the text holds
     try:
         return json.loads(base64.urlsafe_b64decode((text + "=" * (-len(text) % 4)).encode("ascii")).decode("utf-8"))
-    except (binascii.Error, UnicodeError, ValueError):
+    except (binascii.Error, UnicodeError, ValueError, RecursionError):  # RecursionError: nested deeper than the decoder goes
         return None
 
 
