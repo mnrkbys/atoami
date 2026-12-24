@@ -615,7 +615,7 @@ def test_a_relative_cases_directory_with_a_link_inside_the_case_is_verified_whol
     assert _read_error(context, "a.txt")["error_code"] == "E_INPUT_HASH_MISMATCH"
 
 
-@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
+@pytest.mark.skipif(os.name == "nt", reason="Windows drops 'link/..' from a path before following the link, so this path does not exist there")
 def test_an_artifact_path_with_dot_dot_after_a_link_is_verified_whole(tmp_path: Path) -> None:
     from tests.mcp_evidence_harness import artifact_entry  # noqa: PLC0415
     from tests.mcp_harness import write_case  # noqa: PLC0415

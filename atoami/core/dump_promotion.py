@@ -32,6 +32,7 @@ from atoami.core.case import (
     find_artifact,
     find_host,
     load_case_manifest,
+    require_links_followable,
     save_case_manifest,
 )
 from atoami.core.integrity import TreeEntry, delete_integrity_table, record_integrity_table, scan_tree, tree_sha256
@@ -141,14 +142,12 @@ def promote_dump(  # noqa: PLR0913 -- the job's identity, what it read, and what
 
 
 def _require_inside_case(case_dir: Path, *paths: Path) -> None:
-    """Refuse a promotion whose paths resolve outside the case, a circular link included (docs/design/04-case-artifact-management.md 4.8節)."""
+    """Refuse a promotion whose paths resolve outside the case or go through a link that cannot be followed (04-case-artifact-management.md 4.8節)."""
     root = case_dir.resolve()
     for path in paths:
         try:
             path.resolve().relative_to(root)
-            # Python 3.13 resolves a circular link to itself; asking the filesystem about it is what reports the loop.
-            with contextlib.suppress(FileNotFoundError):
-                path.stat()
+            require_links_followable(case_dir, path)
         except (ValueError, OSError, RuntimeError) as exc:  # RuntimeError: Python 3.12's resolve() on a circular link
             msg = f"E_CASE_SCHEMA_INVALID: {path} resolves outside the case {case_dir}"
             raise ValueError(msg) from exc

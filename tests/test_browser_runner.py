@@ -344,6 +344,8 @@ def test_a_database_with_a_damaged_page_keeps_the_rows_before_it(tmp_path: Path)
     base = fx.chromium_tree(root)
     history = _big_history(base / "Default" / "History")
     with closing(sqlite3.connect(history)) as db:
+        if not db.execute("SELECT 1 FROM pragma_module_list WHERE name = 'dbstat'").fetchone():
+            pytest.skip("this SQLite has no dbstat table to find the table's leaf pages with")
         leaves = [row[0] for row in db.execute("SELECT pageno FROM dbstat WHERE name = 'visits' AND pagetype = 'leaf' ORDER BY path")]
         total = db.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
     # A leaf in the second half of the table: the rows of the leaves before it can still be read.
