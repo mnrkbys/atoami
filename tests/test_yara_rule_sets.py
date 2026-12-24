@@ -526,3 +526,30 @@ def test_a_rule_set_file_that_cannot_be_read_at_the_compile_is_named_as_such(tmp
     assert (end.end, code) == (AdhocJobEnd.FAILED, "E_ADHOC_TOOL_UNAVAILABLE")
     assert "rule set 'mine' cannot be opened; antivirus software may have" in message
     assert str(tmp_path) not in message
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+def test_a_rule_set_s_compiled_rules_that_cannot_be_read_for_the_hash_are_named_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    rules_file = tmp_path / "ops" / "mine.yar"
+    rules_file.parent.mkdir()
+    rules_file.write_text(RULES, encoding="utf-8")
+    yr, _argvfile = _fake_yr(tmp_path, monkeypatch, {})
+    context, case_dir, _root = _server(tmp_path, yr, rule_sets={"mine": str(rules_file)})
+    operation_id = _accept(context, monkeypatch, rule_set="mine")
+    run_tool = file_job.run_tool
+
+    def compiling(command: list[str], **kwargs: Any) -> Any:  # noqa: ANN401
+        completed = run_tool(command, **kwargs)
+        if command[1] == "compile":
+            _break(job_dir(case_dir, operation_id) / "rules.yarc", how)
+        return completed
+
+    monkeypatch.setattr(file_job, "run_tool", compiling)
+
+    end = _run(context, case_dir, operation_id)
+
+    _status, code, message = _finish_record(case_dir, operation_id)
+    assert (end.end, code) == (AdhocJobEnd.FAILED, "E_TOOL_EXEC_FAILED")
+    assert "(rules.yarc) is missing or cannot be opened" in message

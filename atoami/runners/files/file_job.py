@@ -26,7 +26,7 @@ from atoami.core.integrity import sha256_of_file
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.evidence_target import check_relative_path, resolve_inside, unreadable_as_failure, verify_files
 from atoami.runners.files import capa, die, directory_input, evtx, floss, pe_info, prefetch, table, yara_rule_sets, yara_x
-from atoami.runners.memory.adhoc import AdhocJobFailure, require_job_file
+from atoami.runners.memory.adhoc import AdhocJobFailure, require_job_file, sha256_of_job_file
 from atoami.runners.tool_exec import require_tool, run_tool, run_tool_streaming, run_tool_to_file_with_exit_code
 from atoami.version import get_version
 
@@ -927,8 +927,7 @@ def _compile_rules(  # noqa: PLR0913 -- the tool, the job, its arguments, where 
         rule_set_name=str(stored["name"]),
         rule_files=files,
     )
-    require_job_file(job_directory / yara_x.COMPILED_FILENAME)
-    progress.rule_set_sha256 = sha256_of_file(job_directory / yara_x.COMPILED_FILENAME)
+    progress.rule_set_sha256 = sha256_of_job_file(job_directory / yara_x.COMPILED_FILENAME)
 
 
 def _compile(

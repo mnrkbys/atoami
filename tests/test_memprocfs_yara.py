@@ -884,3 +884,47 @@ def test_rules_that_cannot_be_read_back_are_named_as_such(tmp_path: Path, monkey
     message = _finish_record(case_dir, operation_id)[2]
     assert "(rules.yar) is missing or cannot be opened; antivirus software may have" in message
     assert str(tmp_path) not in message
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+@pytest.mark.parametrize("broken_file", ["source", "written"])
+def test_a_rule_set_s_files_that_cannot_be_read_are_named_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str, broken_file: str
+) -> None:
+    """MPF-033: a rule file of the set gone or blocked after it was listed, and ``rules.yar`` before its hash."""
+    directory = _rule_files(tmp_path, **{"a.yar": RULE})
+    context, case_dir = _case(tmp_path, rule_sets={"mine": str(directory)})
+    operation_id = _accept(context, monkeypatch, rule_set="mine")
+    _install_driver(context, [])
+
+    def broken(path: Path) -> None:
+        path.unlink()
+        if how == "unopenable":
+            path.mkdir()
+
+    if broken_file == "source":
+        rules_text = memprocfs_yara.rules_text
+
+        def read_after_breaking(args: dict[str, Any], rule_files: list[Path]) -> str:
+            broken(rule_files[0])
+            return rules_text(args, rule_files)
+
+        monkeypatch.setattr(memprocfs_yara, "rules_text", read_after_breaking)
+    else:
+        write_bytes = Path.write_bytes
+
+        def write_and_break(path: Path, data: bytes) -> int:
+            written = write_bytes(path, data)
+            if path.name == memprocfs_yara.RULES_FILENAME:
+                broken(path)
+            return written
+
+        monkeypatch.setattr(Path, "write_bytes", write_and_break)
+
+    result = _run(context, case_dir, operation_id)
+
+    code = "E_ADHOC_TOOL_UNAVAILABLE" if broken_file == "source" else "E_TOOL_EXEC_FAILED"
+    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, code)
+    message = _finish_record(case_dir, operation_id)[2]
+    assert "antivirus software may have" in message
+    assert str(tmp_path) not in message

@@ -1436,10 +1436,10 @@ YARAの規則でファイルを走査し、一致を行として返す。実行�
 
 **規則のファイルが消えた・開けない。** 規則には検出する対象の文字列が並ぶため、アンチウイルスがマルウェアとみなして取り除く・開けなくすることがある。ワーカーは、次の時点で自分が書いたファイルを1バイト読めるかを確かめ、読めなければ`E_TOOL_EXEC_FAILED`で終える。`message`はファイル名（パスは書かない）と、消えたか開けないこと、アンチウイルスが原因の可能性があることを書く。原因は断定しない。
 
-- `yara_x.scan`: `rules`の依頼で`yr compile`が規則を拒んだとき（`rules.yar`）。コンパイルの後（`rules.yarc`）。`yr scan`が失敗したとき（`rules.yarc`）
-- `memprocfs.yara`: `rules.yar`を書いた後。走査が失敗したとき（`rules.yar`。「MemProcFSが規則を読めない」より先に確かめる）
+- `yara_x.scan`: `rules`の依頼で`yr compile`が規則を拒んだとき（`rules.yar`）。コンパイルの後（`rules.yarc`。`rule_set`ではSHA-256を取る読み出しそのもので確かめる）。`yr scan`が失敗したとき（`rules.yarc`）
+- `memprocfs.yara`: `rules.yar`を書いた後（`rule_set`ではSHA-256を取る読み出しそのもの）。走査が失敗したとき（`rules.yar`。「MemProcFSが規則を読めない」より先に確かめる）
 
-読めることを確かめた場合の`E_ADHOC_RULES_INVALID`は変わらない。`rule_set`の`yr compile`が失敗し、規則のファイルに開けないものがあれば`E_ADHOC_TOOL_UNAVAILABLE`とし、集まりの名前と同じ可能性を書く。
+読めることを確かめた場合の`E_ADHOC_RULES_INVALID`は変わらない。`rule_set`の`yr compile`が失敗し、規則のファイルに開けないものがあれば`E_ADHOC_TOOL_UNAVAILABLE`とし、集まりの名前と同じ可能性を書く。`memprocfs.yara`が規則のファイルを読んで失敗した場合も同じである。
 
 - 行は、一致した規則の、一致した文字列ごとに1行とする。文字列の一致を持たない規則（条件だけで一致した規則）は、`pattern`・`offset`・`match`を欠けた値とした1行になる
 
