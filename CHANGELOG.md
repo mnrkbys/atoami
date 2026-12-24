@@ -16,8 +16,10 @@ When updating from 2026.12.0a1:
 
 - Replace `mcp-serve` with `mcp` in your MCP client's configuration.
 - Run `uv sync`.
-- If you keep your own `config.yaml`, remove the PECmdRunner entry, `run_on` from the
-  SccaPrefetchRunner entry, and `mcp.query.files_loaded`.
+- If you keep your own `config.yaml`, remove the PECmdRunner entry and `run_on` from
+  the SccaPrefetchRunner entry.
+- Remove `mcp.query.files_loaded` from your MCP configuration (`config/mcp.yaml`, or the
+  file given with `--mcp-config`) if it is there; `atoami mcp` does not start with it.
 
 ### Changed
 
@@ -37,8 +39,8 @@ When updating from 2026.12.0a1:
   (`max_array_items`, `array_offset`). The default no longer filters it by path
   prefix, an estimate of what a non-privileged user can write that could hide a DLL
   planted in a system folder. The `files_loaded_filter` argument, the
-  `mcp.query.files_loaded` configuration, the `files_loaded_total` field and the
-  `W_QUERY_FILES_LOADED_FILTERED` warning are gone
+  `mcp.query.files_loaded` configuration in `mcp.yaml`, the `files_loaded_total` field
+  and the `W_QUERY_FILES_LOADED_FILTERED` warning are gone
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 - When a YARA rules file that a scan wrote is gone or cannot be opened, for example
   because antivirus software removed or blocked it, `yara_x.scan` and
