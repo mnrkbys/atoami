@@ -22,6 +22,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   are gone; `_truncated` and `array_offset` handle long arrays as for any other
   ([ADR-0273](docs/adr/0273-return-every-files-loaded-entry.md)).
 
+- When a YARA rules file that a scan wrote is gone or cannot be opened, for example
+  because antivirus software removed or blocked it, `yara_x.scan` and
+  `memprocfs.yara` now say so (`E_TOOL_EXEC_FAILED`) instead of reporting invalid
+  rules or an internal error.
+
 ### Security
 
 - The lock file takes opentelemetry-api 1.46.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg). In

@@ -733,6 +733,9 @@ def build_dump_command(*, vol_path: Path, inputs: MemoryInputs, tool: str, args:
     return command
 
 
+_E_TOOL_EXEC_FAILED = "E_TOOL_EXEC_FAILED"
+
+
 class AdhocJobFailure(RuntimeError):  # noqa: N818 -- names the job's end state, not a generic *Error
     """A failure a job's worker names with its own error code, such as a cancel request before the tool started.
 
@@ -743,6 +746,22 @@ class AdhocJobFailure(RuntimeError):  # noqa: N818 -- names the job's end state,
         super().__init__(f"{error_code}: {message}")
         self.error_code = error_code
         self.details = details or {}
+
+
+def require_job_file(path: Path) -> None:
+    """Fail with ``E_TOOL_EXEC_FAILED`` when a file this job wrote for its tool cannot be read back (06章「規則のファイルが消えた・開けない」).
+
+    The tool's own failure reads as broken rules, or as nothing an examiner can act on. The message names the file only.
+    """
+    try:
+        with path.open("rb") as handle:
+            handle.read(1)
+    except OSError:
+        msg = (
+            f"the file this job wrote ({path.name}) is missing or cannot be opened; antivirus software may have removed or "
+            "blocked it (check its detection history)"
+        )
+        raise AdhocJobFailure(_E_TOOL_EXEC_FAILED, msg) from None
 
 
 def typedjsonl_records(plugin: str, lines: Iterable[str]) -> Iterator[dict[str, Any]]:

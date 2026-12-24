@@ -26,12 +26,12 @@ from atoami.core.integrity import sha256_of_file
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.evidence_target import check_relative_path, resolve_inside, unreadable_as_failure, verify_files
 from atoami.runners.files import capa, die, directory_input, evtx, floss, pe_info, prefetch, table, yara_rule_sets, yara_x
-from atoami.runners.memory.adhoc import AdhocJobFailure
+from atoami.runners.memory.adhoc import AdhocJobFailure, require_job_file
 from atoami.runners.tool_exec import require_tool, run_tool, run_tool_streaming, run_tool_to_file_with_exit_code
 from atoami.version import get_version
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from atoami.mcp.evidence_target import EvidenceTarget
 
@@ -914,28 +914,42 @@ def _compile_rules(  # noqa: PLR0913 -- the tool, the job, its arguments, where 
     if not isinstance(stored, dict):
         (job_directory / yara_x.RULES_FILENAME).write_bytes(args["rules"].encode("utf-8"))
         _compile(yara_x.build_compile_command(yr_path=yr_path, relaxed_re_syntax=relaxed), job_directory, deadline)
+        require_job_file(job_directory / yara_x.COMPILED_FILENAME)
         return
     files = yara_rule_sets.rule_files(Path(stored["path"]))
     if not files:
-        msg = f"the rule files of rule set {stored['name']!r} are not on this server"
+        msg = f"the rule files of rule set {stored['name']!r} are not on this server (antivirus software may have removed them)"
         raise AdhocJobFailure(_E_ADHOC_TOOL_UNAVAILABLE, msg)
     _compile(
         yara_x.build_compile_command(yr_path=yr_path, relaxed_re_syntax=relaxed, rule_files=files),
         job_directory,
         deadline,
         rule_set_name=str(stored["name"]),
+        rule_files=files,
     )
+    require_job_file(job_directory / yara_x.COMPILED_FILENAME)
     progress.rule_set_sha256 = sha256_of_file(job_directory / yara_x.COMPILED_FILENAME)
 
 
-def _compile(command: list[str], job_directory: Path, deadline: _Deadline, *, rule_set_name: str | None = None) -> None:
+def _compile(
+    command: list[str], job_directory: Path, deadline: _Deadline, *, rule_set_name: str | None = None, rule_files: Sequence[Path] = ()
+) -> None:
     """Run ``yr compile``; a rejection is ``E_ADHOC_RULES_INVALID`` with the diagnostic, or without it for a rule set (``rule_set_name``)."""
     completed = _run_bounded(command, yara_x.TOOLS_KEY, "compile", job_directory, deadline, accepted_exit_codes=(0, _COMPILE_REJECTED))
     if completed.returncode != _COMPILE_REJECTED:
         return
+    # ``yr`` exits the same way for a file it cannot open as for a wrong rule.
     if rule_set_name is None:
+        require_job_file(job_directory / yara_x.RULES_FILENAME)
         raise AdhocJobFailure(_E_ADHOC_RULES_INVALID, completed.stderr.strip()[: yara_x.MAX_DIAGNOSTIC_CHARS])
     print(completed.stderr, file=sys.stderr)
+    for file in rule_files:
+        try:
+            with file.open("rb") as handle:
+                handle.read(1)
+        except OSError:
+            msg = f"a rule file of rule set {rule_set_name!r} cannot be opened; antivirus software may have removed or blocked it"
+            raise AdhocJobFailure(_E_ADHOC_TOOL_UNAVAILABLE, msg) from None
     msg = f"rule set {rule_set_name!r} does not compile; the diagnostic is in the server's operation log"
     raise AdhocJobFailure(_E_ADHOC_RULES_INVALID, msg)
 
@@ -968,13 +982,18 @@ def _scan(  # noqa: PLR0913 -- the command, where the rows go, the two bounds on
                     return True
         return False
 
-    run_tool_streaming(
-        command,
-        tool_name=f"{yara_x.TOOLS_KEY} scan",
-        consume=consume,
-        timeout_seconds=timeout_seconds,
-        timeout_error_code=_E_ADHOC_TIMEOUT,
-        cwd=job_directory,
-    )
+    try:
+        run_tool_streaming(
+            command,
+            tool_name=f"{yara_x.TOOLS_KEY} scan",
+            consume=consume,
+            timeout_seconds=timeout_seconds,
+            timeout_error_code=_E_ADHOC_TIMEOUT,
+            cwd=job_directory,
+        )
+    except RuntimeError as exc:
+        if str(exc).startswith(f"{_E_TOOL_EXEC_FAILED}:"):
+            require_job_file(job_directory / yara_x.COMPILED_FILENAME)
+        raise
     if result_path.is_file():
         progress.result_bytes, progress.result_sha256 = result_path.stat().st_size, sha256_of_file(result_path)

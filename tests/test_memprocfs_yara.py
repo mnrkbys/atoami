@@ -28,6 +28,7 @@ from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
 from atoami.runners.memory.memprocfs import DRIVER_PATH
 from atoami.runners.memory.memprocfs_driver import driver as memprocfs_driver
 from tests.fake_tool import python_script_launcher
+from tests.test_file_jobs import _finish_record
 from tests.test_mcp_adhoc_memory import ARTIFACT_ID, CASE_ID, HOST_ID, _failure, _memory_case, _spawn_with
 from tests.test_yara_rule_sets import _forge
 
@@ -843,3 +844,43 @@ def test_either_linux_library_alone_counts_for_the_venv_check_and_for_the_driver
     assert memprocfs_yara.yara_library_paths(python) == [package / name]
     assert memprocfs_driver.main(["--version"]) == 0
     assert memprocfs_yara.parse_yara_library(capsys.readouterr().out) is True
+
+
+@pytest.mark.parametrize("how", ["missing", "unopenable"])
+@pytest.mark.parametrize("stderr", [None, memprocfs_yara.RULES_NOT_LOADED_MARK], ids=["after-write", "at-load"])
+def test_rules_that_cannot_be_read_back_are_named_as_such(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str, stderr: str | None) -> None:
+    """MPF-033: the job's own ``rules.yar`` removed or blocked, before its hash or while the driver loads it."""
+    context, case_dir = _case(tmp_path)
+    operation_id = _accept(context, monkeypatch, rules=RULE)
+    _install_driver(context, [])
+
+    def broken(path: Path) -> None:
+        path.unlink()
+        if how == "unopenable":
+            path.mkdir()
+
+    if stderr is None:
+        write_bytes = Path.write_bytes
+
+        def write_and_break(path: Path, data: bytes) -> int:
+            written = write_bytes(path, data)
+            if path.name == memprocfs_yara.RULES_FILENAME:
+                broken(path)
+            return written
+
+        monkeypatch.setattr(Path, "write_bytes", write_and_break)
+    else:
+
+        def scan(command: list[str], **_kwargs: object) -> None:
+            broken(Path(command[command.index("--rules") + 1]))
+            msg = f"E_TOOL_EXEC_FAILED: memprocfs.yara exited with code 3: {stderr}"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(adhoc_worker, "run_tool_streaming", scan)
+
+    result = _run(context, case_dir, operation_id)
+
+    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, "E_TOOL_EXEC_FAILED")
+    message = _finish_record(case_dir, operation_id)[2]
+    assert "(rules.yar) is missing or cannot be opened; antivirus software may have" in message
+    assert str(tmp_path) not in message
