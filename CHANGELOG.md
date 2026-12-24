@@ -26,8 +26,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 - On Windows: `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
   as on Linux, so the cleanup of a removed source deletes those files; reading
-  `case.yaml` while it is being rewritten is tried again; a bodyfile time before 1970
-  is kept; a server log file named for an impossible process ID no longer stops the
+  `case.yaml` while it is being rewritten is tried again; a time before 1970 in a
+  bodyfile or on an evidence file is kept; a server log file named for an impossible process ID no longer stops the
   server from starting; and the size limit of a memory dump is checked against the
   current size of the files while the tool runs.
 - Closing a split raw disk image closes every segment.

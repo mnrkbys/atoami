@@ -9,14 +9,20 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 
+from atoami.mcp.evidence_files import _modified_at
 from atoami.runners.common import _normalize_to_iso_z, _to_unix_ms, format_utc_iso
 from atoami.runners.disk.bodyfile_timeline import epoch_to_iso_z
 from atoami.runners.srum.srum import _iso as srum_iso
 from atoami.runners.ual.ual import _boot_time, _place_days
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -64,3 +70,12 @@ def test_the_converters_that_can_see_a_small_year_use_the_shared_formatter() -> 
     assert _boot_time("00010101000000.000000+000")[0] == "0001-01-01T00:00:00.000000Z"
     placed, _ = _place_days({"Day1": 3}, 5)
     assert placed == [("0005-01-01T00:00:00.000000Z", 3)]
+
+
+def test_an_evidence_file_modified_before_1970_is_listed_with_that_time(tmp_path: Path) -> None:
+    """Windows refuses such a time in ``datetime.fromtimestamp``."""
+    path = tmp_path / "old.txt"
+    path.write_text("x", encoding="utf-8")
+    os.utime(path, (-86400, -86400))
+
+    assert _modified_at(path) == "1969-12-31T00:00:00Z"

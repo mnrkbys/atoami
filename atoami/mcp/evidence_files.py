@@ -15,7 +15,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import stat
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -202,7 +202,8 @@ def _filesystem_metadata(target: EvidenceTarget) -> FilesystemMetadata | None:
 
 
 def _modified_at(path: Path) -> str:
-    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Not ``fromtimestamp``: Windows refuses a time before 1970 there, which a collected file may carry.
+    return (datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=path.stat().st_mtime)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _entries(target: EvidenceTarget, start: Path, glob: str | None) -> list[Path]:
