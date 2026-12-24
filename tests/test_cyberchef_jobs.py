@@ -497,7 +497,7 @@ def test_the_sentence_quotes_the_request_but_not_the_server_s_paths_or_the_stack
     assert "node:internal" not in tool_error
     stderr = (job_dir(case_dir, operation_id) / "cyberchef-stderr.log").read_text(encoding="utf-8")
     assert "    at " in stderr  # the stack is in the file
-    assert str(directory) in stderr  # and so is the sentence whole
+    assert directory.as_posix() in stderr  # and so is the sentence whole, with the path as the pattern spells it
 
 
 def test_a_request_value_quoted_in_the_sentence_is_kept(tmp_path: Path) -> None:
