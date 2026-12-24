@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
 """Check the committed forensic skill against its maintained sources."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 from atoami.mcp.investigation_locator import KIND_FIELDS, TOOL_KINDS
 from atoami.mcp.investigation_ops import VIEWPOINTS
 from scripts.forensic_triage import generate
+from tests.test_mcp_investigation_record import Investigation, finding, make_case
 
 
 def test_generated_forensic_skill_is_current() -> None:
@@ -86,3 +88,20 @@ def test_report_sections_and_followup_columns() -> None:
         "## 5. 調査範囲と完全性 `coverage`",
     ]
     assert "問い｜現時点の判断｜確度｜根拠の原位置と値｜実際の照会範囲" in report  # noqa: RUF001 -- literal Japanese column separators
+
+
+def test_report_only_example_and_detailed_preflight(tmp_path: Path) -> None:
+    skill = (generate.SKILL / "SKILL.md").read_text(encoding="utf-8")
+    common, detailed = skill.split("### 詳しい記録だけの手順", 1)
+    ops = json.loads(common.split("```json\n", 1)[1].split("```", 1)[0])
+    report = Investigation(make_case(tmp_path))
+    saved = report.write("draft", ops)
+    assert (saved["investigation_id"], saved["report_no"]) == (report.id, 1)
+    sections = ops[-1]["sections"]
+    assert report.read("report")["items"][0]["text"] == sections[0]["text"]
+
+    # The same sections would silently omit a registered finding without the detailed check.
+    report.write("checkpoint", [finding("F1")])
+    (view,) = [json.loads(part) for part in detailed.split("`")[1::2] if part.startswith('{"view"')]
+    result = report.read(**view, as_of=report.base, sections=sections)
+    assert result["items"][0]["diagnostics"]["missing"]["examples"][0]["id"] == "F1"

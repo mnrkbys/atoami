@@ -282,24 +282,29 @@ in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
 
 #### Save and reopen an investigation
 
-Reports are not saved automatically. Unless you ask for an investigation record,
-they remain only in your client's conversation history.
+When you ask for an initial, partial, consolidated or final report, the skill
+saves the full report with its sources in the case by default. It tells you
+where it will save the report before investigating. Say “do not save” to opt
+out. Individual questions and follow-up answers stay in the conversation
+unless you request a detailed record. Ask for a consolidated report in the
+same conversation to include those answers in the next version.
 
-The record is `investigation-<generation>.sqlite` in the case directory. It holds
-the full text of each saved report, findings, supporting observations, coverage,
-and your questions with their answers. Do not edit the file. Deleting the case
-deletes the record too; it is not copied to the audit archive. The record can
-quote evidence, so protect it as you protect the case.
+The record is `investigation-<generation>.sqlite` in the case directory.
+Do not edit the file. Deleting the case deletes the record too. The audit
+archive contains no copy. The record can quote evidence, so protect it as
+you protect the case.
 
-Ask for the record when you start the investigation (in Claude Code, start the
-line with `/forensic-triage`):
+To keep findings, supporting observations, coverage and each question and
+answer as well, ask for a detailed record from the start:
 
 ```text
-$forensic-triage Investigate case demo using atoami. Keep an investigation record as you go and save every report in it. After each save, tell me the investigation ID and report number.
+$forensic-triage Investigate case demo using atoami. Keep a detailed investigation record, including follow-up questions and answers.
 ```
 
-The investigation ID and report number confirm that a report was saved. An
-answer shown only in the conversation is not a saved report.
+The skill confirms each saved report with its investigation ID and report
+number. If it cannot confirm publication, it gives you the redacted report
+in the conversation and explains what failed. Earlier updates, including
+individual sections of an unfinished report, may still be in the case.
 
 A new conversation, or another client, can read the record through an atoami
 server that uses the same cases directory. A case can hold several
@@ -316,7 +321,7 @@ Using atoami, show the full text of the latest report of investigation <investig
 ```
 
 ```text
-$forensic-triage Resume investigation <investigation-id> of case demo from its record. Check the latest report and the changes after it, then continue and keep saving.
+$forensic-triage Resume investigation <investigation-id> of case demo from its record. Read the latest report and any recorded changes, then produce a consolidated report.
 ```
 
 You can also ask for an earlier report or for the changes after a given report.
