@@ -509,9 +509,9 @@ def test_every_value_is_its_own_argv_element_after_the_analysis_startup(tmp_path
         "typedjsonl",
         "--single-swap-locations",
         "",
-        "/evidence/pagefile.sys",
+        str(Path("/evidence/pagefile.sys")),
         "-f",
-        "/evidence/mem.raw",
+        str(Path("/evidence/mem.raw")),
         "windows.vadregexscan.VadRegExScan",
     ]
     assert command[12:] == ["--pattern=-not-an-option", "--pid", "4", "8", "--maxsize=64"]

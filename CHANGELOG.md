@@ -43,6 +43,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- An MCP cursor edited into deeply nested JSON is answered with
+  `E_QUERY_CURSOR_INVALID` instead of an internal error.
 - On Windows: `raw_output_paths` of MemProcFS and pstrings results is stored with `/`
   as on Linux, so the cleanup of a removed source deletes those files; reading
   `case.yaml` while it is being rewritten is tried again; a time before 1970 in a

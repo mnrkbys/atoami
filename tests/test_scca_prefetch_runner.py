@@ -476,10 +476,10 @@ def test_a_file_without_a_readable_header_and_run_times_is_left_out_with_a_warni
 
     context, rows = _run(tmp_path, files)
 
-    assert {row["source_file"].rsplit("/", 1)[-1] for row in rows} == {"GOOD.pf"}
+    assert {Path(str(row["source_file"])).name for row in rows} == {"GOOD.pf"}
     assert len(context.warnings) == 1
     assert context.warnings[0].startswith("W_PREFETCH_PARSE_FAILED: 4 of 5 Prefetch files produced no record and 0 were read only in part")
-    raw = {line["source_file"].rsplit("/", 1)[-1]: line for line in _raw_lines(tmp_path)}
+    raw = {Path(str(line["source_file"])).name: line for line in _raw_lines(tmp_path)}
     assert {name: line["status"] for name, line in raw.items()} == {
         "CUT-MAM.pf": "unreadable",
         "EMPTY.pf": "unreadable",

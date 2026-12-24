@@ -11,10 +11,11 @@ from __future__ import annotations
 import errno
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,7 +29,7 @@ from atoami.core.adhoc_jobs import accept_lock, create_job, job_dir, job_lock_pa
 from atoami.core.case import _sha256_for_directory, commit_case_manifest, load_case_manifest
 from atoami.core.integrity import integrity_table_path, load_integrity_table
 from atoami.core.operation_control import request_cancel
-from atoami.core.operation_log import append_operation_accepted
+from atoami.core.operation_log import append_operation_accepted, operation_log_path
 from atoami.core.run_lock import case_run_lock
 from atoami.runners import file_lock
 from atoami.runners.memory import adhoc_worker
@@ -619,7 +620,10 @@ def test_a_circular_link_in_the_way_is_refused_too(tmp_path: Path, monkeypatch: 
 
     result = _run(case_dir, "op-1", tmp_path, vol)
 
-    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, "E_CASE_SCHEMA_INVALID")
+    # The log's message says where a failure of another code came from.
+    with closing(sqlite3.connect(operation_log_path(case_dir))) as log:
+        entries = log.execute("SELECT * FROM operation_entries").fetchall()
+    assert (result.end, result.error_code) == (AdhocJobEnd.FAILED, "E_CASE_SCHEMA_INVALID"), entries
     assert not (job_dir(case_dir, "op-1") / "files").exists()
 
 
