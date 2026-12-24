@@ -415,7 +415,7 @@ vulnerability privately, follow the [security policy](SECURITY.md).
 [Mecha Hayabusa](https://github.com/Yamato-Security/mecha-hayabusa) informed
 the investigation workflow and report structure. We also studied
 [REA](https://github.com/morluto/rea), [dissect.target](https://github.com/fox-it/dissect.target), [Hindsight](https://github.com/RyanDFIR/hindsight), [NTFS Log Tracker](https://sites.google.com/site/forensicnote/ntfs-log-tracker),
-[libscca](https://github.com/libyal/libscca), [libfwsi](https://github.com/libyal/libfwsi), [yarp](https://github.com/msuhanov/yarp), [Plaso](https://github.com/log2timeline/plaso), [KAPE](https://ericzimmerman.github.io/KapeDocs/) and [Velociraptor](https://github.com/Velocidex/velociraptor).
+[libscca](https://github.com/libyal/libscca), [libfwsi](https://github.com/libyal/libfwsi), [yarp](https://github.com/msuhanov/yarp) and [Plaso](https://github.com/log2timeline/plaso).
 
 Thanks to the maintainers of the tools and rules used in analysis, including
 [Hayabusa](https://github.com/Yamato-Security/hayabusa), [evtx_dump](https://github.com/omerbenamram/evtx), [EZ Tools](https://ericzimmerman.github.io/), [Volatility 3](https://github.com/volatilityfoundation/volatility3), [MemProcFS](https://github.com/ufrisk/MemProcFS), [YARA-X](https://github.com/VirusTotal/yara-x), [YARA Forge](https://github.com/YARAHQ/yara-forge),
