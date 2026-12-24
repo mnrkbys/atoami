@@ -422,7 +422,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `vol_windows_mftscan_mft_scan` | `updated` | 同じ属性が記録するMFTレコードの変更時刻（`UpdatedTime`） |
 | `vol_windows_mftscan_mft_scan` | `accessed` | 同じ属性が記録するファイルのアクセス時刻 |
 | `vol_windows_orphan_kernel_threads` | `create_time` | スレッドの作成時刻（ETHREADの`CreateTime`） |
-| `vol_windows_orphan_kernel_threads` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし |
+| `vol_windows_orphan_kernel_threads` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし |
 | `vol_windows_processes` | `create_time` | プロセスの作成時刻（EPROCESSの`CreateTime`） |
 | `vol_windows_processes` | `exit_time` | プロセスの終了時刻（EPROCESSの`ExitTime`）。終了していないプロセスは0で、時刻なし |
 | `vol_windows_pstree` | `create_time` | プロセスの作成時刻（EPROCESSの`CreateTime`） |
@@ -439,9 +439,9 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `vol_windows_shimcachemem` | `last_modified` | ShimCacheの項目が持つファイルの最終更新時刻。実行時刻でも、キャッシュに入った時刻でもない |
 | `vol_windows_shimcachemem` | `last_update` | ShimCacheの項目の`LastUpdate`。XP（SP2・SP3）の構造だけが持ち、他のWindowsでは値がない |
 | `vol_windows_thrdscan` | `create_time` | スレッドの作成時刻（ETHREADの`CreateTime`） |
-| `vol_windows_thrdscan` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし |
+| `vol_windows_thrdscan` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし |
 | `vol_windows_threads` | `create_time` | スレッドの作成時刻（ETHREADの`CreateTime`） |
-| `vol_windows_threads` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは0で、時刻なし |
+| `vol_windows_threads` | `exit_time` | スレッドの終了時刻（ETHREADの`ExitTime`）。終了していないスレッドは、同じ位置を使う`KeyedWaitChain`のカーネルアドレスが入るため時刻なし |
 | `mpfs_amcache_driver_binaries` | `key_last_write` | 項目のキーの最終書き込み時刻 |
 | `mpfs_amcache_driver_binaries` | `driver_last_write_time` | ドライバのファイルの最終書き込み時刻（Amcacheの`DriverLastWriteTime`） |
 | `mpfs_amcache_files` | `key_last_write` | 項目のキーの最終書き込み時刻 |

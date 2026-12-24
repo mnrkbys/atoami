@@ -396,7 +396,8 @@ nullだけでは「読めなかった」と「当てはまらない」（実行�
 - 親`mem_rows`のカラムは上記の共通カラムと変換した列から、`datetime`の列とその`*_unix_ms`を除いたものである。一意性は`UNIQUE(_host_id, _artifact_id, _source, source_plugin, row_index)`で変わらない
 - 子は`action`（null）・`timestamp`・`timestamp_unix_ms`・`time_kind`を持つ。`time_kind`は列の変換後の名前（`create_time`・`exit_time`等）である
 - nullの値（欠けた値を含む）は子にしない。欠けた値の種類は親の`details.absent`に、列の変換後の名前で残る
-- 値はプラグインが返したまま子にする。参照イメージの`windows.thrdscan.ThrdScan`は実行中のスレッドの`ExitTime`に1600年の値を返し（1,389行中1,266行）、これも子になる
+- 値はプラグインが返したまま子にする。ただし1601年より前の日時は欠けた値（`unparsable`）とする（ADR-0275）。FILETIMEは1601年からの符号なしの値で、それより前は時刻ではないためである。`windows.threads`と`windows.thrdscan`は、終了していないスレッドの`ExitTime`を1600年の日時にする。`_ETHREAD`の`ExitTime`は`KeyedWaitChain`と同じ位置を共有し、終了前はそのカーネルアドレス（最上位ビットが立つ）が入るためである。元の値はRAWの出力に残る
+- Volatilityの`wintime_to_datetime`は、Windowsでは1970年より前を変換できない。`typedjsonl`はこの関数を差し替え、どのOSでも1970年より前を同じ日時にする（ADR-0275）
 - どの時刻も持たない行は親だけを格納する。参照イメージの`windows.shimcachemem.ShimcacheMem`は1,024行中264行、`windows.registry.scheduled_tasks.ScheduledTasks`は176行中7行がそうである
 
 参照イメージ（Snapshot38）で該当するのは次の10である。

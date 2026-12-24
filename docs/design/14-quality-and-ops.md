@@ -1992,7 +1992,7 @@ TLF-001・TLF-003はWindowsとLinuxのそれぞれで、その環境でだけ実
 | MTR-001 | `amcache_file_entries`・`amcache_driver_binaries`: 時刻がそろった行・`LinkDate`が空の行・`DriverLastWriteTime`のある行・時刻が1つも無い行 | 親1行と空でない時刻ごとの子（`time_kind`は10.3節の表のとおり、`action`はnull）。親に時刻のカラムが無い。時刻の無い行は親だけが格納される |
 | MTR-002 | `shellbag_access`: サブキーのある項目・無い項目、`0xBEEF0004`の時刻がある項目・0の項目 | 親`shellbag_items`1行と空でない時刻ごとの子（`time_kind`が`timestamp`・`subkey_last_write`・`created`・`modified`・`accessed`、`action`はnull）。0の時刻は子にならない |
 | MTR-003 | Memory系の判定: `datetime`の列が0・1・2以上のプラグイン（カタログを模した入力） | 2以上だけが`CHILD_TABLE_SPECS`に載り、親`mem_rows`は`datetime`の列と`*_unix_ms`を持たない。1つならその列が`time_field`、0なら時刻軸なし。カタログに`time_field`のキーがあれば検証で拒否する |
-| MTR-004 | Memory系の子: 値のある時刻・欠けた時刻（`NotApplicable`等）・1600年の値・どの時刻も無い行 | 値のある時刻と1600年の値は子になり、欠けた時刻は子にならず親の`details.absent`に残る。どの時刻も無い行は親だけ |
+| MTR-004 | Memory系の子: 値のある時刻・欠けた時刻（`NotApplicable`等）・1601年より前の日時・1601年以後1970年より前の日時・どの時刻も無い行 | 値のある時刻（1970年より前を含む）は子になる。欠けた時刻と1601年より前の日時は子にならず親の`details.absent`に残る（後者は`unparsable`）。どの時刻も無い行は親だけ |
 | MTR-005 | MCPの外部結合: 子のある親と子の無い親が混ざるストアで、既定の取得・`order=time`・`time_desc`・`from` / `to`・`count_only`・`summarize_records`・`where`の`time_kind is_null`・ページ境界をまたぐカーソル | 子の無い親は子のカラムがnullの1行として1回だけ返る。`from` / `to`では返らない。時刻順では昇順の末尾・降順の先頭。件数と集約は1件と数える。ページを分けても重複も欠落も無い |
 | MTR-006 | 既存のパターンB（`prefetch_execution`・`lnk_access`・`jumplist_access`・SRUM系・UAL系）の子の無い親 | MTR-005と同じく1行で返る。子のある行の結果は変更前と変わらない |
 | MTR-007 | 実データ（リポジトリ外）: 参照イメージ（Snapshot38）とLenovo ThinkPadのE01 | Memory系の10のCapabilityがパターンBになり、`vol_windows_shimcachemem`の時刻の無い264行と`vol_windows_registry_scheduled_tasks`の7行がMCPで時刻nullの行として返る。Amcacheの3つのCapabilityで`W_STORE_DUPLICATE_RECORDS`が出ない。VOL-020の各Capabilityの親の行数が変更前の行数と一致する |
