@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""``mcp-serve``: start the MCP server on stdio or Streamable HTTP (docs/design/11-entrypoints.md 11.4節).
+"""``mcp``: start the MCP server on stdio or Streamable HTTP (docs/design/11-entrypoints.md 11.4節).
 
 This module only chooses the transport and wires the CLI's options into the server's context; the server itself is
 :func:`atoami.mcp.server.build_server`. Everything a client may do over the wire is decided there, so the
@@ -150,12 +150,12 @@ def _serve_http(context: McpContext, http: McpHttpConfig) -> int:
     )
     # The access log would print to stdout, and a request line is not what an operator of a local server needs.
     config = uvicorn.Config(app, host=http.host, port=http.port, log_level="warning", access_log=False)
-    print(f"mcp-serve: Streamable HTTP on http://{_bracketed(http.host)}:{http.port}{HTTP_PATH}", file=sys.stderr, flush=True)
+    print(f"mcp: Streamable HTTP on http://{_bracketed(http.host)}:{http.port}{HTTP_PATH}", file=sys.stderr, flush=True)
     return _run_until_signalled(config)
 
 
-def mcp_serve(args: argparse.Namespace) -> int:
-    """Handle 'atoami mcp-serve'. Any configuration failure ends the command before the server starts."""
+def run_mcp(args: argparse.Namespace) -> int:
+    """Handle 'atoami mcp'. Any configuration failure ends the command before the server starts."""
     context = load_context(
         config_path=args.config,
         mcp_config_path=args.mcp_config,

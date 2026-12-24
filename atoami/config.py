@@ -742,7 +742,7 @@ class McpIntentConfig(BaseModel):
 class McpConfig(BaseModel):
     """The whole of config/mcp.yaml: server behaviour, intents and the tags they resolve over.
 
-    Read only by ``mcp-serve`` and ``validate-config``; the analysis pipeline never loads
+    Read only by ``mcp`` and ``validate-config``; the analysis pipeline never loads
     this file, so changes here require no re-analysis (design ch.5).
 
     Typing ``capability_tags`` by :class:`Capability` is what enforces V3: a tag keyed
@@ -958,7 +958,7 @@ def validate_runner_classes(capability_mapping: CapabilityMappingConfig) -> None
 def validate_category_tags(capability_mapping: CapabilityMappingConfig, mcp_config: McpConfig) -> None:
     """V2: ``registry_category_tags`` keys must equal ``recmd.maps[].category``.
 
-    Spans config.yaml and mcp.yaml, so it runs only where both are loaded (``mcp-serve``
+    Spans config.yaml and mcp.yaml, so it runs only where both are loaded (``mcp``
     startup and ``validate-config``). A missing key makes that category unreachable through
     ``query_by_intent``; a surplus key indexes a category no map emits.
     """
@@ -1087,7 +1087,7 @@ def load_mcp_config(config_path: Path | str | None) -> McpConfig:
 
     Does not run V2: that comparison needs config.yaml as well, so callers that hold both
     invoke :func:`validate_category_tags` explicitly. V6 runs here because it reads only
-    this file, so every caller -- ``mcp-serve`` and ``validate-config`` alike -- fails
+    this file, so every caller -- ``mcp`` and ``validate-config`` alike -- fails
     closed on a remote bind without wiring the check separately.
     """
     path = _resolve_config_path(config_path, default_path=DEFAULT_MCP_CONFIG_PATH)

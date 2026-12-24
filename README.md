@@ -209,10 +209,10 @@ even if the client launches it elsewhere.
 
 ```sh
 # Codex (user configuration)
-codex mcp add atoami -- uv --directory "$PWD" run atoami mcp-serve
+codex mcp add atoami -- uv --directory "$PWD" run atoami mcp
 
 # Claude Code
-claude mcp add --scope local atoami -- uv --directory "$PWD" run atoami mcp-serve
+claude mcp add --scope local atoami -- uv --directory "$PWD" run atoami mcp
 ```
 
 The client starts the server. Only connect a client and model provider authorized

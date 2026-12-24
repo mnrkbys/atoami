@@ -65,7 +65,7 @@ atoami/
 │   │   ├── extract_report.py        # extractのdry-run応答・監査記録・標準出力・--list-adhoc
 │   │   ├── prune_command.py         # prune-extracted
 │   │   ├── setup_command.py         # setup-tools
-│   │   ├── mcp_command.py           # mcp-serve（トランスポートの選択とHTTPバインドの検証。サーバ本体は`mcp/`）。MCP SDKとuvicornを他のコマンドが負担しないよう、`cli/__init__.py`は`mcp-serve`の選択時にだけこのモジュールを読み込む
+│   │   ├── mcp_command.py           # mcp（トランスポートの選択とHTTPバインドの検証。サーバ本体は`mcp/`）。MCP SDKとuvicornを他のコマンドが負担しないよう、`cli/__init__.py`は`mcp`の選択時にだけこのモジュールを読み込む
 │   │   └── validate_command.py      # validate-config
 │   ├── core/
 │   │   ├── case.py                  # Pydanticモデル: CaseManifest / HostEntry / ArtifactEntry（3章）
@@ -247,6 +247,6 @@ atoami/
 | `watcher.py`                  | watchdogによるディレクトリ監視。実装は見合わせ中                 | 11.3節・12章                 |
 | `runners/memory/memprocfs.py` | MemProcFSRunner / MquireRunner。対応するCapabilityは未定義       | `docs/mcp/05-open-issues.md` |
 
-`mcp/`パッケージは実在し、`mcp/query_profile.py`がCapabilityクエリプロファイルの実行時宣言を保持する（`docs/mcp/08-capability-query-profile.md`）。プロファイルを設計書だけに置くとwheelへ含まれず、インストール済み配布物から到達できないためである。サーバ骨格・2つのトランスポート（stdio / Streamable HTTP）は実装済みで、`tools/list`は`TOOL_ORDER`（`atoami/mcp/tools.py`）が宣言する全ツールを`docs/mcp/07-tool-catalog.md`の表の順に返す。ツールが揃うまで「未実装を受理したように見せない」ためにパーサーへ登録しなかった`mcp-serve`（11.1節）は、揃った時点で`cli/mcp_command.py`が登録する。
+`mcp/`パッケージは実在し、`mcp/query_profile.py`がCapabilityクエリプロファイルの実行時宣言を保持する（`docs/mcp/08-capability-query-profile.md`）。プロファイルを設計書だけに置くとwheelへ含まれず、インストール済み配布物から到達できないためである。サーバ骨格・2つのトランスポート（stdio / Streamable HTTP）は実装済みで、`tools/list`は`TOOL_ORDER`（`atoami/mcp/tools.py`）が宣言する全ツールを`docs/mcp/07-tool-catalog.md`の表の順に返す。ツールが揃うまで「未実装を受理したように見せない」ためにパーサーへ登録しなかった`mcp`（11.1節）は、揃った時点で`cli/mcp_command.py`が登録する。
 
 batch系4コマンド（`add-host-batch` / `delete-host-batch` / `add-artifact-batch` / `delete-artifact-batch`）は`host_commands.py`・`artifact_commands.py`へ追加する予定であり、新規モジュールを要さない（12章「CLI/APIの未着手機能」）。世代間ハードリンク共有は`extract/extractor.py`へ追加する予定であり、同様に新規モジュールを要さない（12章「extractステージの未実装機能」）。

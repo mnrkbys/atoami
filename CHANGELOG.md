@@ -19,6 +19,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- **Breaking:** the command that starts the MCP server is now `atoami mcp`; the former
+  name `mcp-serve` is not accepted. In the MCP client's configuration, replace it, for
+  example `atoami mcp-serve` with `atoami mcp`.
 - Prefetch is read by the in-house reader on Windows too. Rows hold every volume a
   file references, and Prefetch analysis no longer needs PECmd or .NET. A case analyzed
   with PECmd keeps those rows, but from this version on the short row references issued

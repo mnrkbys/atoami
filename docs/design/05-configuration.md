@@ -15,17 +15,17 @@
 
 ## config.yamlとmcp.yamlの分割基準
 
-書き込み側（`run`・`extract`が消費し、変更すると再解析を要する設定）を`config/config.yaml`、読み出し側（`mcp-serve`のみが消費し、変更しても再解析を要さない設定）を`config/mcp.yaml`に置く。
+書き込み側（`run`・`extract`が消費し、変更すると再解析を要する設定）を`config/config.yaml`、読み出し側（`mcp`のみが消費し、変更しても再解析を要さない設定）を`config/mcp.yaml`に置く。
 
 |                | `config/config.yaml`            | `config/mcp.yaml`                                    |
 | -------------- | ------------------------------- | ---------------------------------------------------- |
-| 消費プロセス   | `run` / `reanalyze` / `extract` | `mcp-serve`                                          |
+| 消費プロセス   | `run` / `reanalyze` / `extract` | `mcp`                                                |
 | 変更時の再解析 | 必要                            | 不要                                                 |
 | 主な変更契機   | Runner追加・Capability追加      | 運用チューニング（件数上限・タイムアウト・除外パス） |
 
 `capability_tags`・`registry_category_tags`は`query_by_intent`のタグ解決インデックス、`intents`はそのインデックスを引くintent定義であり、いずれも解析パイプラインは参照しないため`config/mcp.yaml`に置く。
 
-`mcp-serve`は両ファイルを読み込む。`capabilities`（coverage算出とCapability→Runner解決）は`config/config.yaml`側にあるため、プロセス単位で完全に分離されるわけではなく、「基盤定義（config.yaml）＋サーバ挙動（mcp.yaml）」の層分離である。
+`mcp`は両ファイルを読み込む。`capabilities`（coverage算出とCapability→Runner解決）は`config/config.yaml`側にあるため、プロセス単位で完全に分離されるわけではなく、「基盤定義（config.yaml）＋サーバ挙動（mcp.yaml）」の層分離である。
 
 `recmd`ブロックは`capabilities.registry_entries.runners[].recmd`としてRunnerエントリ内にネストしており、Schedulerが`runner_config`としてRunnerへ引き渡す構造（7章）と一体である。別ファイルへは切り出さない。
 
@@ -882,9 +882,9 @@ mcp:
 
 **非空であることは安全であることを意味しない。** `*`と`null`は非空のまま全Originを許可し、`https://evil.example.com`は非空のまま何にも一致しない。前者は誰でも通し、後者は「規則を設定した」という誤解だけを残す。どちらも空チェックだけでは検出できないため、要素単位で検証する。
 
-`mcp-serve`の`--host` / `--port`が設定を上書きする場合、実効の待受けから導いたループバックの項目（`<host>:<port>`と`localhost:<port>`、およびOriginの`http://`形式）を許可リストへ常に加える。上書きした待受けが、設定の許可リストに無い正規のクライアントを拒否しないようにするためで、攻撃者のドメインはこれらに一致しない。加えた後の値にもV6を実行する（`docs/design/11-entrypoints.md` 11.4節）。
+`mcp`の`--host` / `--port`が設定を上書きする場合、実効の待受けから導いたループバックの項目（`<host>:<port>`と`localhost:<port>`、およびOriginの`http://`形式）を許可リストへ常に加える。上書きした待受けが、設定の許可リストに無い正規のクライアントを拒否しないようにするためで、攻撃者のドメインはこれらに一致しない。加えた後の値にもV6を実行する（`docs/design/11-entrypoints.md` 11.4節）。
 
-V1〜V5と異なり、V6は`config/mcp.yaml`のみで判定できるため読み込み関数の内側で実行する。`mcp-serve`と`validate-config`のどちらから読んでも同じ検証を通り、検証の呼び出しを忘れる経路が存在しない。
+V1〜V5と異なり、V6は`config/mcp.yaml`のみで判定できるため読み込み関数の内側で実行する。`mcp`と`validate-config`のどちらから読んでも同じ検証を通り、検証の呼び出しを忘れる経路が存在しない。
 
 この検証を設定層に置くのは、HTTPの公開面が証拠ファイルの読み出し・検索、外部ツールによるアドホック解析、強制再解析、抽出、キャンセルを含み、HTTP認証が未実装だからである（`docs/mcp/01-api-overview.md`「HTTPのセキュリティ境界」）。リモート対応の解禁条件は同章「リモート対応の前提条件」を正本とする。
 
@@ -1206,12 +1206,12 @@ RECmdのカテゴリ語彙は3箇所で同期を要し、いずれのずれも�
 | V7  | `intents.*.required_tags`をすべて持つCapabilityまたはカテゴリが1つ以上ある | `config/mcp.yaml`                        | どのCapability・カテゴリにも解決されないintentが公開され、常に0件を返す |
 
 - **V1**は`config/config.yaml`単独で完結するため、`load_runtime_config()`の実行時に検証し、違反を`E_CONFIG_RECMD_CATEGORIES_MISMATCH`で拒否する。`run`・`reanalyze`の起動時に必ず通る。等号ではなく包含で判定するのは、ノイズ抑制のために`include_categories`を`maps`より狭く運用することが正当な状態であるため（本章「RECmd標準マップセット」）。逆向きの余剰（どのマップも出力しないカテゴリの指定）のみを違反とする
-- **V2**は両ファイルを要するため、両方を読み込む経路（`mcp-serve`起動時、および`validate-config`コマンド）で実行し、不一致を`E_CONFIG_CATEGORY_TAGS_MISMATCH`で拒否する
+- **V2**は両ファイルを要するため、両方を読み込む経路（`mcp`起動時、および`validate-config`コマンド）で実行し、不一致を`E_CONFIG_CATEGORY_TAGS_MISMATCH`で拒否する
 - **V3**は`config/mcp.yaml`単独で完結するため、`load_mcp_config()`のPydantic検証時に実行し、不一致を`E_CONFIG_MCP_INVALID`で拒否する
 - **V7**も`config/mcp.yaml`単独で完結するため、V3と同じ経路で実行し、`E_CONFIG_MCP_INVALID`で拒否する。判定は解決規則と同じAND条件で行う。各タグが別々のエンティティに散在していても、すべてを1つのエンティティが持たなければそのintentは0件しか返さないため、タグごとの存在確認では足りない。`required_tags`が空のintentも同じく拒否する。いずれも「綴り違いが0件として静かに返る」設定であり、起動時にしか検出できない
 - センチネル値`unknown`はいずれの検証でも比較集合から除外する（`registry_category_tags`に意図的に定義しないため）
 
-`run`は`config/mcp.yaml`を読まないためV2を検証しない。書き込み側の実行を読み出し側の設定不備で止めないためであり、V2の検出は`mcp-serve`起動時と`validate-config`が担う。
+`run`は`config/mcp.yaml`を読まないためV2を検証しない。書き込み側の実行を読み出し側の設定不備で止めないためであり、V2の検出は`mcp`起動時と`validate-config`が担う。
 
 「RECmdマップ更新承認フロー」の手順3（MCPクエリ互換性の確認）は`validate-config`の実行結果をもって代える（11章）。
 

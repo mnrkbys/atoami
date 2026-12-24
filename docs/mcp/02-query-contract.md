@@ -725,10 +725,10 @@ Capabilityごとに、`capability_tags`へ登録するか、どのタグを付�
 レコードは`query_by_intent`のタグ解決から漏れる（`query_records`で`category`を直接指定すれば取得は可能だが、
 intent経由では到達不能になる）。
 
-この2つは別ファイルに置かれるため、`mcp-serve`起動時に両者の差分を検証し、不一致は
+この2つは別ファイルに置かれるため、`mcp`起動時に両者の差分を検証し、不一致は
 `E_CONFIG_CATEGORY_TAGS_MISMATCH`としてサーバを起動せず拒否する（警告に留めない）。検証規約は
 `docs/design/05-configuration.md`「カテゴリ語彙の整合性検証」、検証観点は
-`docs/design/14-quality-and-ops.md` 14.5節`RCM-008`を正本とする。`mcp-serve`を起動せずに確認する場合は
+`docs/design/14-quality-and-ops.md` 14.5節`RCM-008`を正本とする。`mcp`を起動せずに確認する場合は
 `validate-config`コマンドを用いる。
 
 また、`registry_entries.category`にはセンチネル値`unknown`が格納される場合がある。`unknown`は

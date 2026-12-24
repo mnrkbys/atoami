@@ -447,28 +447,28 @@ def _add_validate_config_parser(subparsers: argparse._SubParsersAction) -> None:
     )
 
 
-def _add_mcp_serve_parser(subparsers: argparse._SubParsersAction) -> None:
-    mcp_serve_p = subparsers.add_parser(
-        "mcp-serve",
+def _add_mcp_parser(subparsers: argparse._SubParsersAction) -> None:
+    mcp_p = subparsers.add_parser(
+        "mcp",
         help="Serve the MCP tools over stdio (default) or loopback-only Streamable HTTP.",
     )
-    mcp_serve_p.add_argument(
+    mcp_p.add_argument(
         "--transport",
         choices=("stdio", "http"),
         default=None,
         help="Transport to serve on (default: mcp.transport of the MCP config, which defaults to stdio).",
     )
-    mcp_serve_p.add_argument("--host", default=None, help="Bind address for --transport http; loopback only (default: mcp.http.host).")
-    mcp_serve_p.add_argument("--port", type=int, default=None, help="Port for --transport http (default: mcp.http.port, 8765).")
-    mcp_serve_p.add_argument("--cases-dir", type=Path, default=None, help="Base directory of the cases to serve (default: mcp.cases_dir).")
-    _add_runtime_config(mcp_serve_p)
-    mcp_serve_p.add_argument(
+    mcp_p.add_argument("--host", default=None, help="Bind address for --transport http; loopback only (default: mcp.http.host).")
+    mcp_p.add_argument("--port", type=int, default=None, help="Port for --transport http (default: mcp.http.port, 8765).")
+    mcp_p.add_argument("--cases-dir", type=Path, default=None, help="Base directory of the cases to serve (default: mcp.cases_dir).")
+    _add_runtime_config(mcp_p)
+    mcp_p.add_argument(
         "--mcp-config",
         type=Path,
         default=DEFAULT_MCP_CONFIG_PATH,
         help="Path to MCP server config YAML (mcp settings and intent-resolution tags).",
     )
-    mcp_serve_p.add_argument("--tools-config", type=Path, default=DEFAULT_TOOLS_CONFIG_PATH, help="Path to tools config YAML.")
+    mcp_p.add_argument("--tools-config", type=Path, default=DEFAULT_TOOLS_CONFIG_PATH, help="Path to tools config YAML.")
 
 
 def _add_setup_tools_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -617,7 +617,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_replace_artifact_parser(subparsers)
     subparsers.add_parser("version", help="Show AtoAmi version.")
     _add_validate_config_parser(subparsers)
-    _add_mcp_serve_parser(subparsers)
+    _add_mcp_parser(subparsers)
     _add_setup_tools_parser(subparsers)
 
     return parser
