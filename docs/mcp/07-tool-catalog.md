@@ -1797,7 +1797,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 > 登録済みのアーティファクトからファイルを書き出し、派生アーティファクト（`derived_files`）として登録する。`tool` で入力が決まる。
 > `cyberchef.bake` は、CyberChefのレシピ（`args.recipe`）の出力のバイト列を書き出す。出力が `Unzip`・`Untar` 等のファイルの並びなら、各ファイルを名前のパスのとおりに書き出す（時刻・属性は残らない）。入力は、`artifact_id`・`path` で指すファイルの範囲、`args.input` に渡した値、`input_ref`（`artifact_id`・`path`・`args.input`・`args.offset`・`args.length` は渡さない）のどれか1つ。
-> `sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path` を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。
+> `sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path`（区切りは `/`）を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。
 > `speakeasy.emulate` は、エミュレーターで動かした標本が動的に作って実行したコードの領域と、書いたファイルを書き出す（受信データはエミュレーターの擬似の応答なので書き出さず、それだけでできた領域も書き出さない）。入力は `start_adhoc_analysis` の `speakeasy.emulate` と同じ。
 > 解析済みのメモリイメージ（`memory_dir`）からは、ファイル・PE・メモリ領域・プロセスのメモリをVolatility 3で書き出す。
 > `vadinfo` は `address` を含むメモリ領域を1つ、そのまま書き出す（ファイルと同じ配置で置かれた実行ファイルに使う）。領域のうちメモリに無いページは0で埋まる。何ページが無かったかは、完了後に `list_evidence_files` の `absent_pages` で読む（データがもともと無かったことは意味しない）。
