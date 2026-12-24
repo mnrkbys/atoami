@@ -22,7 +22,7 @@ The reader uses no operating system API.
 It was then checked on a real Windows 11 machine (10.0.26200) at commit `a894526c` on 2026-12-24:
 
 - The check below passed: the run completed with SccaPrefetchRunner as the source of its rows.
-- The machine's own 427 version-31 files were read by both builds. Neither had a file the other did not. `details` differed on all 427 by PECmd's `ParsingError` key, and `directories` differed on one, where the in-house reader held more.
+- The machine's own 427 Prefetch files were read by both builds, and neither had a file the other did not. The report holds counts and column names only: every column was equal except `details`, which differed on all 427, and `directories`, which differed on one. The values behind those two differences were not inspected, and the format version of each file is not recorded (Windows 11 writes version 31).
 
 ## Decision
 
@@ -49,7 +49,7 @@ Rejected. A runner nobody runs still needs its tool, lock entry and tests.
 - A case analyzed with PECmdRunner keeps those rows, but not every reference to them. From the upgrade on, a short row reference issued for them (`…/PECmdRunner/…`) is rejected, and so is `source=PECmdRunner`. A query without `source` still returns the rows, with references that carry the full class name.
 - To replace them, run `run` or `reanalyze` over the artifact and query again. By default it removes the rows of a source that is no longer configured before the first task (ADR-0027, design 8); `--keep-orphan-sources` keeps them. SccaPrefetchRunner runs unless the case already holds its valid result. Its output is unchanged, so its `rules_version` stays.
 - A `config.yaml` of the user's own that names PECmdRunner no longer loads. A `tools.pecmd` line left in `tools.yaml` is ignored.
-- Versions 17, 23 and 26 have no real-file evidence here. Version 31 has: the reader was checked on 512 Windows 11 files (ADR-0038, design 10.4) and against this PECmd build on the 427 files above.
+- Versions 17, 23 and 26 have no real-file evidence here. Version 31 has: the reader was checked on 512 Windows 11 files (ADR-0038, design 10.4) and its rows were compared with this PECmd build on the 427 Windows 11 files above.
 
 ## Revisit When
 
