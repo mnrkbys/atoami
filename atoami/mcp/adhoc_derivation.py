@@ -307,7 +307,7 @@ def _dump_arguments_note() -> str:
         "- windows.memmap.Memmap: pid*（integer、0〜4294967295）\n"
         "- windows.vadinfo.VadInfo: pid*（integer、0〜4294967295。配列でなく整数1つ）、address*（integer、0〜18446744073709551615）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）\n"
         "- memprocfs.vad_dump: pid*（integer、0〜4294967295）、address*（integer、0〜18446744073709551615）。windows.vadinfo.VadInfo と同じ（pid は配列でなく整数1つ。memprocfs.pe_headers の pid の配列とは違う）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）\n"
-        "- sevenzip.extract（`path` で指すアーカイブを7-Zipで展開する）: password（string、1〜1024文字、改行とNULを含まない。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。値は sevenzip.list と同じ）、paths（string[]、1〜100件、合計16 KiBまで。sevenzip.list の path と完全一致。省略時は全項目）。項目の数か合計の大きさが上限（max_bytes）を超えるジョブは何も登録せずに失敗する\n"
+        "- sevenzip.extract（`path` で指すアーカイブを7-Zipで展開する）: password（string、1〜1024文字、改行とNULを含まない。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。値は sevenzip.list と同じ）、paths（string[]、1〜100件、合計16 KiBまで。sevenzip.list の path と完全一致。区切りは /。省略時は全項目）。項目の数か合計の大きさが上限（max_bytes）を超えるジョブは何も登録せずに失敗する\n"
         "- speakeasy.emulate（`path` で指す1つのファイルをエミュレーターで動かし、標本が動的に作って実行したコードの領域と、書いたファイルを書き出す）: format（string、`pe` / `shellcode`。省略時 `pe`）、"
         "arch（string、`x86` / `x64`。`shellcode` では必須、`pe` では渡せない）、offset（integer、0以上でファイルの大きさ未満。`shellcode` で、シェルコードが始まる位置。省略時0）、"
         "entry_point（integer、0以上。`pe` で、エントリーポイントの代わりに実行を始めるRVA）。読んで展開する大きさの合計が max_bytes を超えるジョブは何も登録せずに失敗する\n"
@@ -322,7 +322,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
     description=(
         "登録済みのアーティファクトからファイルを書き出し、派生アーティファクト（`derived_files`）として登録する。`tool` で入力が決まる。\n"
         "`cyberchef.bake` は、CyberChefのレシピ（`args.recipe`）の出力のバイト列を書き出す。出力が `Unzip`・`Untar` 等のファイルの並びなら、各ファイルを名前のパスのとおりに書き出す（時刻・属性は残らない）。入力は、`artifact_id`・`path` で指すファイルの範囲、`args.input` に渡した値、`input_ref`（`artifact_id`・`path`・`args.input`・`args.offset`・`args.length` は渡さない）のどれか1つ。\n"
-        "`sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path` を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。\n"
+        "`sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path`（区切りは `/`）を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。\n"
         "`speakeasy.emulate` は、エミュレーターで動かした標本が動的に作って実行したコードの領域と、書いたファイルを書き出す（受信データはエミュレーターの擬似の応答なので書き出さず、それだけでできた領域も書き出さない）。入力は `start_adhoc_analysis` の `speakeasy.emulate` と同じ。\n"
         "解析済みのメモリイメージ（`memory_dir`）からは、ファイル・PE・メモリ領域・プロセスのメモリをVolatility 3で書き出す。\n"
         "`vadinfo` は `address` を含むメモリ領域を1つ、そのまま書き出す（ファイルと同じ配置で置かれた実行ファイルに使う）。領域のうちメモリに無いページは0で埋まる。何ページが無かったかは、完了後に `list_evidence_files` の `absent_pages` で読む（データがもともと無かったことは意味しない）。\n"

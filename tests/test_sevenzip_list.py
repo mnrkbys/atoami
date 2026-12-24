@@ -498,3 +498,18 @@ def test_the_real_7zip_prints_a_forged_comment_between_braces_and_the_format_sur
 
     assert listing.format == "zip"
     assert [item[b"Path"] for item in listing.items] == [b"a.txt"]
+
+
+@pytest.mark.parametrize(("windows", "shown"), [(True, "dir/a.txt"), (False, "dir\\a.txt")])
+def test_a_backslash_is_a_separator_only_in_the_listing_of_windows_7_zip(monkeypatch: pytest.MonkeyPatch, *, windows: bool, shown: str) -> None:
+    """06章「7-Zip」: one spelling of a name for ``path``, ``link_target`` and ``paths``; the stored name goes back to 7-Zip as printed."""
+    monkeypatch.setattr(sevenzip, "_WINDOWS", windows)
+    wanted = sevenzip.Wanted([shown], name_encoding=None, input_name="a.zip")
+    listing = sevenzip.Listing(10, wanted)
+    listing.feed(b"----------\nPath = dir\\a.txt\nHard Link = dir\\b.txt\n\n")
+    listing.close()
+
+    rows = sevenzip.records(listing, input_name="a.zip", name_encoding=None)
+
+    assert [(row["path"], row["link_target"]) for row in rows] == [(shown, shown.replace("a.txt", "b.txt"))]
+    assert sevenzip.entries(listing, rows, name_encoding=None)[0].raw == b"dir\\a.txt"

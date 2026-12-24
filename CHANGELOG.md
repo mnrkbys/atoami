@@ -31,6 +31,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   server from starting; and the size limit of a memory dump is checked against the
   current size of the files while the tool runs.
 - Closing a split raw disk image closes every segment.
+- On Windows, `sevenzip.list` and `sevenzip.extract` give the names in an archive with
+  `/` between them, as on Linux, and `paths` is matched in that form.
 
 ### Security
 
