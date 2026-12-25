@@ -390,9 +390,9 @@
   - 再検討条件: 通し確認や実際の調査で、`Disassemble x86`の知らない命令、またはx86・x64・ARM以外のアーキテクチャのコードを読む必要が繰り返し出たとき。アセンブルは、命令列をバイト列にして探す必要が繰り返し出たとき
 
 - **アーカイブの展開ツールの残り（2026-11-29追加）**
-  - 課題: `sevenzip.list`・`sevenzip.extract`（`docs/mcp/06-evidence-access.md`「7-Zip」、ADR-0224）は次を扱わない。分割したアーカイブ（`.7z.001`・`.part1.rar`・`.z01`等。1つのファイルを対象にするジョブで、残りの分割を完全性を検証して読む形が無い）。UTF-8でない名前の文字コードの自動判定（呼び出し側が`name_encoding`で指定する）。Windowsの`7z.exe`での動作（MSIの管理用の展開、標準入力のパスワード、出力の形、`name_encoding`を写す`-mcp`）は確かめていない。Windowsでは、`path_hex`と`name_encoding`はtarに効き、ZIPは`name_encoding`だけが効く。ほかの形式の名前の制限は06章「名前の文字コード」
+  - 課題: `sevenzip.list`・`sevenzip.extract`（`docs/mcp/06-evidence-access.md`「7-Zip」、ADR-0224）は次を扱わない。分割したアーカイブ（`.7z.001`・`.part1.rar`・`.z01`等。1つのファイルを対象にするジョブで、残りの分割を完全性を検証して読む形が無い）。UTF-8でない名前の文字コードの自動判定（呼び出し側が`name_encoding`で指定する）。Windowsでは、`path_hex`と`name_encoding`はtarに効き、ZIPは`name_encoding`だけが効く。ほかの形式の名前の制限は06章「名前の文字コード」
   - 候補: 分割は、同じディレクトリの分割をまとめて検証して`sevenzip-input/`に置く
-  - 再検討条件: 実際の調査で分割したアーカイブを読む必要が出たとき。Windowsの実機で使うとき
+  - 再検討条件: 実際の調査で分割したアーカイブを読む必要が出たとき
 
 - **アドホックジョブのホスト全体の同時実行数（2026-11-19追加）**
   - 課題: Volatilityのジョブ（`mcp.adhoc.memory.max_concurrent`、既定2）とファイルを対象にするジョブ（`mcp.adhoc.files.max_concurrent`、既定4。2026-11-18の通し確認の時点では2）は別々に数えるため、1 GBを超えるジョブ（`VadRegExScan`・FLOSS・capa等）とメモリイメージの検証が同じホストで重なりうる。2026-11-18のIR01の通し確認（15.9 GBのWSL2）では、約10 GBを使った時点で証拠の検証の読み込みが`ENOMEM`になった（ADR-0186で`E_RESOURCE_EXHAUSTED`として返すようにした）
