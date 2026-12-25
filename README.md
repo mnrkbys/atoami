@@ -189,6 +189,33 @@ dependencies from GitHub with git. When setup succeeds, the JSON it prints shows
 `status: success` for every tool. Review the
 [tool sources](config/setup-tools.yaml) and their licenses before installation.
 
+### Install on Windows
+
+Windows support is experimental. Read [Antivirus software on Windows](#antivirus-software-on-windows)
+first, and use an x86-64 machine with enough space, as on Linux.
+
+1. Install [Git](https://git-scm.com/downloads/win) and
+   [uv](https://docs.astral.sh/uv/getting-started/installation/). uv provides Python 3.13.
+2. Install the x64 [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0),
+   which the EZ Tools (RECmd and others) need. Without it setup stops with
+   `E_SETUP_DOTNET_NOT_FOUND`.
+3. Open a new PowerShell window and run the following commands. Administrator rights
+   are not needed.
+
+```powershell
+git clone https://github.com/mnrkbys/atoami.git
+cd atoami
+uv sync
+uv run atoami setup-tools install --all
+```
+
+Unlike on Linux, setup also installs Detect It Easy. It succeeded when the JSON it
+prints shows `status: success` for every tool.
+
+The commands below are the same in PowerShell, but write a command that ends in `\`
+on one line. Choose [where to put the case directory](docs/design/04-case-artifact-management.md#windowsでのケースディレクトリの置き場所)
+(in Japanese) before you process evidence.
+
 ### Process a Windows disk image
 
 Allow tens of minutes to process one host and generate the initial report.
