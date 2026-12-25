@@ -561,8 +561,7 @@ def test_a_previous_tree_that_cannot_be_removed_stops_the_run_and_restores_the_r
     """STL-035: a stale plugin or runtime file that survives the removal would still be loaded, so the run fails instead.
 
     Three ways a removal leaves the tree behind: a file in use (PermissionError), rmtree
-    reporting a file inside the tree as missing while the tree stays (FileNotFoundError, as
-    Python 3.12's does), and a removal that returns without removing. The failure is
+    reporting a file inside the tree as missing while the tree stays (FileNotFoundError), and a removal that returns without removing. The failure is
     injected for the one tree; the rollback's own removal of the root and the cleanup of
     the work directory are left alone.
     """

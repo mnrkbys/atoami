@@ -280,7 +280,7 @@ def require_path_within(root: Path, candidate: Path, *, label: str) -> Path:
         # A link whose target does not exist yet is not refused here, a circular one is.
         with contextlib.suppress(FileNotFoundError):
             require_links_followable(root, candidate)
-    except (ValueError, OSError, RuntimeError) as exc:  # RuntimeError: Python 3.12's resolve() on a circular link
+    except (ValueError, OSError) as exc:
         msg = f"E_CASE_SCHEMA_INVALID: {label} resolves outside {root}: {candidate}"
         raise ValueError(msg) from exc
     return candidate

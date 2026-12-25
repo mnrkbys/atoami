@@ -34,7 +34,7 @@ def _pyproject() -> dict:
 
 
 def test_project_declares_requires_python() -> None:
-    assert _pyproject()["project"]["requires-python"] == ">=3.12,<3.14"
+    assert _pyproject()["project"]["requires-python"] == ">=3.13,<3.14"
 
 
 def test_requires_python_matches_the_ruff_target_version() -> None:

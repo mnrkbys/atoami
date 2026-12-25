@@ -28,7 +28,7 @@ PIN_PLATFORMS: Final = ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "a
 OPTIONAL_PLATFORM: Final = "aarch64-unknown-linux-gnu"
 
 #: The Python versions the project supports (``requires-python`` in pyproject.toml, which a test keeps this in step with).
-PYTHON_VERSIONS: Final = ("3.12", "3.13")
+PYTHON_VERSIONS: Final = ("3.13",)
 
 if TYPE_CHECKING:
     from atoami.tool_setup.base import ToolName

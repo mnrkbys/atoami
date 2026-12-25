@@ -554,8 +554,7 @@ def _holds_exactly(entry: dict[str, Any], segments: list[str], *, case_dir: Path
         resolved.relative_to(real_root)
         resolved.stat()  # a link that points nowhere holds nothing
         return _spelled_exactly(root, segments)
-    except (ToolFailure, ValueError, TypeError, OSError, RuntimeError):
-        # RuntimeError: ``Path.resolve`` of Python 3.12 raises it for a loop of links even when it is not strict.
+    except (ToolFailure, ValueError, TypeError, OSError):
         return False
 
 

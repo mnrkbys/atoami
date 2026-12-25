@@ -1368,7 +1368,7 @@ def _terminate_process_tree(
 
     A run whose output pipes are read by its own threads names them in ``readers``: they are what drains, and
     ``communicate`` must not be used beside them. It would also flush a standard input the feeding thread has closed,
-    which Python 3.12.3 raises ``ValueError`` for.
+    which can raise ``ValueError``.
     """
     stop_failure = _request_tree_stop(process, tree)
     drained = _drained_within(process, _TERMINATE_GRACE_SECONDS, readers)

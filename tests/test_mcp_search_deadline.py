@@ -415,7 +415,7 @@ def test_the_files_a_glob_names_are_those_pathlib_names(tmp_path: Path, glob: st
 
 
 def test_a_trailing_double_star_names_every_file_below_on_any_python(tmp_path: Path) -> None:
-    """``Path.glob`` differs here (3.12 lists directories only, 3.13 files too); the listing names the files, as 3.13 does."""
+    """``Path.glob`` lists files too for a trailing ``**`` since Python 3.13; the listing names the files."""
     from tests.mcp_evidence_harness import write_files  # noqa: PLC0415
 
     root = write_files(tmp_path / "root", dict.fromkeys(["a.txt", "d1/b.txt", "d1/x/c.log", "d2/.hidden"], "x"))

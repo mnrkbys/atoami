@@ -39,8 +39,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 
-#: The module whose `_parse_path` interns the path parts: `pathlib` up to Python 3.12, `pathlib._local` from 3.13.
-_PATHLIB_MODULE = getattr(pathlib, "_local", pathlib)
+#: The module whose `_parse_path` interns the path parts.
+_PATHLIB_MODULE = pathlib._local  # noqa: SLF001
 
 
 @pytest.fixture(autouse=True)

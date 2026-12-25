@@ -180,7 +180,7 @@ class TextFile:
                     break
         return total
 
-    def line_starts(self, position: int) -> Generator[int, None, None]:
+    def line_starts(self, position: int) -> Generator[int]:
         """The start of the line at ``position``, then of each line after it, until the end of the file."""
         yield position
         scan = position + position % self.width
