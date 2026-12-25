@@ -811,3 +811,10 @@ def test_a_tool_runs_in_the_given_working_directory_and_otherwise_in_the_parents
 
     assert Path(moved.stdout.strip()).samefile(workdir)
     assert Path(kept.stdout.strip()).samefile(Path.cwd())
+
+
+def test_a_venv_python_whose_base_is_gone_names_the_command_that_makes_it_again() -> None:
+    command = [sys.executable, "-c", "import sys; sys.stderr.write(\"No Python at 'C:/gone/python.exe'\"); sys.exit(103)"]
+
+    with pytest.raises(RuntimeError, match=r"^E_TOOL_EXEC_FAILED: x exited with code 103: No Python at .*setup-tools install --tool"):
+        run_tool(command, tool_name="x")

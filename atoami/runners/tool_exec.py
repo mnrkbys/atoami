@@ -1175,6 +1175,8 @@ def _raise_for_returncode(
         return
     text = detail.strip() or fallback_detail.strip() or "unknown error"
     msg = f"E_TOOL_EXEC_FAILED: {tool_name} exited with code {returncode}: {text}"
+    if text.startswith("No Python at "):  # what a Windows venv's python.exe says when the Python it was made from is gone
+        msg += " (run `atoami setup-tools install --tool <name>` again, for volatility3, speakeasy or memprocfs, whichever this is)"
     raise RuntimeError(msg)
 
 
