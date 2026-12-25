@@ -30,6 +30,6 @@ Evaluate a small-context model on an interrupted single-host investigation and a
 
 ## References
 
-- [ケース台帳](../forensic-case-ledger.md)
+- ケース台帳 (`docs/forensic-case-ledger.md`, removed by ADR-0260)
 - [ADR-0175](0175-add-the-disk-topics-and-require-a-coverage-list.md)
 - [ADR-0234](0234-bundle-the-forensic-method-in-the-client-skill.md)
