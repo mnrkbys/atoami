@@ -30,6 +30,9 @@ to get the change below.
 
 ### Fixed
 
+- On Windows, saving a case no longer fails when a virus scanner or another reader holds
+  the file for more than a moment: the replacement is retried for about two seconds, and a
+  reader that meets the file while it is being replaced tries again.
 - MemProcFS results on Linux no longer depend on the time zone of the analysis host. On a
   host not set to UTC, the create and exit times of terminated processes in `mpfs_process`,
   `mpfs_timeline_process` and `mpfs_timeline_all` were off by the UTC offset, and
