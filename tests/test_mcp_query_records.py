@@ -345,6 +345,39 @@ def test_in_and_not_in_take_more_values_than_sqlite_has_parameters(cases: Path) 
     assert _matching(context, {"target_user": {"not_in": ["a\x00b", "ALICE"]}}) == [3]  # a null matches no not_in
 
 
+def test_a_value_holding_a_nul_is_compared_whole(cases: Path) -> None:
+    """A registry value can hold a NUL (ADR-0150). SQLite before the version that keeps it in JSON text must not cut a member of in / not_in there."""
+    case_dir = _evtx_case(cases)
+    users = ["", "a", "a\x00b", "a\x00", None, "bob"]
+    write_store(
+        case_dir,
+        "DC01",
+        "evtx-001",
+        "event_timeline",
+        [_event(1, record_id=number, target_user=user) for number, user in enumerate(users, start=1)],
+        source=EVTX_DUMP,
+    )
+    context = make_context(cases)
+
+    def users_in(operator: str, value: Any) -> list[int]:  # noqa: ANN401 -- an operand of the operator
+        return _matching(context, {"target_user": {operator: value}})
+
+    assert users_in("in", ["A\x00B"]) == [3]
+    assert users_in("in", ["a\x00"]) == [4]
+    assert users_in("in", ["\x00x"]) == []
+    assert users_in("in", ["a\x00b", "BOB"]) == [3, 6]
+    assert users_in("not_in", ["a\x00b"]) == [1, 2, 4, 6]  # a null matches no not_in
+    assert users_in("not_in", ["\x00x"]) == [1, 2, 3, 4, 6]
+    assert users_in("not_in", ["a\x00b", "BOB"]) == [1, 2, 4]
+    many = [*(f"nothing\x00{number}" for number in range(40_000)), "a\x00b"]
+    assert users_in("in", many) == [3]
+    assert users_in("not_in", many) == [1, 2, 4, 6]
+    assert users_in("eq", "a\x00b") == [3]
+    assert users_in("ne", "a\x00b") == [1, 2, 4, 6]
+    assert users_in("contains", "\x00b") == [3]
+    assert users_in("prefix", "a\x00") == [3, 4]
+
+
 @pytest.mark.parametrize("column", ["event_id", "timestamp_unix_ms"])
 @pytest.mark.parametrize("beyond", [2**63, -(2**63) - 1, 10**400], ids=["above", "below", "far_above"])
 def test_an_integer_beyond_64_bits_compares_as_the_number_it_is(cases: Path, column: str, beyond: int) -> None:
