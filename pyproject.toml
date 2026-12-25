@@ -8,13 +8,14 @@ dynamic = ["version"]
 # AGPL-3.0-or-later because the runtime imports dissect.* and flow.record, which are AGPL-3.0-or-later.
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-# The runtime imports standard-library APIs added in 3.12 (enum.StrEnum, typing.Self).
+# 3.12 is not supported (ADR-0278): the older official Windows builds of it come with a SQLite that cuts
+# a string read out of JSON at a NUL.
 # Without this, an installer resolves and installs on an older interpreter and the
 # failure only surfaces at import time, after the install reported success.
 # The upper bound is for the same reason: dissect.target (3.25.1) fails to import on 3.14
 # (it uses glob._Globber, removed there) and backports.zstd has no 3.14 build. Drop the
 # bound once a dissect.target release supports 3.14.
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.13,<3.14"
 # The MCP SDK major is pinned because a major bump changes both the protocol
 # revisions the server negotiates and the shape of a tool result, and the contract
 # in docs/mcp/01-api-overview.md is written against the 2.x behaviour. Without the
@@ -81,7 +82,7 @@ include = ["atoami*"]
 atoami = "atoami.cli:main"
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py313"
 # Same as Black.
 # line-length = 88
 line-length = 150
@@ -159,7 +160,7 @@ line-ending = "auto"
 # because mypy does not follow the _IS_WINDOWS flags the tests patch.
 [tool.mypy]
 files = ["atoami"]
-python_version = "3.12"
+python_version = "3.13"
 warn_unused_ignores = true
 
 # The overrides below cover installed libraries that ship no type information and have

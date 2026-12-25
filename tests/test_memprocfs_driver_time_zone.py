@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""The MemProcFS driver keeps the analysis host's time zone out of MemProcFS (docs/design/08-runner-contract.md「起動」, ADR-0278).
+"""The MemProcFS driver keeps the analysis host's time zone out of MemProcFS (docs/design/08-runner-contract.md「起動」, ADR-0279).
 
 MemProcFS's Linux ``SystemTimeToFileTime`` converts a UTC time with ``mktime``, which reads it as local time. A stand-in for the
 ``memprocfs`` package does the same conversion, so the property is checked without MemProcFS or an image.

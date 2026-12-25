@@ -616,7 +616,7 @@ def aggregate_store(
     group_fields: Sequence[str],
     conditions: Sequence[tuple[str, list[Any]]],
     time_field: str | None,
-) -> Generator[GroupRow, None, None]:
+) -> Generator[GroupRow]:
     """``GROUP BY`` the requested axes (and ``_source``, which the caller folds back into a per-source breakdown), one row at a time.
 
     ``NULL`` is one group, as ``GROUP BY`` makes it (docs/mcp/07-tool-catalog.md); the first and last time are

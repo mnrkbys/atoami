@@ -370,8 +370,8 @@ def test_a_table_reached_through_a_link_out_of_the_case_is_no_table(tmp_path: Pa
 
 
 @pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
-def test_a_circular_link_under_integrity_means_no_table_and_no_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Python 3.12's ``Path.resolve`` raises ``RuntimeError`` on a link loop; a table that cannot be placed is skipped, not a failure."""
+def test_a_circular_link_under_integrity_means_no_table_and_no_failure(tmp_path: Path) -> None:
+    """A table that a loop of links leaves nowhere to put is skipped, not a failure."""
     from atoami.cli import main  # noqa: PLC0415
 
     case_dir, base = _cli_case(tmp_path, write_files(tmp_path / "first", FILES))
@@ -380,14 +380,6 @@ def test_a_circular_link_under_integrity_means_no_table_and_no_failure(tmp_path:
     (case_dir / "integrity" / "a").symlink_to("b")
     (case_dir / "integrity" / "b").symlink_to("a")
     (case_dir / "integrity" / HOST_ID).symlink_to("a", target_is_directory=True)
-    real_resolve = Path.resolve
-
-    def resolve_like_python_312(self: Path, strict: bool = False) -> Path:  # noqa: FBT001, FBT002 -- mirrors Path.resolve
-        if "integrity" in self.parts:
-            raise RuntimeError("Symlink loop from " + repr(str(self)))  # noqa: EM101, TRY003
-        return real_resolve(self, strict=strict)
-
-    monkeypatch.setattr(Path, "resolve", resolve_like_python_312)
     second = write_files(tmp_path / "second", {"x.txt": "x"})
     assert main(["add-artifact", *base, "--host-id", HOST_ID, "--type", "file_collection", "--path", str(second)]) == 0
     assert load_integrity_table(case_dir, HOST_ID, ARTIFACT) is None

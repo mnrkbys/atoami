@@ -734,7 +734,7 @@ def test_uv_output_that_says_no_wheel_matches_is_told_from_other_failures(
     _Run(monkeypatch, returncode=1, stderr=stderr)
 
     with pytest.raises(RuntimeError) as raised:
-        uv_module.check_environment("uv", tmp_path / "r.txt", platform="aarch64-unknown-linux-gnu", python_version="3.12", tool="speakeasy")
+        uv_module.check_environment("uv", tmp_path / "r.txt", platform="aarch64-unknown-linux-gnu", python_version="3.13", tool="speakeasy")
 
     assert isinstance(raised.value, uv_module.NoWheelsError) is no_wheels
 
@@ -746,7 +746,7 @@ def test_uv_output_that_says_no_wheel_matches_is_told_from_other_failures(
         ('lznt1>=0.3; python_full_version >= "3.99.0"', True),
         (f'lznt1>=0.3; platform_release == "{platform.release()}"', False),
         ('lznt1>=0.3; platform_version >= "#1"', False),
-        ('lznt1>=0.3; implementation_version < "3.12.5"', False),
+        ('lznt1>=0.3; implementation_version < "3.13.5"', False),
     ],
     ids=["patch-bound", "beyond-supported", "this-hosts-release", "kernel-version", "implementation"],
 )

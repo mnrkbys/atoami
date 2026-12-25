@@ -82,7 +82,7 @@ from atoami.runners.strings.tsv import TsvError, parse_head, read_lines, seek_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
-    from typing import BinaryIO
+    from typing import IO, BinaryIO
 
     from atoami.mcp.access_log import AccessEntry
     from atoami.mcp.context import McpContext
@@ -970,7 +970,7 @@ def _entries(
     tsv: dict[tuple[str, str], _Target],
     start: tuple[tuple[str, str], int] | None,
     page: _Page,
-) -> Generator[_Entry, None, None]:
+) -> Generator[_Entry]:
     """The files to read in order: by artifact id, then by name; those of an artifact that sorts before the cursor's are not listed.
 
     Listing an artifact is within the deadline. Where it comes there, the page ends before the artifact: the cursor names the artifact
@@ -1097,7 +1097,7 @@ class _Ripgrep:
         #: What went wrong reading the TSV for ripgrep's standard input; a closed pipe is not one (ripgrep stopped).
         self._feed_failures: list[OSError] = []
         stderr = self._process.stderr
-        self._threads = [threading.Thread(target=lambda: self._errors.append(stderr.read(4096)), daemon=True)]
+        self._threads = [threading.Thread(target=_read_errors, args=(stderr, self._errors), daemon=True)]
         if not direct:
             assert target is not None  # noqa: S101
             self._threads.append(
@@ -1173,15 +1173,17 @@ class _Ripgrep:
         if self._process.poll() is None:
             self._process.kill()
         self._process.wait()
+        # The threads first, so that they are done with the pipes: the process is gone, so these end or break without being
+        # closed here. The wait is bounded, and a thread that outlives it finds its pipe closed and stops there.
+        for thread in self._threads:
+            thread.join(timeout=2)
         for pipe in (self._process.stdout, self._process.stderr, self._process.stdin):
             if pipe is not None:
                 with contextlib.suppress(OSError):
                     pipe.close()
-        for thread in self._threads:
-            thread.join(timeout=2)
 
 
-def _rg_hits(command: list[str], target: _Target, span: tuple[int, int], budget: _Budget) -> Generator[tuple[int, bytes], None, None]:
+def _rg_hits(command: list[str], target: _Target, span: tuple[int, int], budget: _Budget) -> Generator[tuple[int, bytes]]:
     """``(byte position, line)`` of each line ripgrep finds in the span of the TSV, as ripgrep prints them. Closing the generator stops ripgrep."""
     process = _Ripgrep(command, target, span, budget)
     try:
@@ -1191,10 +1193,17 @@ def _rg_hits(command: list[str], target: _Target, span: tuple[int, int], budget:
         process.close()
 
 
+def _read_errors(pipe: IO[bytes], errors: list[bytes]) -> None:
+    """Keep the start of ripgrep's standard error."""
+    with contextlib.suppress(ValueError):  # closed before this thread got to it: the search was stopped
+        errors.append(pipe.read(4096))
+
+
 def _feed(process: subprocess.Popen[bytes], path: Path, span: tuple[int, int], failures: list[OSError]) -> None:
     """Write ``span`` of the TSV to ripgrep's standard input, and close it.
 
-    A write that fails means ripgrep stopped reading (it has what was asked for, or it was killed). A failure to open, seek or read
+    A write that fails means ripgrep stopped reading (it has what was asked for, or it was killed), or that the search was stopped
+    and the pipe closed under this thread. A failure to open, seek or read
     the TSV is something else: it is kept in ``failures`` for the request to report.
     """
     assert process.stdin is not None  # noqa: S101 -- requested by the caller
@@ -1209,7 +1218,7 @@ def _feed(process: subprocess.Popen[bytes], path: Path, span: tuple[int, int], f
                     break
                 try:
                     process.stdin.write(chunk)
-                except OSError:
+                except (OSError, ValueError):
                     return
                 remaining -= len(chunk)
     except OSError as exc:
@@ -1227,7 +1236,7 @@ def _decoded(target: _Target, position: int, line: bytes) -> _Hit:
         raise _raw_changed(target.key, "raw_size_mismatch") from exc
 
 
-def _hits_of(target: _Target, span: tuple[int, int], search: _Search) -> Generator[_Hit, None, None]:
+def _hits_of(target: _Target, span: tuple[int, int], search: _Search) -> Generator[_Hit]:
     """The matching lines of the span of one TSV: ripgrep's with a pattern, every line of the range without one."""
     low, high = span
     if search.rg is not None:
@@ -1369,7 +1378,7 @@ class _Lines:
         )
 
 
-def _text_hits(entry: _Entry, text: TextFile, window: _Window, sha256: str, search: _Search) -> Generator[_Hit, None, None]:
+def _text_hits(entry: _Entry, text: TextFile, window: _Window, sha256: str, search: _Search) -> Generator[_Hit]:
     """The matching lines of ``window``, in order, each with its context. Closing the generator stops ripgrep.
 
     ripgrep reads the window and ``context`` lines on each side of it, so the context of a line at the edge is whole.
@@ -1412,7 +1421,7 @@ class _Page:
     def full(self) -> bool:
         return len(self.hits) >= self.wanted
 
-    def take(self, found: Generator[_Hit, None, None]) -> bool:
+    def take(self, found: Generator[_Hit]) -> bool:
         """Add hits until the page is full (and stop reading); whether it is.
 
         A compression-store string that goes into the page is given its owners here, under the deadline. The last hit of a full page
@@ -1455,7 +1464,7 @@ def _scan_text(page: _Page, entry: _Entry, text: TextFile, resume: int) -> bool:
     search.budget.check()
     before = run.scanned
 
-    def counted() -> Generator[_Hit, None, None]:
+    def counted() -> Generator[_Hit]:
         for hit in _text_hits(entry, text, window, sha256, search):
             search.budget.bytes_read = before + hit.position - window.start  # how far the search had read when it found this
             yield hit
@@ -1589,7 +1598,7 @@ class _RegexUnit:
         return _regex_hit(self._file, position, matched_end, (line, ordinal))
 
 
-def _regex_hits(file: _BinaryFile, part: tuple[int, int], search: _Search, bounds: tuple[int, int], skip: int) -> Generator[_Hit, None, None]:
+def _regex_hits(file: _BinaryFile, part: tuple[int, int], search: _Search, bounds: tuple[int, int], skip: int) -> Generator[_Hit]:
     """The matches of a part (whole lines, or a piece of a long one) whose first byte is in ``bounds``, in order. Closing the generator stops ripgrep.
 
     ripgrep prints each match as ``<offset>:<bytes>`` and a match holds no line feed, so a line is a match; only that line feed is taken off. A match of no
@@ -1614,7 +1623,7 @@ def _regex_hits(file: _BinaryFile, part: tuple[int, int], search: _Search, bound
         process.close()
 
 
-def _binary_hits(file: _BinaryFile, span: tuple[int, int], owned_end: int, search: _Search) -> Generator[_Hit, None, None]:
+def _binary_hits(file: _BinaryFile, span: tuple[int, int], owned_end: int, search: _Search) -> Generator[_Hit]:
     """The finds in ``span`` of a binary file whose first byte is before ``owned_end``, in order. Closing the generator stops ripgrep."""
     assert search.needle is not None  # noqa: S101 -- a binary file is only searched for a literal
     assert search.rg is not None  # noqa: S101
@@ -1958,7 +1967,7 @@ def _batch_command(search: _Search, first: _Member) -> list[str]:
     return [str(search.rg), "--no-config", "-a", "--encoding", "none", "-U", "--json", "-j1", "-e", search.needle.rg_expression]
 
 
-def _batch_hits(page: _Page, members: list[_Member], prefix: list[int], base: int) -> Generator[_Hit, None, None]:
+def _batch_hits(page: _Page, members: list[_Member], prefix: list[int], base: int) -> Generator[_Hit]:
     """The hits of the files ripgrep reads together, in order. Closing the generator stops ripgrep.
 
     ripgrep prints a file only when it has a match, and (on one thread) reads the files in the order given, so the start of such a
@@ -2001,7 +2010,7 @@ def _batch_hits(page: _Page, members: list[_Member], prefix: list[int], base: in
         process.close()
 
 
-def _batch_regex_hits(page: _Page, members: list[_Member], prefix: list[int], base: int) -> Generator[_Hit, None, None]:
+def _batch_regex_hits(page: _Page, members: list[_Member], prefix: list[int], base: int) -> Generator[_Hit]:
     """The hits of a regular expression over binary files ripgrep reads together, as reading each alone gives them (the same bookkeeping as :func:`_batch_hits`)."""
     run, search = page.run, page.search
     index = {os.fsencode(member.path): number for number, member in enumerate(members)}
@@ -2159,7 +2168,7 @@ def store_target(context: McpContext, arguments: dict[str, Any], artifact: Evide
     return target
 
 
-def _page_owners(target: _Target, offset: int, check: Callable[[], None]) -> Generator[tuple[int, int, str], None, None]:
+def _page_owners(target: _Target, offset: int, check: Callable[[], None]) -> Generator[tuple[int, int, str]]:
     """``(pid, page address, name)`` of every owner of the page the store's string at ``offset`` starts in.
 
     ``check`` is called for each owner read, so that a deadline stops the lookup.

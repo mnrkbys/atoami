@@ -1,4 +1,4 @@
-# ADR-0278: Run MemProcFS with UTC as Local Time
+# ADR-0279: Run MemProcFS with UTC as Local Time
 
 - Status: Accepted
 - Date: 2026-12-25
@@ -24,7 +24,7 @@ Rejected. The converter cannot tell which values went through the faulty functio
 
 ### Patch MemProcFS
 
-Rejected. The project installs the released archives (ADR-0231). The fault is to be reported upstream.
+Rejected. The project installs the released archives (ADR-0231). The fault is reported upstream ([ufrisk/MemProcFS#443](https://github.com/ufrisk/MemProcFS/issues/443)).
 
 ## Consequences
 
@@ -39,3 +39,4 @@ The pinned MemProcFS converts with `timegm`.
 
 - [ADR-0208](0208-analyze-memory-with-memprocfs-forensic-mode.md)
 - [ADR-0231](0231-install-memprocfs-from-its-release-archives.md)
+- [ufrisk/MemProcFS#443](https://github.com/ufrisk/MemProcFS/issues/443)

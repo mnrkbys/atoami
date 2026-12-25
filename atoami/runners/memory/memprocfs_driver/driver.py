@@ -973,7 +973,7 @@ SUBCOMMANDS = {
 
 
 def use_utc_as_local_time() -> None:
-    """Make the C library's local time UTC, before MemProcFS is loaded (docs/design/08-runner-contract.md「起動」, ADR-0278).
+    """Make the C library's local time UTC, before MemProcFS is loaded (docs/design/08-runner-contract.md「起動」, ADR-0279).
 
     MemProcFS's POSIX ``SystemTimeToFileTime`` converts a UTC time with ``mktime``, which shifts it by the host's time zone. On Windows it
     uses the Win32 API, and nothing is changed there.

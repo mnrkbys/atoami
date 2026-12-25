@@ -459,7 +459,7 @@ def _inside_case(case_dir: Path, path: Path) -> bool:
     """Whether ``path`` resolves inside the case, so a link in ``integrity/`` cannot send a table outside it."""
     try:
         path.resolve().relative_to(case_dir.resolve())
-    except (ValueError, OSError, RuntimeError):  # RuntimeError: Python 3.12's resolve() on a circular link
+    except (ValueError, OSError):
         return False
     return True
 

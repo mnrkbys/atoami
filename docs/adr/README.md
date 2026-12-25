@@ -285,7 +285,8 @@
 | 0275 | [Store a Volatility Date Before 1601 as Absent, and Convert FILETIMEs the Same Way on Every Host](0275-reject-dates-before-1601-from-volatility.md)|
 | 0276 | [Save Triage Reports by Default](0276-save-triage-reports-by-default.md) |
 | 0277 | [Keep the Unreadable Value Name Handling After the Upstream Fix](0277-keep-the-unreadable-value-name-handling-after-the-upstream-fix.md)（ADR-0044を補う） |
-| 0278 | [Run MemProcFS with UTC as Local Time](0278-run-memprocfs-with-utc-as-local-time.md) |
+| 0278 | [Support Python 3.13 Only](0278-support-python-3-13-only.md)                                                                                          |
+| 0279 | [Run MemProcFS with UTC as Local Time](0279-run-memprocfs-with-utc-as-local-time.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。

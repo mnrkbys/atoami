@@ -144,7 +144,7 @@ class MemProcFSRunner(ChildTableRunner):
 
     #: Raised with any change to the conversion rules, the catalog or the arguments given to MemProcFS (docs/design/08-runner-contract.md).
     #: Version 2 (ADR-0230): Linux has the libraries for compressed memory and PDB symbols, which change what the same input gives.
-    #: Version 3 (ADR-0278): the host's time zone no longer shifts times on Linux.
+    #: Version 3 (ADR-0279): the host's time zone no longer shifts times on Linux.
     runner_version = 3
 
     def _merge_records(self, *, normalized_db_path: Path, incoming: Iterable[dict[str, Any]], context: RunContext) -> None:

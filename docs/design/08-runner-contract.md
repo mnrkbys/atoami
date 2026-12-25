@@ -680,7 +680,7 @@ MemProcFS系Capabilityはすべて`atoami.runners.memory.memprocfs.MemProcFSRunn
 
 MemProcFSは本体のプロセスに読み込まない。`setup-tools`が専用のvenvに置いた`memprocfs`パッケージ（11章「MemProcFSの導入」）を、そのvenvのPythonで自前の駆動スクリプト（`runners/memory/memprocfs_driver/driver.py`）として`-I`で起動する。ネイティブのコードの異常終了・停止が本体のワーカーやMCPサーバに及ばず、タイムアウトとキャンセルでプロセスごと止められるためである（ADR-0081）。駆動スクリプトは`memprocfs.Vmm(...)`をマウントせずに開き、フォレンジックモードの終了（`/forensic/progress_percent.txt`が100）を待ち、`/forensic/csv/`のCSVをすべて作業ディレクトリへ写して終わる。CSVは1 MiBずつ読む（5.19.4の`vfs.read()`は、IR03の20 MBの`timeline_all.csv`を16 MiBずつ読むと失敗した）。
 
-**POSIXでは、駆動スクリプトは`TZ=UTC0`にしてからMemProcFSを読み込む。** 時刻はUTCで固定し、解析するPCのタイムゾーンを出力に混ぜないためである。MemProcFS 5.19.7のLinux版の互換の関数`SystemTimeToFileTime`（`vmm/oscompatibility.c`）はUTCの値を`mktime`で現地時刻として変換するため、そのままでは終了したプロセス（`PEB`・`EPROCESS`が0の行）の作成・終了時刻がタイムゾーンの分だけずれ、FindEvilの`TIME_CHANGE`が誤って出る。解析とアドホックのどの起動にも効く。Windows版はWin32 APIで変換するので、環境を変えない（ADR-0278）。
+**POSIXでは、駆動スクリプトは`TZ=UTC0`にしてからMemProcFSを読み込む。** 時刻はUTCで固定し、解析するPCのタイムゾーンを出力に混ぜないためである。MemProcFS 5.19.7のLinux版の互換の関数`SystemTimeToFileTime`（`vmm/oscompatibility.c`）はUTCの値を`mktime`で現地時刻として変換するため、そのままでは終了したプロセス（`PEB`・`EPROCESS`が0の行）の作成・終了時刻がタイムゾーンの分だけずれ、FindEvilの`TIME_CHANGE`が誤って出る。解析とアドホックのどの起動にも効く。Windows版はWin32 APIで変換するので、環境を変えない（ADR-0279）。
 
 MemProcFSへ渡す引数は次で固定する。
 
@@ -713,7 +713,7 @@ MemProcFSへ渡す引数は次で固定する。
 
 #### Runner自身の版
 
-`MemProcFSRunner`の`runner_version`は、10.12節の変換規則やカタログを変えたとき、および本節のMemProcFSへの引数を変えたときに1上げる。版はすべてのMemProcFS系Capabilityで共通である。POSIXで`TZ=UTC0`にする変更でも上げる（版3。UTC以外のPCで解析した行の時刻が変わるため。ADR-0278）。共有の記録の`forensic_version`（前節の入力の同一性）も上げるので、以前の`_memprocfs/`は使い回さない。Linuxの`setup-tools`が置くライブラリを増やしたとき（ADR-0230）も上げる（版2）。圧縮メモリの展開とPDBシンボルの有無で、同じ入力のCSVが変わるためである。ライブラリを入れ直す前に完了した解析は、版では区別できないので`reanalyze`する。ただし休止状態の主イメージの`hibr://file=`の指定（ADR-0228）では上げない。他のイメージの引数は変わらず、上げると全ケースのMemProcFSの解析がやり直しになるためである。PyPIのwheelから配布物への導入の切り替え（ADR-0231）でも上げない。Linuxで同じ入力のCSVが同じ行になることを確かめたためである（Windowsは未確認で、違いがあれば`reanalyze`する）。`memprocfs`の版の固定を変えたときは上げない（外部ツールの版は`tool_version`で記録する。本章「外部ツールの版」）。ただしCSVの見出し行が変わる版ではカタログを変えるため、上げることになる。
+`MemProcFSRunner`の`runner_version`は、10.12節の変換規則やカタログを変えたとき、および本節のMemProcFSへの引数を変えたときに1上げる。版はすべてのMemProcFS系Capabilityで共通である。POSIXで`TZ=UTC0`にする変更でも上げる（版3。UTC以外のPCで解析した行の時刻が変わるため。ADR-0279）。共有の記録の`forensic_version`（前節の入力の同一性）も上げるので、以前の`_memprocfs/`は使い回さない。Linuxの`setup-tools`が置くライブラリを増やしたとき（ADR-0230）も上げる（版2）。圧縮メモリの展開とPDBシンボルの有無で、同じ入力のCSVが変わるためである。ライブラリを入れ直す前に完了した解析は、版では区別できないので`reanalyze`する。ただし休止状態の主イメージの`hibr://file=`の指定（ADR-0228）では上げない。他のイメージの引数は変わらず、上げると全ケースのMemProcFSの解析がやり直しになるためである。PyPIのwheelから配布物への導入の切り替え（ADR-0231）でも上げない。Linuxで同じ入力のCSVが同じ行になることを確かめたためである（Windowsは未確認で、違いがあれば`reanalyze`する）。`memprocfs`の版の固定を変えたときは上げない（外部ツールの版は`tool_version`で記録する。本章「外部ツールの版」）。ただしCSVの見出し行が変わる版ではカタログを変えるため、上げることになる。
 
 ## バイナリの文字列の抽出（PstringsRunner）
 
