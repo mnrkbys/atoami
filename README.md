@@ -128,13 +128,21 @@ handles, and may quarantine them.
   exclusion when you finish. We do not recommend exclusions on a computer you
   use for daily work.
 
-  On such a machine, run these commands in PowerShell as an administrator. Replace
-  the path with your `cases_dir`. The first adds the exclusion, the second lists
-  the current ones and the third removes it when you finish:
+  On a dedicated analysis machine or an isolated VM, use PowerShell as an
+  administrator, with your `cases_dir` in place of the example path. Before the
+  analysis, list the current exclusions, and add the folder if it is not there:
+
+  ```powershell
+  (Get-MpPreference).ExclusionPath
+  ```
 
   ```powershell
   Add-MpPreference -ExclusionPath "D:\atoami-cases"
-  (Get-MpPreference).ExclusionPath
+  ```
+
+  When you have finished the analysis, remove the exclusion if you added it here:
+
+  ```powershell
   Remove-MpPreference -ExclusionPath "D:\atoami-cases"
   ```
 
