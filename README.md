@@ -283,12 +283,20 @@ in [English](docs/examples/dfirmadness-case001-szechuan-sauce.md) or
 #### Save and reopen an investigation
 
 When you ask for an initial, partial, consolidated or final report, the skill
-saves the full report with its sources in the case by default. To opt out, include “do not
-save” in your request. The skill announces its plan and continues without
-waiting for a reply. Your client may omit intermediate messages.
-Individual questions and follow-up answers stay in the conversation
-unless you request a detailed record. Ask for a consolidated report in the
-same conversation to include those answers in the next version.
+saves the full report with its sources in the case by default. You do not need
+to ask for it. Individual questions and follow-up answers stay in the
+conversation unless you request a detailed record. Ask for a consolidated
+report in the same conversation to include those answers in the next version.
+
+Before it investigates, the skill is meant to tell you that it will save the
+report, that you can decline, and that deleting the case deletes the record.
+**You may not see this message**: some clients or models hide it or leave it
+out. The skill does not wait for a reply either, so if you do not want the
+report saved, say so in your request:
+
+```text
+$forensic-triage Investigate case demo using atoami. Do not save the report.
+```
 
 The record is `investigation-<generation>.sqlite` in the case directory.
 Do not edit the file. Deleting the case deletes the record too. The audit
