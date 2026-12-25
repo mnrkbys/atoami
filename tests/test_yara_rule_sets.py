@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 from atoami.config import load_mcp_config
+from atoami.core import adhoc_launch
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.integrity import sha256_of_file
 from atoami.mcp import adhoc_memory, adhoc_result
@@ -45,8 +46,8 @@ if TYPE_CHECKING:
 
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 def _forge(tmp_path: Path, release: str = "20261115") -> Path:

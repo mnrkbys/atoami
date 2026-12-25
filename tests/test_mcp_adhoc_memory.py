@@ -29,7 +29,7 @@ from mcp.types import INVALID_PARAMS
 
 from atoami.cli import main
 from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
-from atoami.core import adhoc_jobs
+from atoami.core import adhoc_jobs, adhoc_launch
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
 from atoami.core.operation_log import has_operation_entry, record_case_operation
 from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operations, server
@@ -60,8 +60,8 @@ PLUGIN = "windows.memmap.Memmap"
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the 5-second start watch from costing the suite real time."""
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 def _memory_case(tmp_path: Path, *, warmup: bool = True) -> tuple[McpContext, Path]:
@@ -128,11 +128,11 @@ def _spawn_with(monkeypatch: pytest.MonkeyPatch, action: str) -> list[_FakeWorke
         workers.append(worker)
         return worker
 
-    patch_subprocess(monkeypatch, adhoc_memory, "Popen", fake_popen)
+    patch_subprocess(monkeypatch, adhoc_launch, "Popen", fake_popen)
     if action == "idle":
         # This worker never starts the job, so acceptance would sit out its whole watch for the start.
         # Set here because ``_fast_start_watch`` below reaches this module only, not the modules that import this helper.
-        monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
+        monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
     return workers
 
 
@@ -431,13 +431,13 @@ def test_case_removed_while_the_log_is_prepared_is_not_regrown(tmp_path: Path, m
     """AHM-021: a removal landing between acceptance and the spawn is answered as gone; no directory grows the case back."""
     context, case_dir = _memory_case(tmp_path)
     workers = _spawn_with(monkeypatch, "start")
-    real_log_dir = adhoc_memory.operation_log_dir
+    real_log_dir = adhoc_launch.operation_log_dir
 
     def rmtree_then_log_dir(case_dir_arg: Path, operation_id: str) -> Path:
         shutil.rmtree(case_dir_arg, ignore_errors=True)
         return real_log_dir(case_dir_arg, operation_id)
 
-    monkeypatch.setattr(adhoc_memory, "operation_log_dir", rmtree_then_log_dir)
+    monkeypatch.setattr(adhoc_launch, "operation_log_dir", rmtree_then_log_dir)
 
     failure = _failure(lambda: _start(context, _arguments()))
 
@@ -452,7 +452,7 @@ def test_log_preparation_failure_abandons_the_job_and_records_everything(tmp_pat
     context, case_dir = _memory_case(tmp_path)
     workers = _spawn_with(monkeypatch, "start")
     # A log directory rooted inside a regular file: every mkdir and open under it is an OSError, deterministically.
-    monkeypatch.setattr(adhoc_memory, "operation_log_dir", lambda case_dir_arg, operation_id: case_dir_arg / "case.yaml" / operation_id)
+    monkeypatch.setattr(adhoc_launch, "operation_log_dir", lambda case_dir_arg, operation_id: case_dir_arg / "case.yaml" / operation_id)
 
     failure = _failure(lambda: _start(context, _arguments()))
 
@@ -479,7 +479,7 @@ def test_a_log_directory_that_cannot_be_written_for_want_of_space_is_e_disk_full
     def full(case_dir_arg: Path, operation_id: str) -> Path:
         raise OSError(errno.ENOSPC, "No space left on device", str(case_dir_arg / operation_id))
 
-    monkeypatch.setattr(adhoc_memory, "operation_log_dir", full)
+    monkeypatch.setattr(adhoc_launch, "operation_log_dir", full)
 
     failure = _failure(lambda: _start(context, _arguments()))
 

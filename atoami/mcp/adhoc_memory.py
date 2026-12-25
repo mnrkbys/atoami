@@ -13,11 +13,7 @@ jobs is :mod:`atoami.mcp.adhoc_result`.
 from __future__ import annotations
 
 import hashlib
-import logging
 import shutil
-import subprocess
-import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -26,7 +22,6 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
 from atoami.core.adhoc_jobs import (
-    abandon_job,
     accept_lock,
     create_job,
     find_active_jobs,
@@ -35,12 +30,12 @@ from atoami.core.adhoc_jobs import (
     read_job,
     result_jsonl_path,
 )
-from atoami.core.operation_control import operation_log_dir
+from atoami.core.adhoc_launch import AcceptedJob, StartFailure, WorkerStartError, start_worker
 from atoami.core.operation_log import (
     append_operation_accepted,
 )
 from atoami.core.run_lock import read_lock_holder
-from atoami.core.spawn import DETACHED_SPAWN_KWARGS, new_operation_id
+from atoami.core.spawn import new_operation_id
 from atoami.mcp import input_ref
 from atoami.mcp.access_log import (
     AccessEntry,
@@ -106,8 +101,6 @@ if TYPE_CHECKING:
     from atoami.mcp.evidence_target import EvidenceTarget
     from atoami.runners.memory.inputs import MemoryInputs
 
-logger = logging.getLogger(__name__)
-
 #: The catalog's tool name for Volatility, recorded in the access log and read from ``tools.yaml``.
 TOOL_NAME = "volatility3"
 
@@ -123,13 +116,6 @@ _NOT_A_FILE_INPUT = {
     "disk_image": "artifact {artifact_id!r} is a disk_image, which holds no file a tool can read; extract its files and name the extracted artifact",
     "memory_dir": "artifact {artifact_id!r} is a memory_dir, which a derivation does not read as a file; give a file a Volatility derivation dumped from it",
 }
-
-#: How long the accepting side watches its worker write ``started_at`` (06章「受理の条件」4).
-_START_WAIT_SECONDS = 5.0
-_START_POLL_SECONDS = 0.1
-
-#: The worker module started detached; it re-validates under the accept lock before it runs.
-_WORKER_MODULE = "atoami.runners.memory.adhoc_worker"
 
 
 def _configured_tool_path(context: McpContext, tool_key: str) -> Path | None:
@@ -916,151 +902,29 @@ def _host_os(context: McpContext, target: EvidenceTarget) -> str:
 
 
 def _start_worker(context: McpContext, target: EvidenceTarget, *, operation_id: str, limits: JobLimits) -> None:
-    """Start the job's worker detached and watch it start; a worker that cannot start leaves the records to say so.
-
-    Preparing the worker -- the log directory included -- never recreates anything the case lost while we
-    accepted: the directories are made beside an existing case only, and a job found gone is answered as
-    gone, because whoever removed it already recorded that (06章「受理の条件」4).
-    """
+    """Start the job's worker (:func:`atoami.core.adhoc_launch.start_worker`), answering a failed start as the tool error."""
     case_dir = Path(target.case_dir)
+
+    def resource_failure(exc: OSError) -> StartFailure | None:
+        full_disk = disk_full_failure(exc, case_dir)
+        if full_disk is None:
+            return None
+        body = full_disk.error_object
+        return StartFailure(body.error_code, body.message, body.details)
+
     try:
-        command = [
-            sys.executable,
-            "-m",
-            _WORKER_MODULE,
-            "--case-dir",
-            str(case_dir),
-            "--operation-id",
-            operation_id,
-            "--tools",
-            str(context.tools_config_path or DEFAULT_TOOLS_CONFIG_PATH),
-            "--actor-username",
-            context.actor_username,
-            "--actor-origin",
-            context.actor_origin,
-            # The server holds mcp.adhoc, so the worker is handed the two limits it runs under.
-            "--timeout-seconds",
-            str(float(limits.timeout_seconds)),
-            "--max-rows",
-            str(limits.max_rows),
-        ]
-        log_dir = operation_log_dir(case_dir, operation_id)
-        log_dir.parent.mkdir(exist_ok=True)
-        log_dir.mkdir()
-        with (log_dir / "stdout.log").open("wb") as out, (log_dir / "stderr.log").open("wb") as err:
-            worker = subprocess.Popen(command, stdout=out, stderr=err, **DETACHED_SPAWN_KWARGS)  # noqa: S603
-    except OSError as exc:
-        if _job_gone(case_dir, operation_id):
-            raise _gone_before_start(target, operation_id) from exc
-        if (full_disk := disk_full_failure(exc, case_dir)) is not None:
-            # The log directory could not be written: a full disk is the operator's to free, not a worker that cannot start (ADR-0214).
-            body = full_disk.error_object
-            _abandon_unstarted_worker(
-                case_dir, case_id=target.case_id, operation_id=operation_id, context=context, error_code=body.error_code, message=body.message
-            )
-            raise ToolFailure(
-                error_code=body.error_code, message=body.message, details={**body.details, **resolved_details(target, operation_id=operation_id)}
-            ) from exc
-        _abandon_unstarted_worker(
-            case_dir,
-            case_id=target.case_id,
-            operation_id=operation_id,
-            context=context,
-            error_code="E_OPERATION_WORKER_SPAWN_FAILED",
-            message=f"the worker process could not be started: {exc}",
+        start_worker(
+            AcceptedJob(case_dir, target.case_id, operation_id, context.actor_username, context.actor_origin),
+            tools_config_path=context.tools_config_path or DEFAULT_TOOLS_CONFIG_PATH,
+            timeout_seconds=limits.timeout_seconds,
+            max_rows=limits.max_rows,
+            resource_failure=resource_failure,
         )
+    except WorkerStartError as exc:
+        failure = exc.failure
         raise ToolFailure(
-            error_code="E_OPERATION_WORKER_SPAWN_FAILED",
-            message=f"the job's worker process could not be started: {exc}",
-            details=resolved_details(target, operation_id=operation_id),
-        ) from exc
-    _await_start(case_dir, operation_id=operation_id, context=context, worker=worker, target=target)
-
-
-def _job_gone(case_dir: Path, operation_id: str) -> bool:
-    """Whether the job was expired or deleted outright while we were preparing its worker."""
-    job = read_job(case_dir, operation_id)
-    return job is None or job.get("abandoned_at") is not None
-
-
-def _gone_before_start(target: EvidenceTarget, operation_id: str) -> ToolFailure:
-    return ToolFailure(
-        error_code="E_OPERATION_WORKER_EXITED_BEFORE_START",
-        message="the job was expired or deleted before its worker started it",
-        details=resolved_details(target, operation_id=operation_id),
-    )
-
-
-def _await_start(case_dir: Path, *, operation_id: str, context: McpContext, worker: subprocess.Popen[bytes], target: EvidenceTarget) -> None:
-    """Watch the job for up to 5 seconds; ``started_at`` is the acceptance the caller keeps believing.
-
-    A job gone or abandoned within the watch was expired or deleted while we waited, and whoever did
-    it recorded that -- the acceptance stands and only answers. Past the watch a live worker is
-    accepted as-is (06章「受理の条件」4).
-    """
-    deadline = time.monotonic() + _START_WAIT_SECONDS
-    while True:
-        job = read_job(case_dir, operation_id)
-        if job is not None and job.get("started_at") is not None:
-            return
-        if job is None or job.get("abandoned_at") is not None:
-            raise _gone_before_start(target, operation_id)
-        if worker.poll() is not None:
-            # The worker may have started the job and ended in the instant since the read above: that job ran,
-            # and its own records answer for it.
-            job = read_job(case_dir, operation_id)
-            if job is not None and job.get("started_at") is not None:
-                return
-            _abandon_unstarted_worker(
-                case_dir,
-                case_id=target.case_id,
-                operation_id=operation_id,
-                context=context,
-                error_code="E_OPERATION_WORKER_EXITED_BEFORE_START",
-                message="the worker process ended without starting the job",
-            )
-            raise ToolFailure(
-                error_code="E_OPERATION_WORKER_EXITED_BEFORE_START",
-                message="the job's worker process ended before the job started",
-                details=resolved_details(target, operation_id=operation_id),
-            )
-        if time.monotonic() >= deadline:
-            return
-        time.sleep(_START_POLL_SECONDS)
-
-
-def _abandon_unstarted_worker(  # noqa: PLR0913 -- the job's identity and the reason it will be recorded with
-    case_dir: Path,
-    *,
-    case_id: str,
-    operation_id: str,
-    context: McpContext,
-    error_code: str,
-    message: str,
-) -> None:
-    """Expire an accepted job whose worker will never run, and record why; both stay best-effort.
-
-    The same two writes the worker's own start check makes when it finds the job expired first
-    (06章「受理の条件」5, ADR-0084). Under the accept lock, because removals and starts decide over it.
-    """
-    try:
-        with accept_lock(case_dir):
-            job = read_job(case_dir, operation_id)
-            if job is None or job.get("started_at") is not None:
-                return
-            abandon_job(
-                case_dir,
-                case_id=case_id,
-                operation_id=operation_id,
-                job=job,
-                actor_username=context.actor_username,
-                actor_origin=context.actor_origin,
-                error_code=error_code,
-                message=message,
-                now=None,
-            )
-    except OSError:
-        logger.warning("the unstarted worker of operation %s could not be expired in case %s", operation_id, case_id)
+            error_code=failure.error_code, message=failure.message, details={**failure.details, **resolved_details(target, operation_id=operation_id)}
+        ) from exc.__cause__
 
 
 def _prepare_memory(context: McpContext, target: EvidenceTarget, arguments: dict[str, Any]) -> MemoryInputs | None:

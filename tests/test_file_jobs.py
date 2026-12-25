@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
-from atoami.core import adhoc_jobs
+from atoami.core import adhoc_jobs, adhoc_launch
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
 from atoami.core.integrity import sha256_of_file
 from atoami.core.operation_log import has_operation_entry, operation_log_path
@@ -47,8 +47,8 @@ FILES = {"dir/sample.bin": b"hello world", "other.txt": b"other"}
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the 5-second start watch from costing the suite real time."""
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 # The stub: ``--version`` answers like yr, ``compile`` and ``scan`` record their argv and working directory and then do what the plan says.
