@@ -169,8 +169,12 @@ def test_an_unlock_that_waits_stops_when_the_lock_it_saw_is_gone_for_another(tmp
     assert _held_by(tmp_path) == "later"
 
 
-@pytest.mark.parametrize("damaged", ["{not json", "", '{"pid": 123}', '{"operation_id": 7}'], ids=["garbled", "empty", "no-operation", "not-a-name"])
-@pytest.mark.parametrize(("platform", "raised", "match"), [("win32", RuntimeError, "run 'atoami unlock' again"), ("linux", PermissionError, "")])
+@pytest.mark.parametrize(
+    "damaged",
+    ["{not json", "", '{"pid": 123}', '{"operation_id": 7}', '{"operation_id": ""}', '{"operation_id": "  "}'],
+    ids=["garbled", "empty", "no-operation", "not-a-name", "empty-name", "blank-name"],
+)
+@pytest.mark.parametrize(("platform", "raised", "match"), [("win32", RuntimeError, "run 'atoami unlock' again"), ("linux", PermissionError, None)])
 def test_an_unlock_of_a_damaged_lock_tries_once_and_leaves_what_is_there(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -178,7 +182,7 @@ def test_an_unlock_of_a_damaged_lock_tries_once_and_leaves_what_is_there(
     damaged: str,
     platform: str,
     raised: type[Exception],
-    match: str,
+    match: str | None,
 ) -> None:
     """A lock just created reads as a damaged one does, so a refused removal is not tried again: the new lock would go."""
     monkeypatch.setattr(atomic_io.sys, "platform", platform)

@@ -72,7 +72,8 @@ def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
     file is the one :func:`release_reservation` describes, and stays.
     """
     path = run_lock_path(case_dir)
-    if not isinstance(checked.get("operation_id"), str):
+    operation = checked.get("operation_id")
+    if not isinstance(operation, str) or not operation.strip():
         try:
             path.unlink(missing_ok=True)
         except PermissionError as exc:
