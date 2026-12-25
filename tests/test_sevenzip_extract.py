@@ -474,11 +474,7 @@ def test_the_list_bound_does_not_bound_what_an_extraction_chooses_from(tmp_path:
 
 @needs_sevenzip
 def test_a_directory_name_ending_in_a_doubled_separator_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """SZP-008: the empty element is not stripped away into another name.
-
-    The Windows 7-Zip does not take a "\\\\" of a tar name for a separator: it prints U+F05C in its place, so there the name
-    has no empty element and the directory is written under that name, inside ``files/``.
-    """
+    """SZP-008: the empty element is not stripped away into another name. A "\\" of a tar name is read as Linux reads it on Windows too."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for name in ("bad\\\\", "fine"):
@@ -496,11 +492,8 @@ def test_a_directory_name_ending_in_a_doubled_separator_is_refused(tmp_path: Pat
     assert status.state == "completed", (status.error_code, status.message)
     root = _derived(case_dir)[0][0]
     written = sorted(path.name for path in root.iterdir())
-    if sys.platform == "win32":
-        assert (status.dump_failures, written) == (None, ["bad\uf05c\uf05c", "f", "fine"])
-    else:
-        assert status.dump_failures.model_dump()["targets"] == [{"name": "bad\\\\", "reason": "invalid_name"}]
-        assert written == ["f", "fine"]
+    assert status.dump_failures.model_dump()["targets"] == [{"name": "bad\\\\", "reason": "invalid_name"}]
+    assert written == ["f", "fine"]
 
 
 @needs_sevenzip

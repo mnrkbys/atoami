@@ -33,6 +33,10 @@ to get the change below.
 
 ### Fixed
 
+- On Windows, `sevenzip.list` and `sevenzip.extract` give the names of a tar as they do on
+  Linux. A name that is not UTF-8 (Shift-JIS, EUC-JP and so on) came out as unreadable
+  characters that `name_encoding` did not change and without `path_hex`, and a `\` in a
+  name came out as `U+F05C`. Rows and written file names of such tars differ from before.
 - MemProcFS results on Linux no longer depend on the time zone of the analysis host. On a
   host not set to UTC, the create and exit times of terminated processes in `mpfs_process`,
   `mpfs_timeline_process` and `mpfs_timeline_all` were off by the UTC offset, and

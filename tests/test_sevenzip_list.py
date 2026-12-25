@@ -517,3 +517,23 @@ def test_a_backslash_is_a_separator_only_in_the_listing_of_windows_7_zip(monkeyp
 
     assert [(row["path"], row["link_target"]) for row in rows] == [(shown, shown.replace("a.txt", "b.txt"))]
     assert sevenzip.entries(listing, rows, name_encoding=None)[0].raw == b"dir\\a.txt"
+
+
+def test_a_tar_read_one_character_a_byte_gives_back_its_stored_names() -> None:
+    """SZP-021: what the Windows 7-Zip prints under ``-mcp=28591`` -- ``\\`` separates, ``U+F05C`` is a backslash of the name."""
+    printed = {
+        "Path": "\x95\uf05c\x8e\xa6.txt",  # 表示.txt in cp932, whose first character ends in 0x5C
+        "Symbolic Link": "x\\y/\x95\\",  # a link's target is printed as stored
+    }
+    listing = sevenzip.Listing(10, byte_names=True)
+    block = "".join(f"{key} = {value}\n" for key, value in printed.items())
+    listing.feed(f"----------\n{block}\nPath = d\\\xee\xbe\x95\n\n".encode())
+    listing.close()
+
+    rows = sevenzip.records(listing, input_name="a.tar", name_encoding="cp932")
+
+    assert [(row["path"], row["path_hex"], row["link_target"]) for row in rows] == [
+        ("表示.txt", "955c8ea62e747874", "x\\y/表"),
+        ("d/\uef95", None, None),  # a name that really is U+EF95 in UTF-8 stays itself
+    ]
+    assert sevenzip.entries(listing, rows, name_encoding="cp932")[0].raw == printed["Path"].encode()

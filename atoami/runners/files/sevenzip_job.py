@@ -177,7 +177,7 @@ def list_archive(
 
     The archive is first listed with an empty line for a password: only a listing that fails on an encrypted header is run again
     with the request's, which is how ``headers_encrypted`` is known. On Windows 7-Zip converts names itself, so a ZIP asked to be
-    read in ``name_encoding`` is listed again with ``-mcp``; other formats reject that switch.
+    read in ``name_encoding`` is listed again with ``-mcp``, and a tar always is, with one that gives back its stored bytes.
     """
     command = sevenzip.build_list_command(executable, archive)
     headers_encrypted = False
@@ -195,13 +195,18 @@ def list_archive(
         listing, run = _listed(runs, command, max_items=max_items, wanted=wanted, password=headers_encrypted)
         if run.returncode != 0:
             raise runs.failure(run, "7-Zip could not list the file with the code page of name_encoding")
+    elif sys.platform == "win32" and listing.format == "tar":
+        command = sevenzip.build_list_command(executable, archive, code_page=sevenzip.BYTE_NAMES_CODE_PAGE)
+        listing, run = _listed(runs, command, max_items=max_items, wanted=wanted, password=headers_encrypted, byte_names=True)
+        if run.returncode != 0:
+            raise runs.failure(run, "7-Zip could not list the tar file's names as bytes")
     return listing, headers_encrypted, command
 
 
-def _listed(
-    runs: Runs, command: list[str], *, max_items: int, wanted: sevenzip.Wanted | sevenzip.Children | None, password: bool
+def _listed(  # noqa: PLR0913 -- the command and how its listing is read
+    runs: Runs, command: list[str], *, max_items: int, wanted: sevenzip.Wanted | sevenzip.Children | None, password: bool, byte_names: bool = False
 ) -> tuple[sevenzip.Listing, PipedToolRun]:
-    listing = sevenzip.Listing(max_items, wanted)
+    listing = sevenzip.Listing(max_items, wanted, byte_names=byte_names)
     run = runs.run(command, listing.feed, password=password)
     listing.close()
     return listing, run
@@ -303,7 +308,7 @@ def run_extract(  # noqa: PLR0913 -- the job, what it reads, where it writes, th
             selected = sevenzip.entries(listing, records, name_encoding=encoding)
             below = set() if paths is None else _with_children(runs, command, sevenzip.names_to_check(selected), password=headers_encrypted)
             selection = sevenzip.select(selected, paths, with_children=below)
-            _require_within_bounds(job, selection)
+            _require_within_bounds(job, selection, byte_names=listing.byte_names)
             held.mkdir()
             command = _extract_command(runs, executable, archive, listing, selection)
             sizes = _stream(runs, command, selection, held, single_file=listing.format in sevenzip.SINGLE_FILE_FORMATS)
@@ -324,14 +329,15 @@ def _with_children(runs: Runs, command: list[str], names: set[bytes], *, passwor
     return children.found
 
 
-def _require_within_bounds(job: dict[str, Any], selection: sevenzip.Selection) -> None:
+def _require_within_bounds(job: dict[str, Any], selection: sevenzip.Selection, *, byte_names: bool) -> None:
     """The sizes the archive declares and the names to give 7-Zip, refused before anything is extracted (06章「展開の上限」)."""
     max_bytes = int(job["max_bytes"])
     declared = sum(item.size or 0 for item in selection.streamed)
     if declared > max_bytes:
         msg = f"the selected items are {declared} bytes by the archive's own account, over max_bytes {max_bytes}"
         raise _too_large(msg, max_bytes=max_bytes, written_bytes=0)
-    if sum(len(name) for name in selection.names or []) > sevenzip.MAX_PATHS_BYTES:
+    # A name printed one character for each stored byte is longer in UTF-8 than what is stored.
+    if sum(len(name.decode("utf-8")) if byte_names else len(name) for name in selection.names or []) > sevenzip.MAX_PATHS_BYTES:
         msg = f"the stored names paths selects are over {sevenzip.MAX_PATHS_BYTES} bytes; give fewer paths"
         raise AdhocJobFailure(_E_ADHOC_PARAM_INVALID, msg, {"field": "paths"})
 
@@ -390,9 +396,11 @@ class _Consumer:
 
 
 def _extract_command(runs: Runs, executable: Path, archive: Path, listing: sevenzip.Listing, selection: sevenzip.Selection) -> list[str]:
-    """``x -so`` with the stored names of the selection, and on Windows the code page a ZIP was listed in."""
+    """``x -so`` with the stored names of the selection, and on Windows the code page the archive was listed in."""
     encoding = runs.args.get("name_encoding")
     code_page = sevenzip.CODE_PAGES[str(encoding)] if sys.platform == "win32" and encoding is not None and listing.format == "zip" else None
+    if listing.byte_names:
+        code_page = sevenzip.BYTE_NAMES_CODE_PAGE
     names = None if selection.names is None else [os.fsdecode(name) for name in selection.names]
     return sevenzip.build_extract_command(executable, archive, names, code_page=code_page)
 
