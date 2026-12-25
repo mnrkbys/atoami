@@ -154,8 +154,12 @@ See [where to put the case directory on Windows](docs/design/04-case-artifact-ma
 
 ### Install on Linux
 
-Use an x86-64 analysis machine with [uv](https://docs.astral.sh/uv/), git,
-Python 3.13 and enough space for the input, extracted files and results.
+Use an x86-64 analysis machine with git and enough space for the input,
+extracted files and results. First
+[install uv](https://docs.astral.sh/uv/getting-started/installation/), which sets
+up the Python environment. AtoAmi needs Python 3.13, but you do not have to
+install it yourself: on Linux and Windows, `uv sync` downloads it if it is missing.
+
 Clone the repository and run the following commands from its root.
 
 ```sh
