@@ -22,7 +22,6 @@ from atoami.cli._common import (
     _case_dir,
     _directory_size_bytes,
     _extract_error_code,
-    _new_operation_id,
     _remove_directory_with_retry,
     discard_withdrawal_record,
     dry_run_preview,
@@ -55,6 +54,7 @@ from atoami.core.operation_log import (
     record_case_operation,
 )
 from atoami.core.run_lock import case_run_lock, describe_lock_holder, read_lock_holder, release_run_lock
+from atoami.core.spawn import new_operation_id
 from atoami.core.store import load_case_status
 from atoami.version import get_version
 
@@ -227,7 +227,7 @@ def create_case(
     name = args.name or case_id
     description = getattr(args, "description", None)
 
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
 
     case_dir = _case_dir(base_dir, case_id)
@@ -592,7 +592,7 @@ def delete_case(
     args: argparse.Namespace,
 ) -> int:
     """Handle 'atoami delete-case'."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
 
@@ -1048,7 +1048,7 @@ def unlock_case(args: argparse.Namespace) -> int:
     case, so this never decides on its own that the holder is gone: it prints who
     holds the lock and requires ``--confirm``.
     """
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
 

@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 from mcp.shared.exceptions import MCPError
 
-from atoami.mcp.adhoc_memory import check_arguments as adhoc_result_check
 from atoami.mcp.adhoc_registry import check_arguments as registry_check
+from atoami.mcp.adhoc_result import check_arguments as adhoc_result_check
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.evidence_files import check_arguments as list_files_check
 from atoami.mcp.evidence_read import check_arguments as read_file_check

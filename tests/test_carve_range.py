@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
-from atoami.core import adhoc_jobs, operation_control
+from atoami.core import adhoc_jobs, adhoc_launch, operation_control
 from atoami.core.adhoc_jobs import read_job
 from atoami.core.case import load_case_manifest
 from atoami.core.integrity import integrity_table_path
@@ -47,8 +47,8 @@ PATH = "dir/sample.bin"
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the 5-second start watch from costing the suite real time."""
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 def _case(tmp_path: Path) -> tuple[McpContext, Path, dict[str, Path]]:

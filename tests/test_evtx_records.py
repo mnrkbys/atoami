@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
-from atoami.mcp import adhoc_memory, adhoc_tools
+from atoami.mcp import adhoc_memory, adhoc_result, adhoc_tools
 from atoami.runners.files import directory_input, evtx, file_job
 from atoami.runners.memory.adhoc import AdhocJobFailure
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
@@ -193,7 +193,7 @@ def _accept_and_run(  # noqa: PLR0913 -- the files, the stub's plan, the request
 
 
 def _result(context: Any, operation_id: str) -> dict[str, Any]:  # noqa: ANN401 -- the tool's context
-    return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump(mode="json")
+    return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump(mode="json")
 
 
 def _rows(case_dir: Path, operation_id: str) -> list[dict[str, Any]]:
@@ -841,7 +841,7 @@ def test_a_long_event_data_is_cut_and_read_again_in_pieces_through_get_adhoc_res
 
     def fetch(**arguments: Any) -> dict[str, Any]:  # noqa: ANN401 -- the tool's own arguments
         request = {"case_id": CASE_ID, "operation_id": operation_id, "fields": ["record_id", "event_data"], **arguments}
-        return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, request).model_dump(mode="json")
+        return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, request).model_dump(mode="json")
 
     first = fetch(limit=2)
     assert [row["_row"] for row in first["items"]] == [0, 1]

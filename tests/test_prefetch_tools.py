@@ -21,7 +21,7 @@ from atoami.core import operation_control
 from atoami.core.adhoc_jobs import read_job, result_jsonl_path
 from atoami.core.operation_control import request_cancel
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_memory, adhoc_tools, server
+from atoami.mcp import adhoc_memory, adhoc_result, adhoc_tools, server
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_catalog import ANALYSIS, InputUnit, declaration
 from atoami.runners.files import directory_input, file_job, prefetch
@@ -106,7 +106,7 @@ def _accept_and_run(  # noqa: PLR0913 -- the case, the request, and the worker's
 
 
 def _result(context: Any, operation_id: str, **arguments: object) -> dict[str, Any]:  # noqa: ANN401 -- the tool's context
-    return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id, **arguments}).model_dump()
+    return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id, **arguments}).model_dump()
 
 
 def _rows(case_dir: Path, operation_id: str) -> list[dict[str, Any]]:
@@ -645,14 +645,14 @@ def test_the_deadline_is_looked_at_while_the_result_is_hashed(tmp_path: Path, mo
 
 def test_a_result_that_reports_no_coverage_does_not_carry_the_key() -> None:
     """The key belongs to the tools that report each file; a Volatility result stays as it was."""
-    page = adhoc_memory.ResultPage(limit=20, next_cursor=None, first_row=None)
+    page = adhoc_result.ResultPage(limit=20, next_cursor=None, first_row=None)
     common: dict[str, Any] = {
         "provenance": "adhoc",
         "operation_id": "op",
-        "tool": adhoc_memory.MemoryPluginTool(id="windows.memmap.Memmap", name="Volatility 3", version="2"),
+        "tool": adhoc_result.MemoryPluginTool(id="windows.memmap.Memmap", name="Volatility 3", version="2"),
         "args": {},
         "basis": [],
-        "input": adhoc_memory.MemoryPluginImage(artifact_id="memory_dir-001", sha256=None),
+        "input": adhoc_result.MemoryPluginImage(artifact_id="memory_dir-001", sha256=None),
         "columns": [],
         "items": [],
         "result_count": 0,
@@ -661,8 +661,8 @@ def test_a_result_that_reports_no_coverage_does_not_carry_the_key() -> None:
         "warnings": [],
         "content_trust": "untrusted_evidence",
     }
-    assert "coverage" not in adhoc_memory.MemoryPluginResult(**common).model_dump(mode="json")
-    assert adhoc_memory.MemoryPluginResult(**common, coverage={"summary": {}}).model_dump(mode="json")["coverage"] == {"summary": {}}
+    assert "coverage" not in adhoc_result.MemoryPluginResult(**common).model_dump(mode="json")
+    assert adhoc_result.MemoryPluginResult(**common, coverage={"summary": {}}).model_dump(mode="json")["coverage"] == {"summary": {}}
 
 
 def test_the_last_look_at_the_deadline_comes_after_the_coverage_is_made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

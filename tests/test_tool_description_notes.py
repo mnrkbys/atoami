@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.case_status import GET_CASE_STATUS_TOOL
 from atoami.mcp.query_records import QUERY_RECORDS_TOOL
 
@@ -45,7 +45,7 @@ def test_start_adhoc_derivation_shows_the_input_ref_shapes_start_adhoc_analysis_
 
 def test_the_where_descriptions_say_that_operators_on_one_column_are_anded() -> None:
     """TDN-004: ``query_records`` and ``get_adhoc_result`` both say it, with the range example."""
-    for properties in (QUERY_RECORDS_TOOL.properties, adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.properties):
+    for properties in (QUERY_RECORDS_TOOL.properties, adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.properties):
         description = properties["where"]["description"]
         assert AND_NOTE in description
         assert '"gte"' in description

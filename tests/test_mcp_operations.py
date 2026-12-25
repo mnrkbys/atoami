@@ -170,7 +170,7 @@ def test_the_worker_never_touches_the_servers_standard_streams(tmp_path: Path, s
     assert kwargs["stdin"] is subprocess.DEVNULL
     assert kwargs["stdout"].name.endswith("stdout.log")
     assert kwargs["stderr"].name.endswith("stderr.log")
-    assert all(kwargs[key] == value for key, value in background._DETACHED_SPAWN_KWARGS.items())
+    assert all(kwargs[key] == value for key, value in background.DETACHED_SPAWN_KWARGS.items())
 
 
 @pytest.mark.parametrize(("arguments", "command"), [({}, "run"), ({"mode": "differential"}, "run"), ({"mode": "force"}, "reanalyze")])

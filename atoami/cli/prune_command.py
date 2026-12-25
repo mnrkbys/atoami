@@ -19,7 +19,6 @@ from atoami.cli._common import (
     _case_dir,
     _extract_error_code,
     _load_manifest_or_raise,
-    _new_operation_id,
     _remove_directory_with_retry,
     _require_host,
     dry_run_preview,
@@ -30,6 +29,7 @@ from atoami.cli._common import (
 from atoami.core.case import find_artifact_or_none
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.run_lock import case_run_lock
+from atoami.core.spawn import new_operation_id
 from atoami.extract.extractor import extracted_root
 from atoami.extract.manifest import MANIFEST_FILENAME, ExtractManifest, load_manifest_or_none
 from atoami.vocabulary import ArtifactType
@@ -190,7 +190,7 @@ def _record_prune_event(  # noqa: PLR0913 -- one parameter per audit-log field t
 
 def prune_extracted(args: argparse.Namespace) -> int:
     """Delete the materialized files under ``extracted/``, keeping every definition."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
     with case_run_lock(

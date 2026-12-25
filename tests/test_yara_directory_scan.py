@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from atoami.core import adhoc_launch
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.mcp.evidence_files import LIST_EVIDENCE_FILES_TOOL
 from atoami.runners.files import file_job, yara_rule_sets
 from atoami.runners.memory import adhoc_worker
@@ -44,8 +45,8 @@ FILES: dict[str, bytes | str] = {
 
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 def _case(
@@ -103,7 +104,7 @@ def _run(context: McpContext, case_dir: Path, operation_id: str, **limits: Any) 
 
 
 def _result(context: McpContext, operation_id: str) -> dict[str, Any]:
-    return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
 
 def _printed(root: Path, *names: str) -> list[str]:

@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
+from atoami.core import adhoc_launch
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.errors import ToolFailure
 from atoami.runners.files.ref_input import REF_INPUT_FILE
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
@@ -54,8 +55,8 @@ def _hive() -> bytes:
 
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 @pytest.fixture
@@ -141,7 +142,7 @@ def test_a_registry_hive_is_one_hive_and_takes_no_path(case, monkeypatch: pytest
     assert (job["input_sha256"], job["input_length"]) == (hashlib.sha256(bytes(range(30))).hexdigest(), 30)
     assert not (job_dir(case_dir, operation_id) / REF_INPUT_FILE).exists()
     assert _finish(case_dir, operation_id)["input_ref"] == _registry(HIVE_ARTIFACT, path=None, name="Blob")
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()["input"]
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()["input"]
     assert (result["source"], result["artifact_id"], result["length"]) == ("ref", HIVE_ARTIFACT, 30)
 
 

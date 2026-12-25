@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_catalog import ANALYSIS, InputUnit, declaration
 from atoami.runners.files import capa, floss, table
@@ -440,7 +440,7 @@ def test_capa_is_started_as_the_chapter_gives_and_its_output_is_kept(tmp_path: P
     assert Path(run["cwd"]).resolve() == job_dir(case_dir, operation_id).resolve()
     assert json.loads((job_dir(case_dir, operation_id) / "output.json").read_text(encoding="utf-8")) == _capa_document()
     assert len(_rows(case_dir, operation_id)) == 5
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
     assert result["tool"] == {"id": "capa.scan", "name": "capa", "version": "9.9.9"}
     assert result["columns"] == table.result_columns(capa.COLUMNS)
     assert result["args"] == {"format": "pe", "os": "windows"}
@@ -481,7 +481,7 @@ def test_floss_is_started_as_the_chapter_gives(tmp_path: Path, monkeypatch: pyte
     assert argv[1:-1] == expected
     assert Path(argv[-1]).is_absolute()
     assert Path(argv[0]).is_absolute()
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
     assert result["tool"]["name"] == "FLOSS"
     assert result["columns"] == table.result_columns(floss.COLUMNS)
     assert [item["kind"] for item in result["items"]] == ["static", "static", "stack", "tight", "decoded", "language"]
@@ -497,7 +497,7 @@ def test_a_floss_job_result_is_filtered_by_the_length_of_its_strings(tmp_path: P
 
     def strings(**where: Any) -> list[str]:  # noqa: ANN401 -- the tool's own where
         arguments = {"case_id": CASE_ID, "operation_id": operation_id, "where": where}
-        return [item["string"] for item in adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, arguments).model_dump()["items"]]
+        return [item["string"] for item in adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, arguments).model_dump()["items"]]
 
     assert strings() == ["hello", "wide", "Lucida C", "tight", "decoded", "golang"]
     assert strings(length={"gte": 6}) == ["Lucida C", "decoded", "golang"]  # "hello" (5), "wide" and "tight" are dropped

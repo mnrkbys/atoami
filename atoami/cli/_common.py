@@ -10,7 +10,6 @@ import re
 import shutil
 import sqlite3
 import time
-import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -64,10 +63,6 @@ def _case_manifest_path(base_dir: Path, case_id: str) -> Path:
 # ---------------------------------------------------------------------------
 # Operation log helpers
 # ---------------------------------------------------------------------------
-
-
-def _new_operation_id() -> str:
-    return uuid.uuid4().hex
 
 
 # ---------------------------------------------------------------------------
@@ -387,7 +382,7 @@ def _audit_archive_dir(cases_dir: Path, case_id: str, timestamp: str, operation_
 
 
 #: The generation name :func:`_audit_archive_dir` composes: the UTC second the deletion
-#: ran in, and the ``uuid4`` hex :func:`_new_operation_id` gave it. Kept beside that
+#: ran in, and the ``uuid4`` hex :func:`~atoami.core.spawn.new_operation_id` gave it. Kept beside that
 #: composition because it is the same decision written down twice, and the pair has to
 #: be changed together.
 #:
@@ -400,7 +395,7 @@ def _audit_archive_dir(cases_dir: Path, case_id: str, timestamp: str, operation_
 _ARCHIVE_GENERATION_NAME = re.compile(r"\A\d{8}T\d{6}Z-[0-9a-f]{32}\Z")
 
 #: The representation a withdrawal's own operation ID has, as its writer produces it:
-#: :func:`_new_operation_id` is ``uuid4().hex``, and the archive generation above
+#: :func:`~atoami.core.spawn.new_operation_id` is ``uuid4().hex``, and the archive generation above
 #: embeds exactly that. Held separately from :func:`is_safe_operation_id`, which is
 #: deliberately wider because it addresses a cancellation request file and admits the
 #: readable IDs a caller may supply for one.

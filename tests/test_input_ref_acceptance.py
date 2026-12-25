@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from atoami.core import adhoc_jobs
+from atoami.core import adhoc_jobs, adhoc_launch
 from atoami.core.adhoc_jobs import read_job
 from atoami.mcp import adhoc_memory
 from atoami.mcp.errors import ToolFailure
@@ -32,8 +32,8 @@ RULES = 'rule hello { strings: $a = "hello" condition: $a }'
 
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 @pytest.fixture

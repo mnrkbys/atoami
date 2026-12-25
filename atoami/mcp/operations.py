@@ -29,7 +29,7 @@ from mcp.types import ToolAnnotations
 from pydantic import ConfigDict
 
 from atoami.atomic_io import utc_now_z
-from atoami.cli._common import _extract_error_code, _new_operation_id, format_error_text
+from atoami.cli._common import _extract_error_code, format_error_text
 from atoami.cli._parser import _build_parser
 from atoami.cli.background import BackgroundLaunch, launch_background_operation
 from atoami.cli.case_commands import file_cancel_request, is_cancelable_holder
@@ -37,6 +37,7 @@ from atoami.cli.extract_command import preview_extraction
 from atoami.core.operation_control import cancel_request_path, clear_cancel_request, request_cancel
 from atoami.core.operation_log import record_case_operation
 from atoami.core.run_lock import read_lock_holder
+from atoami.core.spawn import new_operation_id
 from atoami.extract.request import ExtractRequest
 from atoami.mcp.catalog import CaseCatalog, load_catalog
 from atoami.mcp.envelopes import ObjectEnvelope
@@ -143,7 +144,7 @@ def _start(  # noqa: PLR0913 -- the case, who asked, what to run and the scope i
     artifact_id: str | None,
 ) -> tuple[str, str]:
     """Hand the operation to a worker and return ``(operation_id, accepted_at)``; a refusal is a tool failure."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     case_dir = context.cases_dir / case_id
     worker_command = [
         sys.executable,

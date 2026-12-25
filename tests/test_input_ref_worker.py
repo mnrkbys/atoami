@@ -16,9 +16,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from atoami.core import adhoc_launch
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.runners.files.ref_input import (  # noqa: PLC2701 -- the pointer rules are checked on their own
     REF_INPUT_FILE,
     _string_at,
@@ -40,8 +41,8 @@ SECRET = "SECRET-MATCH-VALUE-0123"  # noqa: S105 -- a marker that must never rea
 
 @pytest.fixture(autouse=True)
 def _fast_start_watch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "_START_WAIT_SECONDS", 0.2)
-    monkeypatch.setattr(adhoc_memory, "_START_POLL_SECONDS", 0.02)
+    monkeypatch.setattr(adhoc_launch, "_START_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(adhoc_launch, "_START_POLL_SECONDS", 0.02)
 
 
 @pytest.fixture
@@ -115,7 +116,7 @@ def test_the_records_hold_the_reference_and_the_hash_and_length_but_never_the_va
 def test_get_adhoc_result_returns_the_reference_input(finished, monkeypatch: pytest.MonkeyPatch) -> None:
     context, case_dir, source, _argvfile = finished
     operation_id, _end = _by_ref(context, case_dir, source, monkeypatch)
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id})
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id})
     assert result.model_dump()["input"] == {
         "artifact_id": job_artifact(case_dir, operation_id),
         "source": "ref",

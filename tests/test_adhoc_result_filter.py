@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from atoami.core import adhoc_jobs
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.mcp.hex_values import format_address
 from atoami.mcp.query_records import parse_instant
 from tests.test_mcp_adhoc_memory import (
@@ -281,7 +281,7 @@ def test_fields_and_where_work_together_on_a_column_that_is_not_returned(tmp_pat
 
 def test_a_call_reads_at_most_a_bounded_number_of_stored_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """BRF-007: the last of 100,001 rows is found on the second call; with no ``where`` no page is cut short."""
-    monkeypatch.setattr(adhoc_memory, "MAX_ROWS_READ", 10)
+    monkeypatch.setattr(adhoc_result, "MAX_ROWS_READ", 10)
     rows = [{"pid": index, "details": None} for index in range(26)]
     context, _, operation_id = _job(tmp_path, monkeypatch, rows)
     first = _call(context, operation_id, where={"pid": 25})

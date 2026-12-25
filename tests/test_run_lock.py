@@ -701,7 +701,7 @@ def test_a_worker_that_exits_before_adopting_has_its_reservation_reclaimed(tmp_p
     case_dir = _create_case(cases_dir)
     operation_id = "op-died-early"
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
 
     def _spawn_that_dies_immediately(*_args: object, **_kwargs: object) -> _FakeWorker:
         # A cancellation accepted while the operation was still reserved has to go with
@@ -727,7 +727,7 @@ def test_a_worker_that_has_not_adopted_yet_keeps_its_reservation(tmp_path, monke
     case_dir = _create_case(cases_dir)
     operation_id = "op-slow-start"
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
     patch_subprocess(monkeypatch, background, "Popen", lambda *_args, **_kwargs: _FakeWorker(exit_code=None))
 
     assert _background_run(cases_dir) == 0
@@ -744,7 +744,7 @@ def test_a_worker_that_adopted_keeps_its_lock_even_once_the_process_is_gone(tmp_
     case_dir = _create_case(cases_dir)
     operation_id = "op-adopted-then-exited"
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
 
     def _spawn_that_adopts_then_exits(*_args: object, **_kwargs: object) -> _FakeWorker:
         assert adopt_reserved_run_lock(case_dir=case_dir, operation_id=operation_id)
@@ -789,7 +789,7 @@ def test_a_launcher_failure_after_the_spawn_leaves_the_adopted_lock_alone(tmp_pa
     # The id the launcher will mint. Passing --_operation-id instead would make this
     # process look like the worker to the release on the way out of main().
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
     patch_subprocess(monkeypatch, background, "Popen", lambda *_args, **_kwargs: _FakeWorker(exit_code=None))
     monkeypatch.setattr(run_lock_module, "read_lock_holder", _adopt_between_the_read_and_the_unlink)
     monkeypatch.setattr(Path, "open", _open_with_a_failing_stderr_close)
@@ -815,7 +815,7 @@ def test_a_launcher_failure_after_the_spawn_leaves_a_live_worker_its_reservation
     case_dir = _create_case(cases_dir)
     operation_id = "op-not-yet-adopted"
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
     patch_subprocess(monkeypatch, background, "Popen", lambda *_args, **_kwargs: _FakeWorker(exit_code=None))
     monkeypatch.setattr(Path, "open", _open_with_a_failing_stderr_close)
 
@@ -845,7 +845,7 @@ def test_a_launcher_failure_after_a_worker_died_still_reclaims_the_reservation(t
     case_dir = _create_case(cases_dir)
     operation_id = "op-died-and-launcher-failed"
     _patch_handoff_timings(monkeypatch)
-    monkeypatch.setattr(background, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(background, "new_operation_id", lambda: operation_id)
 
     def _spawn_that_dies_immediately(*_args: object, **_kwargs: object) -> _FakeWorker:
         request_cancel(case_dir=case_dir, operation_id=operation_id, actor_username="tester")
