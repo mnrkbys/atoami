@@ -28,6 +28,12 @@ to get the change below.
   Japanese ones. A store analyzed with an older RECmd keeps a null `value_name` for them
   until it is analyzed again.
 
+### Fixed
+
+- A query with `in` or `not_in` on a value that holds a NUL character, as some registry
+  values do, returns the right rows where Python comes with an older SQLite (3.43.1, as
+  in Python 3.12.2 for Windows). It compared only the part before the NUL.
+
 ## [2026.12.0a2] - 2026-12-24
 
 When updating from 2026.12.0a1:

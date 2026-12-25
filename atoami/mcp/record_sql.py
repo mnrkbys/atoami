@@ -127,6 +127,7 @@ def open_store(path: Path) -> sqlite3.Connection:
     # host or artifact name, and interpolated raw it would open another store (or none, and create one).
     conn = sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)
     conn.create_function("atoami_fold", 1, _fold, deterministic=True)
+    conn.create_function("atoami_text_of_hex", 1, lambda digits: bytes.fromhex(digits).decode("utf-8"), deterministic=True)
     conn.create_function("atoami_prefix", 2, lambda value, packed: _starts_with(value, _unpacked(packed)), deterministic=True)
     conn.create_function("atoami_contains", 2, lambda value, packed: _contains(value, _unpacked(packed)), deterministic=True)
     conn.create_function("atoami_values_contain", 2, lambda value, packed: _values_contain(value, _unpacked(packed)), deterministic=True)
@@ -273,6 +274,9 @@ def sort_key(order: str, key: Sequence[Any]) -> tuple[Any, ...]:
 # --- predicates ------------------------------------------------------------------------------
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
 def _beyond_sqlite(value: Any) -> bool:  # noqa: ANN401 -- an operand of a comparison or a member of in / not_in
     return isinstance(value, int) and not -(2**63) <= value < 2**63
 
@@ -300,9 +304,16 @@ def compile_condition(expr: str, condition: Condition) -> tuple[str, list[Any]]:
         # An integer outside SQLite's 64 bits equals no stored one, and json_each would read it as a REAL near the limit, which does.
         members = [item.casefold() if fold and isinstance(item, str) else item for item in value if not _beyond_sqlite(item)]
         # The members are one JSON parameter: one each would run out of SQLite's parameters. The column's index stays usable.
-        test = f"{left} {'IN' if operator == 'in' else 'NOT IN'} (SELECT value FROM json_each(?))"  # noqa: S608 -- the column is the profile's, the values are bound
+        test = f"{left} IN (SELECT value FROM json_each(?))"  # noqa: S608 -- the column is the profile's, the values are bound
+        parameters = [json.dumps(members)]
+        # An older SQLite (3.43.1, for one) cuts a string read out of JSON at a NUL, so a member holding one travels as hexadecimal.
+        if with_nul := [item for item in members if isinstance(item, str) and "\x00" in item]:
+            parameters = [json.dumps([item for item in members if not (isinstance(item, str) and "\x00" in item)])]
+            # One with an unpaired surrogate is no UTF-8 text, so it equals no stored value and is left out, never rewritten.
+            parameters.append(json.dumps([item.encode("utf-8").hex() for item in with_nul if not _SURROGATE.search(item)]))
+            test = f"({test} OR {left} IN (SELECT atoami_text_of_hex(value) FROM json_each(?)))"  # noqa: S608 -- as above
         # Explicit about NULL: with no member left, NULL NOT IN () is true.
-        return f"({expr} IS NOT NULL AND {test})" if operator == "not_in" else test, [json.dumps(members)]
+        return f"({expr} IS NOT NULL AND NOT {test})" if operator == "not_in" else test, parameters
     if operator in {"prefix", "contains", "not_prefix", "not_contains"}:
         # ``details`` is JSON: its values are matched one by one, never its keys.
         function = "values_contain" if condition.field == "details" else operator.removeprefix("not_")
