@@ -25,6 +25,14 @@ to get the change below.
   Japanese ones. A store analyzed with an older RECmd keeps a null `value_name` for them
   until it is analyzed again.
 
+### Fixed
+
+- MemProcFS results on Linux no longer depend on the time zone of the analysis host. On a
+  host not set to UTC, the create and exit times of terminated processes in `mpfs_process`,
+  `mpfs_timeline_process` and `mpfs_timeline_all` were off by the UTC offset, and
+  `mpfs_findevil` could report a `TIME_CHANGE` that was not there. Run `atoami run` again for
+  memory images analyzed on such a host; ad-hoc `memprocfs` results made there are not redone.
+
 ## [2026.12.0a2] - 2026-12-24
 
 When updating from 2026.12.0a1:

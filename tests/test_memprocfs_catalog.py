@@ -300,7 +300,7 @@ def test_the_runner_is_dispatched_with_the_memprocfs_tool_and_accepts_a_memory_d
     assert spec.missing_tool_error_code == "E_CONFIG_TOOL_MEMPROCFS_REQUIRED"
     assert spec.runner_class is MemProcFSRunner
     assert runner_accepted_artifact_types()[MEMPROCFS_RUNNER] == frozenset({ArtifactType.MEMORY_DIR})
-    assert MemProcFSRunner.runner_version == 2
+    assert MemProcFSRunner.runner_version == 3
 
 
 def _config_with(tmp_path: Path, runners: dict[str, str]) -> Path:

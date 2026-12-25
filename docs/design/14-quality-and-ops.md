@@ -3663,3 +3663,11 @@ ADR-0277を検証する。合成したハイブにUTF-16の値の名前（日本
 | RVN-002 | RECmd Runnerがバッチの出力を`registry_entries`へ格納する | `value_name`が書いた名前のとおりで、`W_RECMD_VALUE_NAME_UNREADABLE`が無い |
 
 `setup-tools`で入れたRECmd（`config/tools.yaml`）があるときに実行する。
+
+## 14.99 MemProcFSとタイムゾーンのテスト方針
+
+ADR-0278を検証する。`memprocfs`パッケージの代わりを置き、駆動スクリプトがMemProcFSを開く時点の`mktime`を調べる。
+
+| ID      | 観点 | 期待結果 |
+| ------- | ---- | -------- |
+| MTZ-001 | POSIXで、環境の`TZ`がUTC・日本・米国東部のそれぞれで駆動スクリプトを起動する | MemProcFSを開く時点の`mktime`がUTCとして変換する |
