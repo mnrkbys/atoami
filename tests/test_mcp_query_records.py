@@ -24,7 +24,7 @@ import pytest
 from atoami.config import load_mcp_config
 from atoami.mcp import query_records as query_module
 from atoami.mcp import read_scope
-from atoami.mcp.record_sql import Condition, binding_of, compile_condition
+from atoami.mcp.record_sql import Condition, binding_of, compile_condition, open_store
 from tests.mcp_harness import (
     error,
     host_entry,
@@ -343,6 +343,60 @@ def test_in_and_not_in_take_more_values_than_sqlite_has_parameters(cases: Path) 
     assert _matching(context, {"event_id": {"in": [*numbers, 4624]}}) == [1]
     assert _matching(context, {"event_id": {"not_in": [*numbers, 4624]}}) == [2, 3, 4]
     assert _matching(context, {"target_user": {"not_in": ["a\x00b", "ALICE"]}}) == [3]  # a null matches no not_in
+
+
+def test_a_value_holding_a_nul_is_compared_whole(cases: Path) -> None:
+    """A registry value can hold a NUL (ADR-0150). SQLite before the version that keeps it in JSON text must not cut a member of in / not_in there."""
+    case_dir = _evtx_case(cases)
+    users = ["", "a", "a\x00b", "a\x00", None, "bob"]
+    write_store(
+        case_dir,
+        "DC01",
+        "evtx-001",
+        "event_timeline",
+        [_event(1, record_id=number, target_user=user) for number, user in enumerate(users, start=1)],
+        source=EVTX_DUMP,
+    )
+    context = make_context(cases)
+
+    def users_in(operator: str, value: Any) -> list[int]:  # noqa: ANN401 -- an operand of the operator
+        return _matching(context, {"target_user": {operator: value}})
+
+    assert users_in("in", ["A\x00B"]) == [3]
+    assert users_in("in", ["a\x00"]) == [4]
+    assert users_in("in", ["\x00x"]) == []
+    assert users_in("in", ["a\x00b", "BOB"]) == [3, 6]
+    assert users_in("not_in", ["a\x00b"]) == [1, 2, 4, 6]  # a null matches no not_in
+    assert users_in("not_in", ["\x00x"]) == [1, 2, 3, 4, 6]
+    assert users_in("not_in", ["a\x00b", "BOB"]) == [1, 2, 4]
+    many = [*(f"nothing\x00{number}" for number in range(40_000)), "a\x00b"]
+    assert users_in("in", many) == [3]
+    assert users_in("not_in", many) == [1, 2, 4, 6]
+    assert users_in("eq", "a\x00b") == [3]
+    assert users_in("ne", "a\x00b") == [1, 2, 4, 6]
+    assert users_in("contains", "\x00b") == [3]
+    assert users_in("prefix", "a\x00") == [3, 4]
+
+
+def test_a_member_with_a_nul_and_an_unpaired_surrogate_equals_no_stored_text(tmp_path: Path) -> None:
+    """Such a string is not UTF-8 text. It must not be rewritten into one that a row does hold."""
+    path = tmp_path / "store.sqlite"
+    stored = ["a\x00\ufffd\ufffd\ufffd", "a\x00\ufffd", "a\x00?", "a"]
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE records (v TEXT)")
+        conn.executemany("INSERT INTO records VALUES (?)", [(value,) for value in stored])
+        conn.commit()
+
+    with closing(open_store(path)) as conn:
+
+        def selected(operator: str, members: list[str]) -> list[str]:
+            sql, parameters = compile_condition("v", Condition("v", operator, members))
+            return [row[0] for row in conn.execute(f"SELECT v FROM records WHERE {sql} ORDER BY rowid", parameters)]  # noqa: S608 -- compiled predicate
+
+        assert selected("in", ["a\x00\ud800"]) == []
+        assert selected("not_in", ["a\x00\ud800"]) == stored
+        assert selected("in", ["a\x00\ud800", "a"]) == ["a"]
+        assert selected("not_in", ["a\x00\ud800", "a\x00?"]) == [value for value in stored if value != "a\x00?"]
 
 
 @pytest.mark.parametrize("column", ["event_id", "timestamp_unix_ms"])

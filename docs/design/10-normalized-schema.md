@@ -813,7 +813,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - 先頭のバイトが`{`・`\`・`_`の値（機器のパス。例: `\??\USBSTOR#Disk&…`）: UTF-16LEとして読んだ文字列
 - それ以外（MBRのディスクシグネチャ4バイトとパーティションのオフセット8バイト等）: 1バイトを1文字としてCP1252で読んだ文字列。CP1252に定義の無い5バイト（0x81・0x8D・0x8F・0x90・0x9D）は同じ値の文字（U+0081等）になるため、どの値も元のバイト列に戻せる。シグネチャとオフセットは数値として書かれないため、読むときは文字列をこの対応でバイト列に戻す
 
-UTF-16LEとして読めない部分（対にならないサロゲート、奇数長の末尾）は.NETが`U+FFFD`に置き換えるため、元のバイト列に戻せない。`SCSI`・`USB`プラグインの`DeviceName`のように、REG_SZの終端のNULが末尾に残る値もある。SQLiteの`length()`はNULの手前までの文字数を返すため、NULを含みうる値の長さには使わない。`json_extract`の値どうしの完全一致の比較と`instr()`は、NULの後ろも含めて扱う。
+UTF-16LEとして読めない部分（対にならないサロゲート、奇数長の末尾）は.NETが`U+FFFD`に置き換えるため、元のバイト列に戻せない。`SCSI`・`USB`プラグインの`DeviceName`のように、REG_SZの終端のNULが末尾に残る値もある。SQLiteの`length()`はNULの手前までの文字数を返すため、NULを含みうる値の長さには使わない。`json_extract`の値どうしの完全一致の比較と`instr()`は、NULの後ろも含めて扱う。ただし古いSQLiteは、JSONの文字列から取り出した値（`json_extract`・`json_each`）をNULの手前で切る（3.43.1で切れ、3.46.1と3.53.1では切れないことを確かめた）。MCPサーバは、NULを含む値をJSONの文字列としてSQLへ渡さない。
 
 キーの`LastWriteTimestamp`が欠落または解釈不能で`key_last_write_timestamp`の子ができない行では、RECmdが出力した`LastWriteTimestamp`の生値を`details.LastWriteTimestamp`へ追加で保持する。キーパス・値名・値データは`LastWriteTimestamp`と独立した証跡であるため、時刻の欠損を理由にレコードを破棄しない（14章「warning code定義（RECmd Runner）」）。子を1つも持たない行は、時刻がnullの1行として返り、時系列クエリからは外れるが、キーパス指定の検索では引き続き到達できる。
 
