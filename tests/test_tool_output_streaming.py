@@ -43,6 +43,13 @@ if TYPE_CHECKING:
 _PATHLIB_MODULE = getattr(pathlib, "_local", pathlib)
 
 
+@pytest.fixture(autouse=True)
+def _small_merge_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The merge holds one batch of rows, and the peak rises with the rows up to it, so both sizes below have to be past a batch.
+    A batch of a tenth of the real size lets a tenth of the rows show the same thing."""
+    monkeypatch.setattr("atoami.runners.base._INSERT_BATCH_SIZE", 500)
+
+
 def _context(tmp_path: Path, capability: str, artifact_type: ArtifactType) -> RunContext:
     return RunContext(
         host_id="host-1",
@@ -190,8 +197,7 @@ _CASES: dict[str, tuple[Callable[[Path, int], Callable[[], Path]], str, int | No
 }
 
 
-#: The merge writes in batches of 5,000 rows, so both sizes are past one batch: below it the peak still rises with the rows.
-_SMALL_OUTPUT, _LARGE_OUTPUT = 6_000, 18_000
+_SMALL_OUTPUT, _LARGE_OUTPUT = 1_000, 3_000
 
 
 @pytest.mark.parametrize("case", sorted(_CASES))
