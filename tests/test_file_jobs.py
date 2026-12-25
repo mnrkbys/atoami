@@ -26,7 +26,7 @@ from atoami.core import adhoc_jobs
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
 from atoami.core.integrity import sha256_of_file
 from atoami.core.operation_log import has_operation_entry, operation_log_path
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.errors import ToolFailure
 from atoami.runners.files import yara_x
@@ -501,7 +501,7 @@ def test_rules_yr_cannot_compile_end_the_job_with_the_diagnostic_and_no_scan(tmp
     assert read_job(case_dir, operation_id)["error_code"] == "E_ADHOC_RULES_INVALID"
     # NRH-001: the refusal of get_adhoc_result writes its fixed next step for rules, not the diagnostic the record holds.
     hint = unavailable_message(context, operation_id, CASE_ID)
-    assert adhoc_memory._NEXT_STEP["E_ADHOC_RULES_INVALID"] in hint
+    assert adhoc_result._NEXT_STEP["E_ADHOC_RULES_INVALID"] in hint
     assert "syntax error" not in hint
 
 
@@ -628,7 +628,7 @@ def test_get_adhoc_result_reports_the_file_the_tool_and_its_columns(tmp_path: Pa
     context, case_dir, root, operation_id, end, _argvfile = _accept_and_run(tmp_path, monkeypatch, {"output": [output]})
     assert end.end is AdhocJobEnd.COMPLETED
 
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
     assert result["input"] == {"artifact_id": ARTIFACT_ID, "path": "dir/sample.bin", "sha256": sha256_of_file(root / "dir" / "sample.bin")}
     assert result["tool"] == {"id": TOOL, "name": "YARA-X", "version": "9.9.9"}
@@ -644,7 +644,7 @@ def test_list_adhoc_jobs_shows_the_job_without_its_path_or_rules(tmp_path: Path,
     """AFT-011 / 07章: the listing names the tool and the artifact and returns neither the request nor the path."""
     context, _case_dir, _root, operation_id, _end, _argvfile = _accept_and_run(tmp_path, monkeypatch, {"output": []})
 
-    listed = adhoc_memory.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID, "tool": TOOL}).model_dump()
+    listed = adhoc_result.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID, "tool": TOOL}).model_dump()
 
     [item] = listed["items"]
     assert (item["operation_id"], item["operation"], item["tool"], item["artifact_id"], item["state"]) == (

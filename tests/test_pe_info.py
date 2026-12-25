@@ -22,7 +22,7 @@ import pytest
 from atoami.core import operation_control
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
 from atoami.core.operation_control import request_cancel
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_catalog import ANALYSIS, CATALOG, DERIVATION, InputUnit, declaration
 from atoami.runners.files import pe_info, table
@@ -440,7 +440,7 @@ def test_get_adhoc_result_returns_the_datetime_with_its_unix_ms_and_the_declared
     context, case_dir, _root, operation_id, end, _argvfile = _run(tmp_path, monkeypatch, pe_info.HEADER_TOOL, _dump_plan(_document()))
     assert end.end is AdhocJobEnd.COMPLETED
 
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
     assert result["tool"] == {"id": pe_info.HEADER_TOOL, "name": "YARA-X", "version": "9.9.9"}
     assert {"name": "timestamp", "type": "datetime"} in result["columns"]
@@ -557,7 +557,7 @@ def test_the_result_returns_the_high_image_base(tmp_path: Path, monkeypatch: pyt
     document["pe"]["image_base"] = 0xFFFFF80000000000
     context, case_dir, _root, operation_id, end, _argvfile = _run(tmp_path, monkeypatch, pe_info.HEADER_TOOL, _dump_plan(document))
 
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
     assert end.end is AdhocJobEnd.COMPLETED
     assert result["items"][0]["image_base"] == 0xFFFFF80000000000

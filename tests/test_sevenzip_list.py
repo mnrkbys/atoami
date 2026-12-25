@@ -24,7 +24,7 @@ import yaml
 
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_memory, operation_status
+from atoami.mcp import adhoc_memory, adhoc_result, operation_status
 from atoami.runners.files import sevenzip
 from atoami.runners.memory.adhoc import AdhocParamError
 from atoami.runners.memory.adhoc_worker import run_adhoc_job
@@ -92,7 +92,7 @@ def _run(context: McpContext, case_dir: Path, monkeypatch: pytest.MonkeyPatch, p
 
 
 def _result(context: McpContext, operation_id: str) -> Any:  # noqa: ANN401 -- the tool's result model
-    return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id, "limit": 100})
+    return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id, "limit": 100})
 
 
 def _rows(context: McpContext, operation_id: str) -> dict[str, dict[str, Any]]:
@@ -257,7 +257,7 @@ def test_the_password_is_kept_in_job_json_alone(tmp_path: Path, monkeypatch: pyt
     (entry,) = _access_rows(case_dir)
     assert entry["tool"] == "sevenzip"
     assert entry["args"]["args"] == {"password_given": True, "name_encoding": "cp932"}
-    listed = adhoc_memory.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID})
+    listed = adhoc_result.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID})
     assert SECRET not in _records_text(case_dir) + listed.model_dump_json()
     holders = [path for path in case_dir.rglob("*") if path.is_file() and SECRET.encode() in path.read_bytes()]
     assert holders == [job_dir(case_dir, operation_id) / "job.json"]

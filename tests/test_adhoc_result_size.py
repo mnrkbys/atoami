@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from atoami.core import adhoc_jobs
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_result
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.response_size import response_text
 from tests.test_adhoc_result_filter import _call, _job
@@ -183,7 +183,7 @@ def test_rsz_006_the_bound_is_not_bound_by_the_cursor_and_a_refetch_ends_where_i
 
 
 def test_rsz_007_the_read_range_a_sparse_match_and_a_match_left_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(adhoc_memory, "MAX_ROWS_READ", 10)
+    monkeypatch.setattr(adhoc_result, "MAX_ROWS_READ", 10)
     context, operation_id = _wide_job(tmp_path, monkeypatch, _wide(40))
 
     # No match in the range read: no rows, no warning, and the cursor is where the read ended (row 10).
@@ -256,7 +256,7 @@ def test_rsz_a_long_coverage_that_no_count_escapes_is_not_serialized_for_every_c
     context, case_dir, operation_id = _job(tmp_path, monkeypatch, [{"pid": index} for index in range(50)])
     adhoc_jobs.update_job(case_dir, operation_id, columns=COLUMNS, coverage={"files": ["f" * 3000 for _ in range(30)]})
     built: list[int] = []
-    original = adhoc_memory.fit_page
+    original = adhoc_result.fit_page
 
     def counting(candidates: int, build: Any, max_chars: int) -> Any:  # noqa: ANN401 -- fit_page's own arguments
         def recorded(count: int) -> Any:  # noqa: ANN401 -- the result model
@@ -265,7 +265,7 @@ def test_rsz_a_long_coverage_that_no_count_escapes_is_not_serialized_for_every_c
 
         return original(candidates, recorded, max_chars)
 
-    monkeypatch.setattr(adhoc_memory, "fit_page", counting)
+    monkeypatch.setattr(adhoc_result, "fit_page", counting)
     body, size = _read(context, operation_id, 40000, limit=100)
     assert len(body.items) == 1
     assert size > 40000

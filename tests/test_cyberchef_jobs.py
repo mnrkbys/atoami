@@ -26,7 +26,7 @@ import yaml
 
 from atoami.core.adhoc_jobs import job_dir, read_job, result_jsonl_path
 from atoami.core.operation_log import operation_log_path
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
 from tests.cyberchef_support import installed
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, artifact_entry, give_table, write_files
@@ -170,8 +170,8 @@ def test_the_same_bytes_as_a_value_and_as_a_file_range_give_the_same_rows(tmp_pa
         {"line": 4, "part": 1, "text": "fourth"},
     ]
     assert _rows(case_dir, from_value) == _rows(case_dir, from_file) == expected
-    value_result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": from_value}).model_dump()
-    file_result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": from_file}).model_dump()
+    value_result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": from_value}).model_dump()
+    file_result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": from_file}).model_dump()
     assert value_result["input"] == {
         "artifact_id": COLLECTION,
         "source": "request",
@@ -339,7 +339,7 @@ def test_a_line_over_1024_characters_continues_in_parts_that_join_back_into_the_
     paged: list[str] = []
     cursor = None
     for _ in range(5):
-        page = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(
+        page = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(
             context, {"case_id": CASE_ID, "operation_id": operation_id, "limit": 2, **({"cursor": cursor} if cursor else {})}
         ).model_dump()
         # The default max_value_chars is the part length, so nothing is cut and no warning is raised.
@@ -375,7 +375,7 @@ def test_a_page_of_twenty_parts_with_the_longest_recipe_stays_a_size_a_client_re
     context, _, operation_id, result = _bake(tmp_path, _value(recipe, data))
     assert result.end is AdhocJobEnd.COMPLETED
 
-    page = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    page = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
     size = len(json.dumps(page, ensure_ascii=False))
     print(f"MEASURED page characters: {size} (20 rows of 1024 characters, recipe {body} bytes as JSON)")  # noqa: T201 -- the measurement the report quotes
@@ -1439,7 +1439,7 @@ def test_unavailable_for_a_failed_cyberchef_job_names_its_code_and_none_of_the_t
     context, _case_dir, operation_id, _result_ = _bake(tmp_path, _value([{"op": "XOR", "args": [SECRET_ARG]}], b"abc"))
     tool_error = _status_tool_error(context, operation_id)
     assert tool_error is not None
-    failure = _failure(lambda: adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}))
+    failure = _failure(lambda: adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}))
     error = failure.error_object.model_dump(mode="json")
     assert (error["error_code"], error["details"]["state"], error["details"]["error_code"]) == (
         "E_ADHOC_RESULT_UNAVAILABLE",
@@ -1456,4 +1456,4 @@ def test_unavailable_for_a_failed_cyberchef_job_names_its_code_and_none_of_the_t
     assert "toLowerCase" not in text
     assert "CyberChef rejected the operation" not in text
     assert tool_error not in text
-    assert adhoc_memory._NEXT_STEP["E_TOOL_EXEC_FAILED"] in error["message"]
+    assert adhoc_result._NEXT_STEP["E_TOOL_EXEC_FAILED"] in error["message"]

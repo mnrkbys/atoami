@@ -19,7 +19,7 @@ import pytest
 from atoami.core import adhoc_jobs
 from atoami.core.operation_control import cancel_request_path
 from atoami.core.operation_log import append_operation_accepted, has_operation_entry, record_case_operation
-from atoami.mcp import adhoc_derivation, adhoc_memory, operation_status, operations
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operation_status, operations
 from atoami.mcp.errors import ToolFailure
 from atoami.runners.memory.adhoc import DUMP_PLUGINS, AdhocParamError, build_dump_command, validate_dump_args
 from atoami.runners.memory.inputs import MemoryInputs
@@ -324,7 +324,7 @@ def test_get_adhoc_result_refuses_a_dump_operation(tmp_path: Path, monkeypatch: 
     started = _start(context, _arguments(MEMMAP, {"pid": 4}))
 
     failure = _failure(
-        lambda: _dispatched(adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL, context, {"case_id": CASE_ID, "operation_id": started.operation_id})
+        lambda: _dispatched(adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL, context, {"case_id": CASE_ID, "operation_id": started.operation_id})
     )
 
     assert failure.error_object.error_code == "E_ADHOC_PARAM_INVALID"
@@ -340,7 +340,7 @@ def test_get_adhoc_result_refuses_an_operation_of_another_kind(tmp_path: Path) -
     context, case_dir = _memory_case(tmp_path)
     append_operation_accepted(case_dir=case_dir, case_id=CASE_ID, operation="extract", operation_id="op-extract", actor_username="alice")
 
-    failure = _failure(lambda: _dispatched(adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL, context, {"case_id": CASE_ID, "operation_id": "op-extract"}))
+    failure = _failure(lambda: _dispatched(adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL, context, {"case_id": CASE_ID, "operation_id": "op-extract"}))
 
     assert failure.error_object.error_code == "E_ADHOC_PARAM_INVALID"
     assert failure.error_object.details == {"field": "operation_id", "operation": "extract"}

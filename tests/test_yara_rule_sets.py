@@ -19,7 +19,7 @@ import yaml
 from atoami.config import load_mcp_config
 from atoami.core.adhoc_jobs import job_dir, read_job
 from atoami.core.integrity import sha256_of_file
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.runners.files import file_job, yara_rule_sets, yara_x
 from atoami.runners.memory.adhoc_worker import AdhocJobEnd, run_adhoc_job
 from tests.mcp_evidence_harness import CASE_ID
@@ -87,7 +87,7 @@ def _run(context: McpContext, case_dir: Path, operation_id: str) -> Any:  # noqa
 
 
 def _result(context: McpContext, operation_id: str) -> dict[str, Any]:
-    handler = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler
+    handler = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler
     return handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
 
@@ -370,7 +370,7 @@ def test_a_rule_set_that_does_not_compile_keeps_its_diagnostic_and_paths_on_the_
     assert "sha256" not in read_job(case_dir, operation_id).get("rule_set", {})
     # NRH-001: for a rule set the refusal says the caller cannot fix it, with no diagnostic.
     hint = unavailable_message(context, operation_id, CASE_ID)
-    assert adhoc_memory._NEXT_STEP["E_ADHOC_RULES_INVALID"] in hint
+    assert adhoc_result._NEXT_STEP["E_ADHOC_RULES_INVALID"] in hint
     assert "SECRET-DIAGNOSTIC" not in hint
 
 

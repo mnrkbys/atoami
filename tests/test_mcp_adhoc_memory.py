@@ -32,7 +32,7 @@ from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
 from atoami.core import adhoc_jobs
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
 from atoami.core.operation_log import has_operation_entry, record_case_operation
-from atoami.mcp import adhoc_derivation, adhoc_memory, operations, server
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operations, server
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.operation_status import _read_entries
@@ -178,7 +178,7 @@ def _start(context: McpContext, arguments: dict[str, Any]) -> Any:  # noqa: ANN4
 
 
 def _result(context: McpContext, arguments: dict[str, Any]) -> Any:  # noqa: ANN401
-    return _dispatched(adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL, context, arguments)
+    return _dispatched(adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL, context, arguments)
 
 
 def test_accepted_job_starts_worker_and_records_everything(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -885,7 +885,7 @@ def test_a_cursor_that_is_not_the_start_of_a_row_is_refused(tmp_path: Path, monk
     _finish(context, case_dir, operation_id, rows=[{"pid": n} for n in range(3)])
     size = adhoc_jobs.result_jsonl_path(case_dir, operation_id).stat().st_size
     position = {"end": size, "beyond": size + 10}.get(offset, offset) if isinstance(offset, str) else offset
-    cursor = adhoc_memory._encode_result_cursor(operation_id, position, 0, [])
+    cursor = adhoc_result._encode_result_cursor(operation_id, position, 0, [])
 
     failure = _failure(lambda: _result(context, {"case_id": CASE_ID, "operation_id": operation_id, "cursor": cursor}))
     assert failure.error_object.error_code == "E_QUERY_CURSOR_INVALID"
@@ -937,7 +937,7 @@ def test_a_paged_read_decodes_only_its_page(tmp_path: Path, monkeypatch: pytest.
         decoded.append(text)
         return original_loads(text)
 
-    monkeypatch.setattr(adhoc_memory, "json", SimpleNamespace(loads=counting_loads, dumps=json.dumps))
+    monkeypatch.setattr(adhoc_result, "json", SimpleNamespace(loads=counting_loads, dumps=json.dumps))
     stored = adhoc_jobs.result_jsonl_path(case_dir, operation_id).read_bytes().splitlines(keepends=True)
     offset = sum(len(line) for line in stored[:400])
     page = _result(
@@ -946,7 +946,7 @@ def test_a_paged_read_decodes_only_its_page(tmp_path: Path, monkeypatch: pytest.
             "case_id": CASE_ID,
             "operation_id": operation_id,
             "limit": 1,
-            "cursor": adhoc_memory._encode_result_cursor(operation_id, offset, 400, []),
+            "cursor": adhoc_result._encode_result_cursor(operation_id, offset, 400, []),
         },
     )
     assert ([row["pid"] for row in page.items], page.result_count, page.page.next_cursor is not None) == ([400], 500, True)
@@ -960,13 +960,13 @@ def test_a_result_deleted_mid_fetch_is_reported_deleted(tmp_path: Path, monkeypa
     _spawn_with(monkeypatch, "idle")
     operation_id = _start(context, _arguments()).operation_id
     _finish(context, case_dir, operation_id, rows=[{"pid": 1}])
-    original = adhoc_memory._read_result_page
+    original = adhoc_result._read_result_page
 
     def deleted_page(path: Path, request: Any) -> Any:  # noqa: ANN401 -- forwards the reader's own arguments
         shutil.rmtree(adhoc_jobs.job_dir(case_dir, operation_id))
         return original(path, request)
 
-    monkeypatch.setattr(adhoc_memory, "_read_result_page", deleted_page)
+    monkeypatch.setattr(adhoc_result, "_read_result_page", deleted_page)
     failure = _failure(lambda: _result(context, {"case_id": CASE_ID, "operation_id": operation_id}))
     assert failure.error_object.error_code == "E_ADHOC_RESULT_DELETED"
 
@@ -1311,7 +1311,7 @@ def test_the_tool_enum_is_the_values_of_the_chapters_tables_and_not_the_bundled_
 
 
 def _list(context: McpContext, **arguments: object) -> Any:  # noqa: ANN401
-    return adhoc_memory.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID, **arguments})
+    return adhoc_result.LIST_ADHOC_JOBS_TOOL.handler(context, {"case_id": CASE_ID, **arguments})
 
 
 def _three_jobs(context: McpContext, case_dir: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
@@ -1449,13 +1449,13 @@ def test_list_adhoc_jobs_shows_the_metadata_of_the_state_it_derived(tmp_path: Pa
     context, case_dir = _memory_case(tmp_path)
     _spawn_with(monkeypatch, "idle")
     operation_id = _dispatched(adhoc_memory.START_MEMORY_PLUGIN_TOOL, context, _arguments()).operation_id
-    derive = adhoc_memory.job_state_and_error
+    derive = adhoc_result.job_state_and_error
 
     def finish_then_derive(case_dir_: Path, operation_id_: str) -> tuple[str, str | None] | None:
         _finish(context, case_dir, operation_id, rows=[{"pid": 4}])
         return derive(case_dir_, operation_id_)
 
-    monkeypatch.setattr(adhoc_memory, "job_state_and_error", finish_then_derive)
+    monkeypatch.setattr(adhoc_result, "job_state_and_error", finish_then_derive)
 
     (item,) = _list(context).items
 
@@ -1487,7 +1487,7 @@ def test_a_basis_is_kept_in_the_job_the_acceptance_record_the_log_and_the_result
         assert _access_rows(case_dir)[-1]["args"]["basis"] == basis
         _finish(context, case_dir, result.operation_id, rows=[{"pid": 1}])
         assert _result(context, {"case_id": CASE_ID, "operation_id": result.operation_id}).basis == [
-            adhoc_memory.BasisRow(**entry) for entry in basis
+            adhoc_result.BasisRow(**entry) for entry in basis
         ]
     assert _list(context, limit=1).items[0].basis_count == 16
 
@@ -1598,7 +1598,7 @@ def test_a_late_page_reads_only_its_own_bytes_and_still_knows_its_first_row(tmp_
     first = _result(context, {"case_id": CASE_ID, "operation_id": operation_id, "limit": 100})
     assert (first.page.first_row, len(first.items)) == (0, 100)
     lines = result_file.read_bytes().splitlines(keepends=True)
-    late_cursor = adhoc_memory._encode_result_cursor(operation_id, total - len(lines[-1]), 2999, [])  # noqa: SLF001
+    late_cursor = adhoc_result._encode_result_cursor(operation_id, total - len(lines[-1]), 2999, [])  # noqa: SLF001
 
     read = {"bytes": 0}
     real_open = Path.open
@@ -1738,7 +1738,7 @@ def test_the_result_refuses_a_value_window_out_of_range(
 
 def test_the_result_tool_offers_the_two_arguments() -> None:
     """QVC-013 (the description is checked against 07章 by test_mcp_server)."""
-    assert {"max_value_chars", "value_offset"} <= set(adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.input_schema["properties"])
+    assert {"max_value_chars", "value_offset"} <= set(adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.input_schema["properties"])
 
 
 # --- a job without a result: not ready, or ended without one (AHM-013) -------------------------------------------------
@@ -1854,7 +1854,7 @@ _TABLE_NEXT_STEPS = {
 
 def test_the_implemented_next_steps_are_exactly_the_tables_codes() -> None:
     """NRH-001: removing or adding a code in the implementation is a failure of this test, not a quiet change."""
-    assert set(adhoc_memory._NEXT_STEP) == set(_TABLE_NEXT_STEPS)
+    assert set(adhoc_result._NEXT_STEP) == set(_TABLE_NEXT_STEPS)
 
 
 @pytest.mark.parametrize("code", sorted(_TABLE_NEXT_STEPS))
@@ -1924,7 +1924,7 @@ def test_g11_004_the_state_and_the_next_step_are_separate_sentences(tmp_path: Pa
     operation_id = _start(context, _arguments()).operation_id
     _record(context, case_dir, operation_id, f"{_JOB['operation']}_finish", "E_ADHOC_TIMEOUT", _SECRET_MESSAGE)
     message = unavailable_message(context, operation_id)
-    assert f"ended without a result; the operation is failed. Next step: {adhoc_memory._NEXT_STEP['E_ADHOC_TIMEOUT']}" in message
+    assert f"ended without a result; the operation is failed. Next step: {adhoc_result._NEXT_STEP['E_ADHOC_TIMEOUT']}" in message
 
 
 def test_g11_003_the_analysis_description_mentions_xor_brute_force() -> None:

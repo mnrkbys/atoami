@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from atoami.config import McpAdhocSpeakeasyConfig
 from atoami.core.adhoc_jobs import job_dir, read_job
-from atoami.mcp import adhoc_memory
+from atoami.mcp import adhoc_memory, adhoc_result
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_catalog import ANALYSIS, InputUnit, declaration
 from atoami.runners.files import speakeasy
@@ -421,7 +421,7 @@ def test_one_event_is_one_row_and_a_run_that_ended_on_an_error_has_a_run_error_r
     }
     assert (sleep["run_type"], sleep["calls"], sleep["args"]) == ("thread", 3, "[]")
     assert set(speakeasy_names()) <= set(api)
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(
         context, {"case_id": CASE_ID, "operation_id": operation_id, "where": {"event": "net_traffic"}}
     ).model_dump()
     assert result["tool"]["name"] == "speakeasy"

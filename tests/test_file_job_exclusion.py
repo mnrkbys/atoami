@@ -20,7 +20,7 @@ import yaml
 from atoami.cli import main
 from atoami.core.adhoc_jobs import accept_lock, create_job, job_dir, read_job, result_jsonl_path, update_job
 from atoami.core.integrity import integrity_table_path
-from atoami.mcp import adhoc_cyberchef, adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_cyberchef, adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.evidence_target import open_target
 from atoami.runners.memory.adhoc_worker import run_adhoc_job
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, artifact_entry, extracted_case, give_table, write_files
@@ -545,7 +545,7 @@ def _finished_job(context: McpContext, case_dir: Path, tmp_path: Path, monkeypat
 
 
 def _result(context: McpContext, operation_id: str) -> dict[str, Any]:
-    return adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    return adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
 
 
 @pytest.mark.parametrize(

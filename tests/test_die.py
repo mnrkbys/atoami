@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from atoami.core.adhoc_jobs import job_dir
-from atoami.mcp import adhoc_derivation, adhoc_memory
+from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_catalog import ANALYSIS, InputUnit, declaration
 from atoami.runners.files import die, table
@@ -237,7 +237,7 @@ def test_diec_is_started_as_the_chapter_gives_and_its_output_is_kept(
     assert Path(run["argv"][0]).is_absolute()
     assert Path(run["cwd"]).resolve() == job_dir(case_dir, operation_id).resolve()
     assert json.loads((job_dir(case_dir, operation_id) / "output.json").read_text(encoding="utf-8")) == document
-    result = adhoc_memory.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
+    result = adhoc_result.GET_MEMORY_PLUGIN_RESULT_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id}).model_dump()
     assert result["tool"] == {"id": tool, "name": "Detect It Easy", "version": "9.9.9"}
     assert result["columns"] == table.result_columns(die.COLUMNS[tool])
     assert result["args"] == {}
