@@ -3,7 +3,7 @@
 """BST-028..033: compressed memory images expanded into pstrings, and what their physical offsets change (ADR-0227).
 
 The kdump and AVML files here are built by this module; pstrings and the LeechCore driver are stand-ins. One real hibernation file
-was read by hand (BST-034); real files of AVML and of LZO kdump have not been (docs/design/12-open-issues.md).
+was read by hand (BST-034); a real compressed AVML image was compared with its LiME twin (chapter 12); a real LZO kdump has not been read (docs/design/12-open-issues.md).
 """
 
 from __future__ import annotations
