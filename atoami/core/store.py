@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_serializer
 
-from atoami.atomic_io import atomic_write_json, utc_now
+from atoami.atomic_io import atomic_write_json, read_text_with_retry, utc_now
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -152,7 +152,7 @@ def _read_case_status(path: Path, case_id: str) -> CaseStatus:
     unreadable one.
     """
     try:
-        state = CaseStatus.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        state = CaseStatus.model_validate(json.loads(read_text_with_retry(path, missing_waits=())))
     except (json.JSONDecodeError, ValidationError, TypeError) as exc:
         msg = f"{E_STATUS_CORRUPT}: cannot parse case status: {path}"
         raise CorruptCaseStatusError(msg) from exc

@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 from pydantic import ConfigDict
 
+from atoami.atomic_io import read_text_with_retry
 from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
 from atoami.core.file_stamp import stamp_of
 from atoami.core.integrity import TreeEntry, sha256_of_file, tree_sha256
@@ -671,7 +672,8 @@ def _extract_record(target: EvidenceTarget) -> tuple[str, dict[str, int], dict[s
     if not isinstance(source, str):
         return None
     try:
-        manifest = json.loads((target.case_dir / target.host_id / "extracted" / source / _EXTRACT_MANIFEST).read_text(encoding="utf-8"))
+        record = target.case_dir / target.host_id / "extracted" / source / _EXTRACT_MANIFEST
+        manifest = json.loads(read_text_with_retry(record, missing_waits=()))
         for volume in manifest["volumes"]:
             for derived in volume["derived_artifacts"]:
                 if derived["artifact_id"] == target.artifact_id:

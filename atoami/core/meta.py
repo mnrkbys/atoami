@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from atoami.atomic_io import BRIEF_MISSING_WAIT, read_text_with_retry
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -24,7 +26,7 @@ def load_meta_json(path: Path) -> dict[str, object]:
     """Read a capability's ``_meta.json``; ``{}`` when there is none or it does not hold an object."""
     if not path.exists():
         return {}
-    loaded = json.loads(path.read_text(encoding="utf-8"))
+    loaded = json.loads(read_text_with_retry(path, missing_waits=BRIEF_MISSING_WAIT))
     return loaded if isinstance(loaded, dict) else {}
 
 

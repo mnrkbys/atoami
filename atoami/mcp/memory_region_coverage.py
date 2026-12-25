@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import yaml
 from pydantic import ConfigDict
 
+from atoami.atomic_io import BRIEF_MISSING_WAIT, read_text_with_retry
 from atoami.core.adhoc_jobs import adhoc_dir, read_job
 from atoami.core.case import DUMPED_DIRNAME
 from atoami.mcp.access_log import AccessEventType
@@ -229,7 +230,7 @@ def _header_rows(
 def _registered_dumps(case_dir: Path, host_id: str, artifact_id: str) -> dict[str, tuple[str, str]]:
     """The ``derived_files`` that ``case.yaml`` registers as dumps of this memory image: ``{derived id: (operation id, registered_at)}``."""
     try:
-        manifest = yaml.safe_load((case_dir / "case.yaml").read_text(encoding="utf-8"))
+        manifest = yaml.safe_load(read_text_with_retry(case_dir / "case.yaml", missing_waits=BRIEF_MISSING_WAIT))
     except (OSError, yaml.YAMLError):
         return {}
     found: dict[str, tuple[str, str]] = {}

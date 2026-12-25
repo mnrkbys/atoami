@@ -312,20 +312,23 @@ def _release_own_run_lock(*, case_dir: Path, case_id: str, operation_id: str) ->
         try:
             unlink_with_retry(run_lock_path(case_dir))
         except OSError:
-            logger.warning(
-                "the case lock %s could not be removed; once no operation is running, release it with 'atoami unlock --case-id %s --confirm'",
-                run_lock_path(case_dir),
-                case_id,
-            )
+            _warn_lock_left(case_dir, case_id, "could not be removed, so the case stays locked")
             raise
     elif holder == {}:
         # It may be this operation's, and nothing says so: left in place, and said, so that nobody has to guess why the case stays locked.
-        logger.warning(
-            "the case lock %s could not be read, so it was left in place; once no operation is running, release it with "
-            "'atoami unlock --case-id %s --confirm'",
-            run_lock_path(case_dir),
-            case_id,
-        )
+        _warn_lock_left(case_dir, case_id, "could not be read, so it was left in place and the case may stay locked")
+
+
+def _warn_lock_left(case_dir: Path, case_id: str, what: str) -> None:
+    """Say that the lock is still there, and what the investigator does about it."""
+    logger.warning(
+        "the case lock %s %s. Check with 'atoami status --case-id %s' that no operation is running, "
+        "then release it with 'atoami unlock --case-id %s --confirm'",
+        run_lock_path(case_dir),
+        what,
+        case_id,
+        case_id,
+    )
 
 
 @contextmanager

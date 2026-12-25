@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from atoami.atomic_io import flush_to_disk, read_text_with_retry, replace_with_retry, sync_directory, utc_now
+from atoami.atomic_io import BRIEF_MISSING_WAIT, flush_to_disk, read_text_with_retry, replace_with_retry, sync_directory, utc_now
 from atoami.core.file_stamp import utc_text
 from atoami.core.image_files import entry_key, file_from_key, image_file_set
 from atoami.core.integrity import (
@@ -951,7 +951,7 @@ def read_recorded_case_id(case_manifest_path: Path) -> str | None:
     no recorded identity to compare against.
     """
     try:
-        raw_text = case_manifest_path.read_text(encoding="utf-8")
+        raw_text = read_text_with_retry(case_manifest_path, missing_waits=BRIEF_MISSING_WAIT)
         loaded = load_yaml(raw_text)
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return None

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from atoami.atomic_io import BRIEF_MISSING_WAIT, read_text_with_retry
 from atoami.core.case import require_addressable_case_id, require_artifact_id, require_case_scoped_identifier
 from atoami.mcp.errors import ToolFailure
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
@@ -81,7 +82,7 @@ def _unusable(case_id: str, reason: str) -> ToolFailure:
 def _read_mapping(cases_dir: Path, case_id: str) -> dict[str, Any] | None:
     """Read ``case.yaml`` once, refusing one that names another case. ``None`` means the case is not visible (no ``case.yaml``)."""
     try:
-        text = (cases_dir / case_id / CASE_MANIFEST_NAME).read_text(encoding="utf-8")
+        text = read_text_with_retry(cases_dir / case_id / CASE_MANIFEST_NAME, missing_waits=BRIEF_MISSING_WAIT)
     except (FileNotFoundError, NotADirectoryError):
         return None
     except (OSError, UnicodeDecodeError) as exc:
