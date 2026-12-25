@@ -160,6 +160,32 @@ def stdin_data(args: dict[str, Any]) -> bytes:
     return f"{args.get(_PASSWORD, '')}\n".encode()
 
 
+#: The code page the Windows 7-Zip is made to read a tar's names in: ISO 8859-1, one character for each byte, so that the stored bytes
+#: come back out of the listing. Without it a byte that is no UTF-8 is printed as ``U+EF00`` plus the byte, which a name that really
+#: holds that character cannot be told from (06章「名前の文字コード」).
+BYTE_NAMES_CODE_PAGE: Final = 28591
+
+#: Keys of an item of a listing read with :data:`BYTE_NAMES_CODE_PAGE`: the stored bytes of its name and of its link's target.
+#: 7-Zip's own keys are capitalized.
+_STORED_PATH: Final = b"stored path"
+_STORED_LINK: Final = b"stored link"
+_LINK_KEYS: Final = (b"Symbolic Link", b"Hard Link", b"Copy Link")
+
+#: What the Windows 7-Zip prints for a ``\`` inside a name of a tar: ``/`` there separates, and is printed as ``\``.
+_PRINTED_BACKSLASH: Final = "\uf05c"
+
+
+def stored_bytes(printed: bytes, *, is_path: bool) -> bytes:
+    r"""The stored bytes of a name printed by the Windows 7-Zip under :data:`BYTE_NAMES_CODE_PAGE`.
+
+    A path's separators are printed as ``\`` and its own ``\`` as ``U+F05C``; a link's target is printed as it is stored.
+    """
+    text = printed.decode("utf-8")
+    if is_path:
+        text = text.replace("\\", "/").replace(_PRINTED_BACKSLASH, "\\")
+    return text.encode("latin-1")
+
+
 def build_list_command(executable: Path, archive: Path, *, utc: bool = True, code_page: int | None = None) -> list[str]:
     """``7z l -slt``: one block of ``key = value`` lines per item. The password is not here: it is read from standard input."""
     command = [str(executable), "l", "-slt", "-bd", "-sccUTF-8", "-scsUTF-8"]
@@ -182,8 +208,7 @@ class Wanted:
         """Nothing is remembered between items."""
 
     def take(self, item: dict[bytes, bytes]) -> bool:
-        raw = item.get(b"Path")
-        return (self._default if raw is None else shown_item_name(raw, self._encoding)[0]) in self._paths
+        return (item_name(item, self._encoding)[0] if b"Path" in item else self._default) in self._paths
 
 
 class Children:
@@ -226,6 +251,8 @@ class Listing:
     max_items: int
     #: Which items to keep (an extraction's selection, or none at all for :class:`Children`); ``None`` keeps every one.
     wanted: Wanted | Children | None = None
+    #: The listing is the Windows 7-Zip's of a tar under :data:`BYTE_NAMES_CODE_PAGE`: each item also gets its stored bytes.
+    byte_names: bool = False
     #: The items that are (or would be) kept, those past ``max_items`` included.
     matched: int = 0
     header: dict[bytes, bytes] = field(default_factory=dict)
@@ -290,6 +317,10 @@ class Listing:
     def _end_item(self) -> None:
         if not self._item:
             return
+        if self.byte_names:
+            self._item[_STORED_PATH] = stored_bytes(self._item.get(b"Path", b""), is_path=True)
+            if link := next((self._item[key] for key in _LINK_KEYS if self._item.get(key)), None):
+                self._item[_STORED_LINK] = stored_bytes(link, is_path=False)
         if self.wanted is not None and not self.wanted.take(self._item):
             self._item = {}
             return
@@ -315,6 +346,23 @@ def shown_item_name(raw: bytes, encoding: str | None) -> tuple[str, str | None, 
     """:func:`decode_name` of a name in a listing, with ``/`` between the names of a path on every platform (06章「7-Zip」)."""
     name, path_hex, exact = decode_name(raw, encoding)
     return (name.replace("\\", "/") if _WINDOWS else name), path_hex, exact
+
+
+def item_name(item: dict[bytes, bytes], encoding: str | None) -> tuple[str, str | None, bool]:
+    r""":func:`decode_name` of an item's name: from the stored bytes when the listing gives them, else from the name as printed.
+
+    Stored bytes are read as Linux reads them: ``/`` alone separates, and a ``\`` is part of the name.
+    """
+    if (stored := item.get(_STORED_PATH)) is not None:
+        return decode_name(stored, encoding)
+    return shown_item_name(item[b"Path"], encoding)
+
+
+def _link_name(item: dict[bytes, bytes], encoding: str | None) -> str | None:
+    if (stored := item.get(_STORED_LINK)) is not None:
+        return decode_name(stored, encoding)[0]
+    link = next((item[key] for key in _LINK_KEYS if item.get(key)), None)
+    return shown_item_name(link, encoding)[0] if link else None
 
 
 def decode_name(raw: bytes, encoding: str | None) -> tuple[str, str | None, bool]:
@@ -394,14 +442,15 @@ def records(listing: Listing, *, input_name: str, name_encoding: str | None, loc
     """
     rows = []
     for index, item in enumerate(listing.items):
-        raw = item.get(b"Path") or default_name(input_name).encode("utf-8", "surrogateescape")
-        name, path_hex, _exact = shown_item_name(raw, name_encoding)
+        if item.get(b"Path"):
+            name, path_hex, _exact = item_name(item, name_encoding)
+        else:
+            name, path_hex, _exact = shown_item_name(default_name(input_name).encode("utf-8", "surrogateescape"), name_encoding)
         kind = entry_type(item)
         zoned = zone_known(listing.format, item)
         modified = item.get(b"Modified")
         if local_times is not None and index < len(local_times) and not zoned:
             modified = local_times[index]
-        link = item.get(b"Symbolic Link") or item.get(b"Hard Link") or item.get(b"Copy Link")
         rows.append(
             {
                 "path": name,
@@ -418,7 +467,7 @@ def records(listing: Listing, *, input_name: str, name_encoding: str | None, loc
                 "crc": _text(item.get(b"CRC")),
                 "encrypted": item.get(b"Encrypted") == b"+",
                 "method": _text(item.get(b"Method")),
-                "link_target": shown_item_name(link, name_encoding)[0] if link else None,
+                "link_target": _link_name(item, name_encoding),
             }
         )
     return rows
@@ -488,7 +537,7 @@ def entries(listing: Listing, rows: list[dict[str, Any]], *, name_encoding: str 
         raw = item.get(b"Path")
         crc = item.get(b"CRC", b"")
         known = checks_crc and re.fullmatch(rb"[0-9A-Fa-f]{8}", crc) is not None and (plain_crc or item.get(b"Encrypted") != b"+")
-        exact = raw is None or decode_name(raw, name_encoding)[2]
+        exact = raw is None or item_name(item, name_encoding)[2]
         result.append(Entry(raw, record["path"], exact, record["type"], record["size"], int(crc, 16) if known else None, record))
     return result
 
