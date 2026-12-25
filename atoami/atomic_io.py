@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import uuid
 from datetime import UTC, datetime
@@ -23,10 +24,15 @@ if TYPE_CHECKING:
 
 # On Windows the rename fails with PermissionError (WinError 5 / 32) while another
 # handle on the target is still open - typically an antivirus or indexer scanning the
-# file we just wrote. The window is very short, so a few quick retries clear it.
-# POSIX rename does not exhibit this, where the loop simply never retries.
-_REPLACE_ATTEMPTS = 5
-_REPLACE_BACKOFF_SECONDS = 0.02
+# file we just wrote, or a reader of it. Such a hold can last longer than a few tens of
+# milliseconds, so Windows waits about two seconds in all before it gives up; an error
+# that waiting cannot clear (a read-only target) is reported that much later. POSIX
+# rename does not fail this way, and a PermissionError there is kept to 0.2 seconds.
+_WINDOWS_DELAYS = (0.02, 0.04, 0.08, 0.16, *(0.2,) * 8)
+_POSIX_DELAYS = (0.02, 0.04, 0.06, 0.08)
+#: On Windows a reader can also find no file for a moment while the file is being replaced. A file that is really missing
+#: is reported this many delays (0.3 seconds) later.
+_WINDOWS_MISSING_RETRIES = 4
 
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
@@ -87,26 +93,33 @@ def sync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
+def _retry_delays() -> tuple[float, ...]:
+    return _WINDOWS_DELAYS if sys.platform == "win32" else _POSIX_DELAYS
+
+
 def read_text_with_retry(path: Path) -> str:
-    """Read a UTF-8 file that :func:`replace_with_retry` rewrites: Windows can refuse the open while it is being replaced."""
-    for attempt in range(_REPLACE_ATTEMPTS - 1):
+    """Read a UTF-8 file that :func:`replace_with_retry` rewrites: Windows can refuse, or not find, it while it is being replaced."""
+    for attempt, delay in enumerate(_retry_delays()):
         try:
             return path.read_text(encoding="utf-8")
         except PermissionError:
-            time.sleep(_REPLACE_BACKOFF_SECONDS * (attempt + 1))
+            time.sleep(delay)
+        except FileNotFoundError:
+            if sys.platform != "win32" or attempt >= _WINDOWS_MISSING_RETRIES:
+                raise
+            time.sleep(delay)
     return path.read_text(encoding="utf-8")
 
 
 def replace_with_retry(tmp_path: Path, path: Path) -> None:
-    for attempt in range(_REPLACE_ATTEMPTS):
+    for delay in _retry_delays():
         try:
             tmp_path.replace(path)
         except PermissionError:
-            if attempt == _REPLACE_ATTEMPTS - 1:
-                raise
-            time.sleep(_REPLACE_BACKOFF_SECONDS * (attempt + 1))
+            time.sleep(delay)
         else:
             return
+    tmp_path.replace(path)
 
 
 def atomic_write_json_array(path: Path, items: Iterable[Any]) -> None:
