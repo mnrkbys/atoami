@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import sys
 from pathlib import Path
@@ -335,7 +336,7 @@ def test_a_damaged_row_of_the_manifest_never_replaces_the_error_or_becomes_a_can
 
 
 def test_a_root_that_cannot_be_resolved_costs_only_its_own_candidacy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Python 3.12's ``Path.resolve`` raises ``RuntimeError`` for a loop of links; the other candidates and the error survive (ADR-0269)."""
+    """An artifact whose root cannot be examined is no candidate; the other candidates and the error survive (ADR-0269)."""
     asked, loop, holder = tmp_path / "asked", tmp_path / "loop", tmp_path / "holder"
     for root in (asked, loop, holder):
         root.mkdir()
@@ -351,8 +352,7 @@ def test_a_root_that_cannot_be_resolved_costs_only_its_own_candidacy(tmp_path: P
 
     def _root(entry: dict[str, Any], *args: Any, **kwargs: Any) -> Path:  # noqa: ANN401 -- the wrapped function's own signature
         if entry["artifact_id"] == "a-002":
-            msg = "Symlink loop from 'loop'"
-            raise RuntimeError(msg)
+            raise OSError(errno.ELOOP, "Too many levels of symbolic links")
         return real(entry, *args, **kwargs)
 
     monkeypatch.setattr(evidence_target, "_artifact_root", _root)

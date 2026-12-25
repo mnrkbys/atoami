@@ -245,8 +245,8 @@ def test_the_environment_check_is_a_dry_run_of_the_sync_install_performs(monkeyp
 def test_an_environment_without_wheels_names_itself_in_the_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _Run(monkeypatch, returncode=1, stderr="error: no wheels with a matching platform tag")
 
-    with pytest.raises(RuntimeError, match=r"^E_SETUP_DOWNLOAD_FAILED: .* on x86_64-pc-windows-msvc with Python 3\.12: error: no wheels"):
-        uv_module.check_environment("uv", Path("req.txt"), platform="x86_64-pc-windows-msvc", python_version="3.12")
+    with pytest.raises(RuntimeError, match=r"^E_SETUP_DOWNLOAD_FAILED: .* on x86_64-pc-windows-msvc with Python 3\.13: error: no wheels"):
+        uv_module.check_environment("uv", Path("req.txt"), platform="x86_64-pc-windows-msvc", python_version="3.13")
 
 
 def test_the_venv_is_created_and_synced_without_config_for_the_running_python(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -331,7 +331,7 @@ def test_pin_writes_the_resolved_file_after_checking_every_platform_and_python(t
 
     assert uv.compiled_for == [["volatility3", "pycryptodome<4", "yara-python", "capstone"]]
     assert sorted(uv.checks) == sorted((platform, version) for platform in uv_module.PIN_PLATFORMS for version in uv_module.PYTHON_VERSIONS)
-    assert len(uv.checks) == 6
+    assert len(uv.checks) == 3
     assert requirements_path.read_text(encoding="utf-8") == HEADER + uv.body
     assert report.written  # type: ignore[attr-defined]
     assert {(result.tool, result.status) for result in report.results} == {("volatility3", "added")}  # type: ignore[attr-defined]

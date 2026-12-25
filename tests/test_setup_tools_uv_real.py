@@ -172,10 +172,10 @@ def test_the_environment_check_follows_the_wheels_platform_tag(env: _Env, tmp_pa
     requirements = tmp_path / "req.txt"
     requirements.write_text(requirement("probe", "1.0.0", digest), encoding="utf-8")
 
-    uv_module.check_environment(env.uv, requirements, platform="x86_64-unknown-linux-gnu", python_version="3.12")
+    uv_module.check_environment(env.uv, requirements, platform="x86_64-unknown-linux-gnu", python_version="3.13")
     for platform in ("x86_64-pc-windows-msvc", "aarch64-unknown-linux-gnu"):
-        with pytest.raises(RuntimeError, match=rf"^E_SETUP_DOWNLOAD_FAILED: .* on {platform} with Python 3\.12"):
-            uv_module.check_environment(env.uv, requirements, platform=platform, python_version="3.12")
+        with pytest.raises(RuntimeError, match=rf"^E_SETUP_DOWNLOAD_FAILED: .* on {platform} with Python 3\.13"):
+            uv_module.check_environment(env.uv, requirements, platform=platform, python_version="3.13")
 
 
 def test_a_package_installed_in_the_checking_environment_cannot_hide_a_missing_wheel(
@@ -190,7 +190,7 @@ def test_a_package_installed_in_the_checking_environment_cannot_hide_a_missing_w
     requirements.write_text(requirement("probe", "1.0.0", digest), encoding="utf-8")
 
     with pytest.raises(RuntimeError, match=r"^E_SETUP_DOWNLOAD_FAILED: .* on x86_64-pc-windows-msvc"):
-        uv_module.check_environment(env.uv, requirements, platform="x86_64-pc-windows-msvc", python_version="3.12")
+        uv_module.check_environment(env.uv, requirements, platform="x86_64-pc-windows-msvc", python_version="3.13")
 
 
 # ---------------------------------------------------------------------------

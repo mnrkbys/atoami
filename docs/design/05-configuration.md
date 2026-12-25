@@ -249,7 +249,7 @@ EZ Toolsの`<Tool>.zip`は、lockのSHA-256ではなく、展開した実行フ�
 `config/volatility3-requirements.txt`は、`volatility3`のvenvへ導入するPythonパッケージの版とハッシュを固定する。pipの標準の要件ファイル形式（`<名前>==<版>`と、そのwheelごとの`--hash=sha256:<64桁の小文字16進>`）で、リポジトリへコミットする生成ファイルであり、`setup-tools pin --tool volatility3`だけが書く（11章）。先頭に「生成ファイルであり、手で編集せず`setup-tools pin`で更新する」旨のコメントを置く。lockとは別のファイルにするのは、パッケージが取得物の`url`・`sha256`の形に合わず、pipとuvがそのまま読めるファイルが固定の正本として最も単純なためである。判断の経緯はADR-0045。
 
 - 入力は`setup-tools.yaml`の`volatility3.pip_package`と`extra_pip_packages`である。`pin`はこれらとその依存のすべてを版つきで解決し、全パッケージを`--hash`付きで書く。`linux_symbols_url`は用いない（シンボルは取得しない）
-- 1つのファイルが、Windows x64・Linux x86_64・Linux aarch64と、Python 3.12・3.13（`pyproject.toml`の`requires-python`が許す版）のすべてで導入できなければならない。環境によって版が異なるパッケージは環境マーカー（`; sys_platform == ...`）で分けて書く
+- 1つのファイルが、Windows x64・Linux x86_64・Linux aarch64と、Python 3.13（`pyproject.toml`の`requires-python`が許す版）のすべてで導入できなければならない。環境によって版が異なるパッケージは環境マーカー（`; sys_platform == ...`）で分けて書く
 - 導入は**wheelだけ**で行う。ソース配布物は導入時にビルドのコードを実行するため用いない。wheelが無い環境があれば`pin`は失敗する（11章「`setup-tools pin`」）
 - `install`・`update`は、要件ファイルが無ければ`E_SETUP_NOT_PINNED`、次のいずれかに当たれば`E_SETUP_CONFIG_INVALID`とする。`==`で版を固定していない要件／`--hash=sha256:`を持たない要件／要件以外の行（`-r`・`--index-url`・`--find-links`・URL・パスなどのオプションと参照）／64桁の小文字16進でない`sha256`。判定は導入の前に行い、venvと`config/tools.yaml`は変化しない。`# via ...`などのコメントは読み捨てる
 - パスは`--volatility3-requirements`（既定`config/volatility3-requirements.txt`）で変えられる
@@ -260,7 +260,7 @@ EZ Toolsの`<Tool>.zip`は、lockのSHA-256ではなく、展開した実行フ�
 
 - 入力は`setup-tools.yaml`の`speakeasy.pip_package`（`speakeasy-emulator`）である
 - **`lznt1`だけはソース配布物を許す。** `lznt1`（speakeasyの依存。LZNT1の展開。0.2は`setup.py`と1つのモジュールだけのsetuptoolsの配布物）はwheelを配布していないため、そのソース配布物をハッシュで固定し、導入ではこのパッケージだけのビルドを許す。**ビルドの依存も固定する。** `pin`はビルドに使う`setuptools`をwheelとして要件ファイルに版とハッシュで書き、導入はビルドの隔離をせず（隔離したビルドは、ビルドの依存を固定されていない版で別に取得するため）、要件ファイルで導入したvenvの`setuptools`でビルドする。要件ファイルに無いビルドの依存を要するソース配布物は、`pin`が失敗し、`install`・`update`は受け付けない。**`pin`もビルドをしない。** ソース配布物の例外は、レビューした特定の配布物に結び付ける。`setup-tools.yaml`の`speakeasy.sdist_packages`は、パッケージの名前・版・ソース配布物のsha256の組を持つ（固定した版では`lznt1`・`0.2`・`fdc59b57d462003038d572b17e165aa3c8f91a33df68948a344969a2896bc2ea`。0.2の`setup.py`は依存を宣言していないことをレビューで確かめた。`PKG-INFO`はMetadata-Version 1.0で、メタデータからは依存が静的に空だと判断できないため、メタデータではなくこのレビューを根拠にする）。`pin`は次の順で解決する: (1) 他のパッケージをwheelだけで解決する。そのとき、許したパッケージを依存の解決から外す上書き（uvの`--override`で、その要件を満たさない環境マーカーを付けたもの）を渡し、ビルドを伴う解決をしない。(2) 解決した各パッケージの、要件ファイルに書くwheel（ソース配布物のハッシュは除く。パッケージ索引の一覧でハッシュを突き合わせ、そのファイルのメタデータ文書、無ければwheelそのものを、ハッシュを確かめて読む）の`Requires-Dist`のうち、`pin`が対象にする環境（Windows x64・Linux x86_64・Linux aarch64、Python 3.12・3.13）の少なくとも1つでマーカーが成り立つものが許したパッケージを要求していれば、その版の指定が`sdist_packages`の版を受け入れることを確かめる（speakeasy 2.1.0は`lznt1>=0.2`）。受け入れなければ失敗する。(3) 許したパッケージを、`sdist_packages`の版とsha256で要件ファイルに書く。取得したソース配布物のsha256が`sdist_packages`と違えば失敗する。名前・版・sha256のどれかが違うソース配布物は、`pin`も`install`・`update`も受け付けない（`E_SETUP_CONFIG_INVALID`）
-- 1つのファイルが、Windows x64・Linux x86_64と、Python 3.12・3.13で導入できなければならない。Linux aarch64は、Unicornのwheelが`pin`で解決できる場合に限る（解決できなければ、その環境を要件ファイルの見出しの行`# Unsupported environments: <環境>`に記し、その環境での`install`は何も変えずに`E_SETUP_UNSUPPORTED_PLATFORM`とする。他の環境が解決できなければ`pin`は失敗する）
+- 1つのファイルが、Windows x64・Linux x86_64と、Python 3.13で導入できなければならない。Linux aarch64は、Unicornのwheelが`pin`で解決できる場合に限る（解決できなければ、その環境を要件ファイルの見出しの行`# Unsupported environments: <環境>`に記し、その環境での`install`は何も変えずに`E_SETUP_UNSUPPORTED_PLATFORM`とする。他の環境が解決できなければ`pin`は失敗する）
 - パスは`--speakeasy-requirements`（既定`config/speakeasy-requirements.txt`）で変えられる
 - speakeasyとUnicorn（GPL-2.0）は本パッケージのプロセスへimportしない。MCPのワーカーがvenvの`speakeasy`をargvリストで起動する
 

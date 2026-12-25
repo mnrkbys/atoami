@@ -148,7 +148,7 @@ def _require_inside_case(case_dir: Path, *paths: Path) -> None:
         try:
             path.resolve().relative_to(root)
             require_links_followable(case_dir, path)
-        except (ValueError, OSError, RuntimeError) as exc:  # RuntimeError: Python 3.12's resolve() on a circular link
+        except (ValueError, OSError) as exc:
             msg = f"E_CASE_SCHEMA_INVALID: {path} resolves outside the case {case_dir}"
             raise ValueError(msg) from exc
 

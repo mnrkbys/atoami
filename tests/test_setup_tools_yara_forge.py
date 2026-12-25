@@ -432,7 +432,7 @@ def test_a_relative_record_under_a_linked_root_is_the_installed_release(tmp_path
 
 @pytest.mark.skipif(os.name == "nt", reason="making a symbolic link needs a privilege on Windows")
 def test_a_record_that_leads_through_a_loop_of_links_does_not_fail_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """YRS-021: a stale record under a loop (``Path.resolve`` raises for it on Python 3.12) is just not the release before."""
+    """YRS-021: a stale record under a loop of links is just not the release before."""
     _Upstream(monkeypatch)
     loop = tmp_path / "loop"
     loop.symlink_to(loop)

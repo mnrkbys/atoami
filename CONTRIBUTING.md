@@ -3,7 +3,7 @@
 We do not accept issues or pull requests during the alpha. Report vulnerabilities
 privately as described in the [security policy](SECURITY.md).
 
-Use Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/). From the repository root, run
+Use Python 3.13 and [uv](https://docs.astral.sh/uv/). From the repository root, run
 `uv sync`. See the [installation instructions](README.md#getting-started) for external tools.
 
 ## Check a change

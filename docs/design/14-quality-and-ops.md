@@ -1617,7 +1617,7 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 | STL-034 | `pin`は、GitHubの`digest`・Microsoftの公開するSHA-512と計算値が食い違う場合に`E_SETUP_DIGEST_MISMATCH`で止まり、lockを変えない。公開値が無い配布物（Drive）は突き合わせずに固定できる。EZ Toolsの`<Tool>.zip`はSHA-256を計算せず、署名で検証する（STL-050） |
 | STL-035 | `eztools`は両実行環境で`Get-ZimmermanTools`・PowerShell・`dotnet-install.sh`を実行せず、Windowsは5つの`.exe`を、Linuxは5つの`.dll`と`tools.dotnet`を1回の更新で記録する。ランタイムのtarballと`<Tool>.zip`は、絶対パス・`..`・展開先の外を指すリンクを含む場合に拒否する。Linuxで、より新しいランタイム（例: 10.0.14）が配置済みのところへlockが古い版（10.0.13）を指して導入すると、`dotnet/host/fxr/`と`dotnet/shared/Microsoft.NETCore.App/`にはlockの版だけが残り、旧版のファイルは残らない。旧版の`RECmd/Plugins/`のDLLも残らない。`dotnet/`または`RECmd/`の除去が失敗した場合は、展開もRECmdの実行も記録も行わず`E_SETUP_INSTALL_FAILED`で止まり、ルートと`config/tools.yaml`が実行前の内容へ戻る |
 | STL-036 | `hayabusa`の`results[].details`に、`update-rules`が入れたルールのコミットが`rules_commit`として現れる。読み取れない場合は`rules_commit`を省き、導入は成功する |
-| STL-037 | `pin --tool volatility3`は、`pip_package`・`extra_pip_packages`から`uv pip compile --universal --generate-hashes --only-binary :all:`で要件ファイルを生成し、Windows x64・Linux x86_64・Linux aarch64とPython 3.12・3.13の6通りのすべてを`uv pip sync --dry-run --require-hashes --only-binary :all:`で確かめる。1つでもwheelだけで導入できなければ`E_SETUP_DOWNLOAD_FAILED`で止まり、要件ファイルが変化しない。確かめるPythonの版は`pyproject.toml`の`requires-python`が許す版と一致する |
+| STL-037 | `pin --tool volatility3`は、`pip_package`・`extra_pip_packages`から`uv pip compile --universal --generate-hashes --only-binary :all:`で要件ファイルを生成し、Windows x64・Linux x86_64・Linux aarch64とPython 3.13の3通りのすべてを`uv pip sync --dry-run --require-hashes --only-binary :all:`で確かめる。1つでもwheelだけで導入できなければ`E_SETUP_DOWNLOAD_FAILED`で止まり、要件ファイルが変化しない。確かめるPythonの版は`pyproject.toml`の`requires-python`が許す版と一致する |
 | STL-038 | `pin`は要件ファイルを1回の置き換えで書き、失敗時は1バイトも変えず一時ファイルが残らない。`--check`は書かず作らず、パッケージごとの`added` / `updated` / `unchanged` / `removed`を示す。`--all`は`volatility3`を含み、`uv`が無ければ何かを取得する前に`E_SETUP_UV_NOT_FOUND`で止まる |
 | STL-039 | `install`・`update`は、`uv venv`で作ったvenvへ`uv pip sync --require-hashes --only-binary :all:`で要件ファイルどおりに導入し、pipを用いない。既存のvenvは作り直さず再利用し、`vol`を`tools.volatility3`へ記録する |
 | STL-040 | 要件ファイルが無ければ`E_SETUP_NOT_PINNED`、不正（版を固定しない要件・`--hash`の無い要件・オプションやURLの行・不正な`sha256`）なら`E_SETUP_CONFIG_INVALID`で、venvに触れる前に止まり、既存のvenvと`config/tools.yaml`が変化しない |
@@ -1679,7 +1679,7 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 - **STL-014は巻き戻しの削除失敗を強制する。** 初回導入の取り除きは、旧配置の復元（STL-006）と別経路であり、削除が成功する経路（STL-011の自己管理ルート版）からも導けない。元の失敗がそのまま送出されること、残った配置の場所が付記されること、当該ツールの`tools.*`が記録されないことを確認する。版付き配置と自己管理ルートで報告の有無が食い違わないことが要点である
 - 実際のダウンロード・インストーラー実行は行わず、取得層とサブプロセス起動を差し替える。STL-015のOS判定の差し替えにより、`eztools`のWindows経路もLinux上で検証できる
 - **STL-026・STL-027は、lockの対象の5ツール（`volatility3`は要件ファイル）で「一度成功させてから、取得物を変えて2回目を失敗させる」構成にする。** 展開より前に止まることは、展開と実行の呼び出しを記録する差し替え（スパイ）で直接確かめる。既存の配置と`config/tools.yaml`の全体一致（STL-011と同じ比較）と、staging・複製・一時ファイルの残留が無いことは巻き戻しでも成り立つため、これだけでは展開が試みられなかったことの証明にならない。`eztools`は複数の取得物のうち最後の1つだけを不一致にする。ツールごとに1件ずつ検証し、1つのツールで通ったことを他のツールに当てはめない
-- **STL-037は`uv`の呼び出しを差し替え、6通りの確認が実際に1回ずつ呼ばれることを記録で確かめる。** 1つの組み合わせを失敗させ、要件ファイルが変化しないことを全体一致で確かめる。Pythonの版の一致は`pyproject.toml`を読んで確かめる
+- **STL-037は`uv`の呼び出しを差し替え、3通りの確認が実際に1回ずつ呼ばれることを記録で確かめる。** 1つの組み合わせを失敗させ、要件ファイルが変化しないことを全体一致で確かめる。Pythonの版の一致は`pyproject.toml`を読んで確かめる
 - **STL-044は実際の`uv`で確かめる。** ネットワークを使わず、ローカルの`--find-links`・`UV_NO_INDEX`・`UV_OFFLINE`・専用のキャッシュで足りる小さなwheelを作る。`uv`が無い環境では実行しない。コマンドラインの記録だけでは、入れ直しと検証の保証は確かめられない
 - **STL-041の不一致は`uv`が実際に出す文面（`Hash mismatch for ...`）で判定できることを、その文面を返す差し替えで確かめる。** 判定できない失敗が`E_SETUP_INSTALL_FAILED`になることも別に確かめる。venvの復元は、同期が一部を書いてから失敗する差し替えで確かめる
 - STL-029は取得層を差し替えて、照合の後に取得元の内容を変える。照合後に取り直す実装は、変えた内容を展開して失敗する

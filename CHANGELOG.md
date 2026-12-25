@@ -15,6 +15,9 @@ to get the change below.
 
 ### Changed
 
+- **Breaking:** Python 3.13 is required; 3.12 is no longer supported. Run `uv sync`, which
+  makes the environment again with 3.13
+  ([ADR-0278](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0278-support-python-3-13-only.md)).
 - The `forensic-triage` skill saves each requested report in the case by default, so a
   new conversation can read it. Individual questions and follow-up answers are not saved
   unless you ask for a detailed record. The first line of the final answer says whether

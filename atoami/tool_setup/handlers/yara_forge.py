@@ -78,8 +78,7 @@ def is_release(directory: Path) -> bool:
 
 def _is_release_under(directory: Path, root: Path) -> bool:
     """Whether ``directory`` is a release directly under ``root``; one under another root is not looked at."""
-    # `os.path.realpath`, not `Path.resolve`: on Python 3.12 the latter raises `RuntimeError` for a loop of links, and a stale
-    # record may lead through one.
+    # A stale record may lead through a loop of links, which a non-strict `os.path.realpath` does not raise for.
     return Path(os.path.realpath(directory.parent)) == Path(os.path.realpath(root)) and is_release(directory)
 
 

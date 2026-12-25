@@ -62,7 +62,7 @@ class _SubstituteDenial:
             return REAL_LISTDIR(path)  # type: ignore[call-overload]
 
         monkeypatch.setattr(Path, "open", open_)
-        # Python 3.12's ``Path.iterdir`` lists with ``os.listdir``, 3.13's with ``os.scandir``.
+        # ``Path.iterdir`` lists with ``os.scandir``; other readers of a directory use ``os.listdir``.
         monkeypatch.setattr(os, "listdir", listdir)
         monkeypatch.setattr(os, "scandir", scandir)
         # Python 3.13's glob keeps the ``os.scandir`` it was imported with, so ``Path.glob`` and ``rglob`` need their own.

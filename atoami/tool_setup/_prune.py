@@ -43,7 +43,7 @@ def _record_points_into(config_path: Path, key: str, tool_dir: Path) -> bool:
     """
     try:
         recorded = load_tool_path(config_path, key, missing_error="not recorded")
-        # `os.path.realpath`, not `Path.resolve`: on Python 3.12 the latter raises `RuntimeError` for a loop of links.
+        # `os.path.realpath` returns a path for a loop of links too, where it does not raise.
         root = os.path.realpath(tool_dir)
         target = Path(os.path.realpath(recorded))
         return any(
