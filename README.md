@@ -109,6 +109,11 @@ handles, and may quarantine them.
   that tool's folder under `tools/` (tools that setup installs together, such as
   the EZ Tools, share one), for a Python package run
   `uv cache clean <package>`, and install it again.
+- **YARA scans.** A scan writes the compiled rules into its job folder under
+  `cases_dir`, where Defender has quarantined those of the `forge-core` rule set.
+  The scan then fails with `E_TOOL_EXEC_FAILED` and names antivirus software as a
+  possible cause. In the same test `forge-extended` and `forge-full` ran without an
+  exclusion.
 - **Evidence.** Evidence can contain real malware. If a copy of it is
   quarantined or removed, AtoAmi reports `E_INPUT_HASH_MISMATCH` or cannot read
   the file.
@@ -122,6 +127,27 @@ handles, and may quarantine them.
   turn off every protection feature, so detections can still happen. Remove the
   exclusion when you finish. We do not recommend exclusions on a computer you
   use for daily work.
+
+  On a dedicated analysis machine or an isolated VM, use PowerShell as an
+  administrator, with your `cases_dir` in place of the example path. Before the
+  analysis, list the current exclusions, and add the folder if it is not there:
+
+  ```powershell
+  (Get-MpPreference).ExclusionPath
+  ```
+
+  ```powershell
+  Add-MpPreference -ExclusionPath "D:\atoami-cases"
+  ```
+
+  When you have finished the analysis, remove the exclusion if you added it here:
+
+  ```powershell
+  Remove-MpPreference -ExclusionPath "D:\atoami-cases"
+  ```
+
+  On a computer managed by an organization, a policy may block the change; ask its
+  administrator instead of working around it.
 
 See [where to put the case directory on Windows](docs/design/04-case-artifact-management.md#windowsでのケースディレクトリの置き場所)
 (in Japanese).
