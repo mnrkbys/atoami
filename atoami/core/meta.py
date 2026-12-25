@@ -24,9 +24,13 @@ NORMALIZED_DB_FILENAME = "normalized.sqlite"
 
 def load_meta_json(path: Path) -> dict[str, object]:
     """Read a capability's ``_meta.json``; ``{}`` when there is none or it does not hold an object."""
-    if not path.exists():
+    # Read without asking ``exists()`` first: that one look can fall on a replacement. A capability that was never analyzed has
+    # no directory, and discovery asks after every one of them, so only a file missing from an existing directory is waited for.
+    try:
+        text = read_text_with_retry(path, missing_waits=BRIEF_MISSING_WAIT if path.parent.is_dir() else ())
+    except (FileNotFoundError, NotADirectoryError):
         return {}
-    loaded = json.loads(read_text_with_retry(path, missing_waits=BRIEF_MISSING_WAIT))
+    loaded = json.loads(text)
     return loaded if isinstance(loaded, dict) else {}
 
 

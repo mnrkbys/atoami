@@ -62,6 +62,20 @@ def describe_lock_holder(holder: Mapping[str, Any]) -> str:
     return ", ".join(known) if known else "holder unknown"
 
 
+def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
+    """Remove ``run.lock`` while it still records what ``checked`` holds; ``False`` when another lock has taken its place."""
+
+    def still_the_one() -> bool | None:
+        holder = read_lock_holder(case_dir)
+        if holder == checked:
+            return True
+        if holder is None:
+            return True  # nothing there to remove, which the removal itself answers
+        return None if not holder else False
+
+    return unlink_with_retry(run_lock_path(case_dir), still_the_one=still_the_one)
+
+
 def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
     """Remove the lock file and return what it recorded, or None when unlocked.
 
@@ -73,7 +87,9 @@ def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
     holder = read_lock_holder(case_dir)
     if holder is None:
         return None
-    unlink_with_retry(run_lock_path(case_dir))
+    if not _remove_lock(case_dir, holder):
+        msg = "E_STATE_CONFLICT_RUNNING: the case lock was taken by another operation while it was being released; nothing was removed"
+        raise RuntimeError(msg)
     return holder
 
 
@@ -231,7 +247,8 @@ def release_reservation(*, case_dir: Path, operation_id: str) -> bool:
     holder = read_lock_holder(case_dir)
     if holder is None or holder.get("state") != "reserved" or holder.get("operation_id") != operation_id:
         return False
-    unlink_with_retry(run_lock_path(case_dir))
+    if not _remove_lock(case_dir, holder):
+        return False
     # After the lock, not before. A ``cancel`` that read this reservation may still be
     # between that read and its write, and is entitled to file the request until the
     # lock is gone, so a withdrawal taken first can miss one filed a moment later.
@@ -310,7 +327,7 @@ def _release_own_run_lock(*, case_dir: Path, case_id: str, operation_id: str) ->
     holder = read_lock_holder(case_dir)
     if holder is not None and holder.get("operation_id") == operation_id:
         try:
-            unlink_with_retry(run_lock_path(case_dir))
+            _remove_lock(case_dir, holder)
         except OSError:
             _warn_lock_left(case_dir, case_id, "could not be removed, so the case stays locked")
             raise

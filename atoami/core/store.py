@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_serializer
 
-from atoami.atomic_io import atomic_write_json, read_text_with_retry, utc_now
+from atoami.atomic_io import BRIEF_MISSING_WAIT, atomic_write_json, read_text_with_retry, utc_now
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -152,7 +152,7 @@ def _read_case_status(path: Path, case_id: str) -> CaseStatus:
     unreadable one.
     """
     try:
-        state = CaseStatus.model_validate(json.loads(read_text_with_retry(path, missing_waits=())))
+        state = CaseStatus.model_validate(json.loads(read_text_with_retry(path, missing_waits=BRIEF_MISSING_WAIT)))
     except (json.JSONDecodeError, ValidationError, TypeError) as exc:
         msg = f"{E_STATUS_CORRUPT}: cannot parse case status: {path}"
         raise CorruptCaseStatusError(msg) from exc
@@ -173,10 +173,11 @@ def load_case_status(case_dir: Path, case_id: str) -> CaseStatus:
     (docs/design/09-result-store.md).
     """
     path = status_json_path(case_dir)
-    if not path.exists():
+    # No ``exists()`` first: that one look can fall on a replacement and answer "not run" over recorded results.
+    try:
+        return _read_case_status(path, case_id)
+    except (FileNotFoundError, NotADirectoryError):
         return default_case_status(case_id)
-
-    return _read_case_status(path, case_id)
 
 
 def quarantine_corrupt_case_status(case_dir: Path, case_id: str) -> Path | None:

@@ -138,3 +138,60 @@ def test_an_absent_job_is_answered_at_once(tmp_path: Path, monkeypatch: pytest.M
 
     assert adhoc_jobs.read_job(tmp_path, "op-none") is None
     assert waits == []
+
+
+@pytest.mark.parametrize(("directory", "slept"), [(True, [0.02]), (False, [])])
+def test_a_metadata_file_is_looked_for_again_only_where_its_capability_has_a_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, directory: bool, slept: list[float]
+) -> None:
+    """Discovery asks after every capability of every artifact, so one that was never analyzed must not cost a wait."""
+    capability_dir = tmp_path / "event_timeline"
+    if directory:
+        capability_dir.mkdir()
+    waits: list[float] = []
+    monkeypatch.setattr(atomic_io.time, "sleep", waits.append)
+    monkeypatch.setattr(atomic_io.sys, "platform", "win32")
+
+    assert meta.load_meta_json(capability_dir / "_meta.json") == {}
+    assert waits == slept
+
+
+@pytest.mark.parametrize("name", ["_meta.json", "status.json"])
+def test_a_file_that_one_look_does_not_find_is_read_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Neither reader asks ``exists()`` first: that one look could fall on the replacement and answer "nothing recorded"."""
+    if name == "_meta.json":
+        _json(tmp_path / name, {"runners": []})
+
+        def read() -> object:
+            return meta.load_meta_json(tmp_path / name)
+
+        expected: object = {"runners": []}
+    else:
+        status = store.default_case_status("IR-1").model_dump(mode="json")
+        status["warnings"] = ["recorded"]
+        _json(tmp_path / name, status)
+
+        def read() -> object:
+            return store.load_case_status(tmp_path, "IR-1").warnings
+
+        expected = ["recorded"]
+    monkeypatch.setattr(atomic_io.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(atomic_io.sys, "platform", "win32")
+    real_read, real_exists = Path.read_text, Path.exists
+    missed: list[str] = []
+
+    def not_found_once(self: Path) -> bool:
+        if self.name == name and not missed:
+            missed.append("looked")
+            return True
+        return False
+
+    def read_text(self: Path, *args: object, **kwargs: object) -> str:
+        if not_found_once(self):
+            raise FileNotFoundError
+        return real_read(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(Path, "exists", lambda self, **kwargs: False if not_found_once(self) else real_exists(self, **kwargs))
+
+    assert read() == expected

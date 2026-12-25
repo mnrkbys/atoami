@@ -117,3 +117,62 @@ def test_no_lock_is_answered_after_one_short_wait_on_windows_and_at_once_elsewhe
 
     assert run_lock.read_lock_holder(tmp_path) is None
     assert waits == slept
+
+
+def _replace_the_lock_during_the_first_wait(case_dir: Path, monkeypatch: pytest.MonkeyPatch, take: Callable[[], None]) -> None:
+    """Refuse the next removal, and let another process drop the lock and ``take`` a new one while the remover waits."""
+    _fail_on_the_lock(monkeypatch, "unlink", 1)
+
+    def another_process(_seconds: float) -> None:
+        monkeypatch.setattr(atomic_io.time, "sleep", lambda _later: None)
+        run_lock.run_lock_path(case_dir).unlink()
+        take()
+
+    monkeypatch.setattr(atomic_io.time, "sleep", another_process)
+
+
+def _reserve(case_dir: Path, operation_id: str) -> None:
+    run_lock.reserve_run_lock(case_dir=case_dir, case_id="IR-1", operation="run", operation_id=operation_id, actor_username="tester")
+
+
+def _held_by(case_dir: Path) -> str:
+    holder = run_lock.read_lock_holder(case_dir)
+    assert holder is not None
+    return str(holder["operation_id"])
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_release_that_waits_leaves_the_lock_taken_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with _hold(tmp_path):
+        _replace_the_lock_during_the_first_wait(tmp_path, monkeypatch, lambda: _reserve(tmp_path, "later"))
+
+    assert _held_by(tmp_path) == "later"
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_reservation_release_that_waits_leaves_the_lock_taken_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _reserve(tmp_path, "op-1")
+    _replace_the_lock_during_the_first_wait(tmp_path, monkeypatch, lambda: _reserve(tmp_path, "later"))
+
+    assert run_lock.release_reservation(case_dir=tmp_path, operation_id="op-1") is False
+    assert _held_by(tmp_path) == "later"
+
+
+@pytest.mark.usefixtures("waits")
+def test_an_unlock_that_waits_stops_when_the_lock_it_saw_is_gone_for_another(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _reserve(tmp_path, "op-1")
+    _replace_the_lock_during_the_first_wait(tmp_path, monkeypatch, lambda: _reserve(tmp_path, "later"))
+
+    with pytest.raises(RuntimeError, match="E_STATE_CONFLICT_RUNNING"):
+        run_lock.release_run_lock(tmp_path)
+
+    assert _held_by(tmp_path) == "later"
+
+
+@pytest.mark.usefixtures("waits")
+def test_an_unlock_still_removes_a_damaged_lock_after_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_lock.run_lock_path(tmp_path).write_text("{not json", encoding="utf-8")
+    _fail_on_the_lock(monkeypatch, "unlink", 2)
+
+    assert run_lock.release_run_lock(tmp_path) == {}
+    assert not run_lock.run_lock_path(tmp_path).exists()

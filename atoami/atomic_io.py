@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
     from typing import IO
 
@@ -123,17 +123,35 @@ def read_text_with_retry(path: Path, *, missing_waits: tuple[float, ...] | None 
         time.sleep(delay)
 
 
-def unlink_with_retry(path: Path) -> None:
-    """Remove a file that others read: Windows refuses while one of them holds it open. A file already gone is no error."""
-    if sys.platform == "win32":
-        for delay in _WINDOWS_DELAYS:
-            try:
-                path.unlink(missing_ok=True)
-            except PermissionError:
-                time.sleep(delay)
-            else:
-                return
-    path.unlink(missing_ok=True)
+def unlink_with_retry(path: Path, *, still_the_one: Callable[[], bool | None]) -> bool:
+    """Remove a file that others read: Windows refuses while one of them holds it open. A file already gone is no error.
+
+    While this waits, another process can remove the file and write a new one at the same path, so ``still_the_one`` is asked
+    before every further attempt: ``True`` tries again, ``False`` leaves the file and returns ``False``, ``None`` (it cannot be
+    told just now) waits more. Returns whether the file is gone.
+    """
+    refusal: PermissionError
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError as exc:
+        if sys.platform != "win32":
+            raise
+        refusal = exc
+    else:
+        return True
+    for delay in _WINDOWS_DELAYS:
+        time.sleep(delay)
+        if (same := still_the_one()) is False:
+            return False
+        if same is None:
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            refusal = exc
+        else:
+            return True
+    raise refusal
 
 
 def replace_with_retry(tmp_path: Path, path: Path) -> None:
