@@ -70,7 +70,7 @@ def test_utf16_lines_are_counted_as_characters_not_bytes(tmp_path: Path) -> None
 
 def test_reading_in_chunks_reassembles_a_multibyte_file_exactly(tmp_path: Path) -> None:
     """A caller advances by the range it was given; no byte is skipped and no character is split."""
-    text = "日本語のテキストログ。" * 40 + "tail"
+    text = "日本語のテキストログ。" * 8 + "tail"  # eight periods of 33 bytes: reads of 7 meet every position in one more than once
     data = text.encode()
     context, _, _ = evidence_case(tmp_path, {"a.txt": data})
     pieces, offset = [], 0

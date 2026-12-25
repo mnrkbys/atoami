@@ -19,6 +19,7 @@ from Crypto.Cipher import AES
 
 from atoami.core import windows_dpapi
 from tests.synthetic_dpapi import (
+    WINDOWS_PBKDF2_ITERATIONS,
     cred_system_bytes,
     domain_key,
     dpapi_blob,
@@ -122,6 +123,16 @@ def test_a_user_master_key_opens_with_its_password_and_not_with_a_wrong_one(tmp_
 
     assert (opened.keys(), opened[guid].key) == ({guid}, USER_MASTER_KEY)
     assert wrong == {}
+
+
+def test_a_master_key_is_derived_with_the_rounds_its_file_names(tmp_path: Path) -> None:
+    """The other tests write one round to stay quick; this one writes the number Windows uses."""
+    guid, data = master_key_file(USER_MASTER_KEY, password_key(SID, PASSWORD), iterations=WINDOWS_PBKDF2_ITERATIONS)
+    (_protect_dir(tmp_path, "Users/alice") / guid).write_bytes(data)
+
+    opened = windows_dpapi.user_master_keys(tmp_path, "Users/alice", password=PASSWORD)
+
+    assert opened[guid].key == USER_MASTER_KEY
 
 
 def test_a_user_master_key_opens_with_its_password_sha1(tmp_path: Path) -> None:

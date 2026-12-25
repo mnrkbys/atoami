@@ -113,41 +113,26 @@ class TestUtcTimestampAndUnixMs:
     """Verify EVTX shared datetime parsing and unix_ms computation."""
 
     def test_basic_z_suffix(self):
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15T09:00:00Z")
-        assert "2024-01-15" in ts
-        # Z should be replaced with nothing (removed)
-        assert "+00:00" not in ts
+        assert _utc_timestamp_and_unix_ms("2024-01-15T09:00:00Z") == ("2024-01-15T09:00:00.000000Z", 1_705_309_200_000)
 
     def test_space_separator_with_z(self):
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15 09:00:00Z")
-        assert "2024-01-15" in ts
+        assert _utc_timestamp_and_unix_ms("2024-01-15 09:00:00Z") == ("2024-01-15T09:00:00.000000Z", 1_705_309_200_000)
 
     def test_positive_offset(self):
         """Convert +09:00 to UTC."""
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15T09:00:00+09:00")
-        assert "00:00:00" in ts
+        assert _utc_timestamp_and_unix_ms("2024-01-15T09:00:00+09:00") == ("2024-01-15T00:00:00.000000Z", 1_705_276_800_000)
 
     def test_negative_offset(self):
         """Convert -11:00 to UTC."""
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15T09:00:00-11:00")
-        assert "20:00:00" in ts
+        assert _utc_timestamp_and_unix_ms("2024-01-15T09:00:00-11:00") == ("2024-01-15T20:00:00.000000Z", 1_705_348_800_000)
 
     def test_fractional_seconds_7_digits(self):
-        """Parse 7-digit fractional seconds.
-
-        Note: Python's datetime stores microseconds (6 digits), so the 7th digit
-        is lost during parsing. The truncation at 7th place happens before parsing,
-        but Python internally rounds to 6 digits.
-        """
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15T09:00:00.1234567Z")
-        # Python fromisoformat() truncates/rounds to 6 digits internally
-        assert ".123456" in ts
+        """The seventh digit and those after it are dropped: the text keeps microseconds."""
+        assert _utc_timestamp_and_unix_ms("2024-01-15T09:00:00.1234567Z") == ("2024-01-15T09:00:00.123456Z", 1_705_309_200_123)
 
     def test_fractional_seconds_8_digits_truncated(self):
-        """Truncate 8-digit fractional seconds to 7, then Python rounds to 6."""
-        ts, ms = _utc_timestamp_and_unix_ms("2024-01-15T09:00:00.12345678Z")
-        # 8→7 truncation by _truncate_iso_at_7() gives .1234567, then Python rounds to 6 digits (.123456)
-        assert ".123456" in ts
+        """Dropped, not rounded up: the digits after the sixth are 78."""
+        assert _utc_timestamp_and_unix_ms("2024-01-15T09:00:00.12345678Z") == ("2024-01-15T09:00:00.123456Z", 1_705_309_200_123)
 
     def test_naive_raises_error(self):
         """Naive datetime without timezone should raise (strict mode via common)."""
@@ -184,46 +169,27 @@ class TestNormalizeToIsoZ:
     """Verify datetime normalization with lenient naive handling."""
 
     def test_iso_z_suffix(self):
-        result = _normalize_to_iso_z("2024-01-15T09:00:00Z")
-        assert result is not None
-        assert "Z" in result or "+00:00" in result
+        assert _normalize_to_iso_z("2024-01-15T09:00:00Z") == "2024-01-15T09:00:00.000000Z"
 
     def test_iso_with_positive_offset(self):
         """Convert +09:00 to UTC."""
-        result = _normalize_to_iso_z("2024-01-15T09:00:00+09:00")
-        assert result is not None
-        # 09:00 +09:00 → 00:00 UTC
-        assert "00:00:00" in result
+        assert _normalize_to_iso_z("2024-01-15T09:00:00+09:00") == "2024-01-15T00:00:00.000000Z"
 
     def test_iso_with_negative_offset(self):
         """Convert -11:00 to UTC."""
-        result = _normalize_to_iso_z("2024-01-15T09:00:00-11:00")
-        assert result is not None
+        assert _normalize_to_iso_z("2024-01-15T09:00:00-11:00") == "2024-01-15T20:00:00.000000Z"
 
     def test_naive_no_fractional(self):
         """Naive datetime without fractional seconds assumes UTC."""
-        result = _normalize_to_iso_z("2024-01-15 09:00:00")
-        assert result is not None
-        assert "09:00:00" in result
+        assert _normalize_to_iso_z("2024-01-15 09:00:00") == "2024-01-15T09:00:00.000000Z"
 
     def test_naive_with_fractional_seconds(self):
-        """Naive datetime with fractional seconds assumes UTC.
-
-        Note: Python's datetime stores microseconds (6 digits), so the 7th digit
-        is lost during parsing. The truncation at 7th place happens before parsing,
-        but Python internally rounds to 6 digits.
-        """
-        result = _normalize_to_iso_z("2024-01-15 09:00:00.1234567")
-        assert result is not None
-        # Python fromisoformat() truncates/rounds to 6 digits internally
-        assert ".123456" in result
+        """Naive datetime with fractional seconds assumes UTC; the text keeps microseconds."""
+        assert _normalize_to_iso_z("2024-01-15 09:00:00.1234567") == "2024-01-15T09:00:00.123456Z"
 
     def test_naive_with_8_digit_fractional_truncated(self):
-        """Naive datetime with 8+ digit fractional seconds truncated to 7, then rounded to 6."""
-        result = _normalize_to_iso_z("2024-01-15 09:00:00.12345678")
-        assert result is not None
-        # 8→7 truncation by _truncate_iso_at_7() gives .1234567, then Python rounds to 6 digits (.123456)
-        assert ".123456" in result
+        """The digits after the sixth are dropped, not rounded."""
+        assert _normalize_to_iso_z("2024-01-15 09:00:00.12345678") == "2024-01-15T09:00:00.123456Z"
 
     def test_none_input(self):
         assert _normalize_to_iso_z(None) is None
@@ -247,20 +213,16 @@ class TestToUnixMs:
     """Verify Prefetch unix_ms conversion with truncation toward zero."""
 
     def test_basic_conversion(self):
-        ms = _to_unix_ms("2024-01-15T09:00:00Z")
-        assert ms > 0  # Post-epoch timestamp
+        assert _to_unix_ms("2024-01-15T09:00:00Z") == 1_705_309_200_000
 
     def test_fractional_seconds_preserved(self):
         """Sub-millisecond precision should be truncated, not rounded."""
-        ms = _to_unix_ms("2024-01-15T09:00:00.999Z")
-        assert ms % 1000 == 999
+        assert _to_unix_ms("2024-01-15T09:00:00.9999Z") == 1_705_309_200_999
 
     def test_negative_timestamp_truncation(self):
-        """Pre-epoch timestamps should truncate toward zero."""
-        ms = _to_unix_ms("1969-12-31T23:59:58.400Z")
-        assert ms < 0
+        """Pre-epoch timestamps should truncate toward zero: 1.5995 s before the epoch is -1599 ms, not -1600."""
+        assert _to_unix_ms("1969-12-31T23:59:58.4005Z") == -1599
 
     def test_very_small_fractional(self):
         """Small fractional seconds should be preserved via truncation."""
-        ms = _to_unix_ms("2024-01-15T09:00:00.001Z")
-        assert ms % 1000 == 1
+        assert _to_unix_ms("2024-01-15T09:00:00.001Z") == 1_705_309_200_001
