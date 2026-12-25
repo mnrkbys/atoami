@@ -3,7 +3,7 @@
 """Starting the detached worker of an accepted ad-hoc job, and giving up on a job whose worker never starts it.
 
 Acceptance publishes the job (``mcp/adhoc_memory.py``); this module takes it from there
-(docs/mcp/06-evidence-access.md「受理の条件」4-5). A start that fails is raised as
+(docs/mcp/06-evidence-access.md「受理の条件」3-4). A start that fails is raised as
 :class:`WorkerStartError`, which the accepting side reports in its own terms.
 """
 
@@ -161,7 +161,7 @@ def _abandon_unstarted_worker(accepted: AcceptedJob, *, error_code: str, message
     """Expire an accepted job whose worker will never run, and record why; both stay best-effort.
 
     The same two writes the worker's own start check makes when it finds the job expired first
-    (06章「受理の条件」5, ADR-0084). Under the accept lock, because removals and starts decide over it.
+    (06章「受理の条件」4, ADR-0084). Under the accept lock, because removals and starts decide over it.
     """
     case_dir, case_id, operation_id = accepted.case_dir, accepted.case_id, accepted.operation_id
     try:
