@@ -66,13 +66,13 @@ def describe_lock_holder(holder: Mapping[str, Any]) -> str:
 def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
     """Remove ``run.lock`` while it still records ``checked``; ``False`` when another lock has taken its place.
 
-    A removal is retried only for a lock whose record says which operation it belongs to. A damaged lock (``{}``, which only
-    ``unlock`` brings here) has nothing to tell it from the one another process creates at the same path, so it is removed in one
+    A removal is retried only for a lock whose record says which operation it belongs to. A lock that names none (damaged or
+    incomplete, which only ``unlock`` brings here) has nothing to tell it from the one another process creates at the same path, so it is removed in one
     attempt, and a refusal is handed back to the operator to try again. The instant between reading the record and removing the
     file is the one :func:`release_reservation` describes, and stays.
     """
     path = run_lock_path(case_dir)
-    if not checked:
+    if not isinstance(checked.get("operation_id"), str):
         try:
             path.unlink(missing_ok=True)
         except PermissionError as exc:
@@ -90,16 +90,19 @@ def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
         nonlocal missing
         # One read, with no retry of its own: the waits of the removal are all the time it takes.
         try:
-            holder = json.loads(path.read_bytes())
+            content = path.read_bytes()
         except FileNotFoundError:
             # Twice in a row: once can be a replacement in progress.
             missing += 1
             return "gone" if missing > 1 else "wait"
         except OSError:
+            missing = 0
             return "wait"
+        missing = 0
+        try:
+            holder = json.loads(content)
         except ValueError:
             return "leave"
-        missing = 0
         return "remove" if holder == checked else "leave"
 
     return unlink_with_retry(path, look_again=look_again)

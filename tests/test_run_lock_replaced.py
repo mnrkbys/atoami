@@ -169,7 +169,7 @@ def test_an_unlock_that_waits_stops_when_the_lock_it_saw_is_gone_for_another(tmp
     assert _held_by(tmp_path) == "later"
 
 
-@pytest.mark.parametrize("damaged", ["{not json", ""], ids=["garbled", "empty"])
+@pytest.mark.parametrize("damaged", ["{not json", "", '{"pid": 123}', '{"operation_id": 7}'], ids=["garbled", "empty", "no-operation", "not-a-name"])
 @pytest.mark.parametrize(("platform", "raised", "match"), [("win32", RuntimeError, "run 'atoami unlock' again"), ("linux", PermissionError, "")])
 def test_an_unlock_of_a_damaged_lock_tries_once_and_leaves_what_is_there(
     tmp_path: Path,
@@ -245,3 +245,23 @@ def test_a_lock_that_is_gone_while_its_removal_waits_is_not_removed_again(tmp_pa
 
     assert run_lock.release_reservation(case_dir=tmp_path, operation_id="op-1") is True
     assert len(removals) == 1
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_lock_is_gone_only_when_two_looks_in_a_row_do_not_find_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refused look between two that find nothing is no second absence: the lock is still there to remove."""
+    _reserve(tmp_path, "op-1")
+    lock = run_lock.run_lock_path(tmp_path)
+    looks: list[type[OSError] | None] = [FileNotFoundError, PermissionError, FileNotFoundError, None]
+    real_read_bytes = Path.read_bytes
+
+    def read_bytes(self: Path) -> bytes:
+        if self == lock and looks and (error := looks.pop(0)) is not None:
+            raise error
+        return real_read_bytes(self)
+
+    _fail_on_the_lock(monkeypatch, "unlink", 1)
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+    assert run_lock.release_reservation(case_dir=tmp_path, operation_id="op-1") is True
+    assert not lock.exists()
