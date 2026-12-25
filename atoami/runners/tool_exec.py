@@ -17,6 +17,7 @@ import errno
 import importlib
 import os
 import queue
+import re
 import signal
 import subprocess
 import sys
@@ -24,7 +25,7 @@ import threading
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from atoami.core.operation_control import current_operation_canceled
 
@@ -177,6 +178,10 @@ _RESOURCE: Any = importlib.import_module("resource") if _IS_LINUX else None
 
 #: A memory limit that could not be set is a failure of the run, never a run without it: the tool is not started (ADR-0183).
 _E_TOOL_EXEC_FAILED = "E_TOOL_EXEC_FAILED"
+
+#: What a Windows venv's ``python.exe`` says when the Python it was made from is gone. uv's launcher (for a Python uv manages) reports
+#: any failed start, so only "file not found" and "path not found" (os error 2 and 3) count: antivirus software stopping it does not.
+_BASE_PYTHON_GONE: Final = re.compile(r"No Python at |error: uv trampoline failed to spawn Python child process\s.*\(os error [23]\)", re.DOTALL)
 
 
 def _tree_spawn_kwargs(memory_limit_bytes: int | None = None) -> dict[str, Any]:
@@ -1175,7 +1180,7 @@ def _raise_for_returncode(
         return
     text = detail.strip() or fallback_detail.strip() or "unknown error"
     msg = f"E_TOOL_EXEC_FAILED: {tool_name} exited with code {returncode}: {text}"
-    if text.startswith("No Python at "):  # what a Windows venv's python.exe says when the Python it was made from is gone
+    if _BASE_PYTHON_GONE.match(text):
         msg += " (run `atoami setup-tools install --tool <name>` again, for volatility3, speakeasy or memprocfs, whichever this is)"
     raise RuntimeError(msg)
 

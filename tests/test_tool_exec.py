@@ -813,8 +813,20 @@ def test_a_tool_runs_in_the_given_working_directory_and_otherwise_in_the_parents
     assert Path(kept.stdout.strip()).samefile(Path.cwd())
 
 
-def test_a_venv_python_whose_base_is_gone_names_the_command_that_makes_it_again() -> None:
-    command = [sys.executable, "-c", "import sys; sys.stderr.write(\"No Python at 'C:/gone/python.exe'\"); sys.exit(103)"]
+@pytest.mark.parametrize(
+    ("stderr", "hinted"),
+    [
+        ("No Python at '\"C:\\gone\\python.exe'", True),
+        ("error: uv trampoline failed to spawn Python child process\n  Caused by: entity not found (os error 2)", True),
+        ("error: uv trampoline failed to spawn Python child process\n  Caused by: path not found (os error 3)", True),
+        ("error: uv trampoline failed to spawn Python child process\n  Caused by: permission denied (os error 5)", False),
+    ],
+    ids=["python.org", "uv-file-gone", "uv-path-gone", "uv-access-denied"],
+)
+def test_a_venv_python_whose_base_is_gone_names_the_command_that_makes_it_again(stderr: str, *, hinted: bool) -> None:
+    command = [sys.executable, "-c", "import sys; sys.stderr.write(sys.argv[1]); sys.exit(103)", stderr]
 
-    with pytest.raises(RuntimeError, match=r"^E_TOOL_EXEC_FAILED: x exited with code 103: No Python at .*setup-tools install --tool"):
+    with pytest.raises(RuntimeError, match=r"^E_TOOL_EXEC_FAILED: x exited with code 103: ") as raised:
         run_tool(command, tool_name="x")
+
+    assert ("setup-tools install --tool" in str(raised.value)) is hinted
