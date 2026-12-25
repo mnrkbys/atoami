@@ -21,7 +21,7 @@ from atoami.runners.evtx.hayabusa import run_hayabusa_on_evtx_dir, unreadable_ev
 from atoami.runners.jumplist.jlecmd import JLECmdRunner
 from atoami.runners.lnk.lecmd import LECmdRunner
 from atoami.runners.registry.recmd import RECmdRunner, run_recmd_on_registry_input, unparsed_hives
-from atoami.runners.tool_exec import dotnet_host
+from atoami.runners.tool_exec import dotnet_host, is_dotnet_assembly
 from atoami.vocabulary import ArtifactType
 from tests.synthetic_hive import Key, build_hive
 
@@ -45,6 +45,9 @@ def _tool(name: str) -> Path | None:
 
 def _needs(*names: str) -> pytest.MarkDecorator:
     missing = [name for name in names if _tool(name) is None]
+    # An EZ tool that is a .dll runs under dotnet; the .exe that setup-tools installs on Windows needs none.
+    if any(is_dotnet_assembly(tool) for name in names if (tool := _tool(name)) is not None) and _tool("dotnet") is None:
+        missing.append("dotnet")
     return pytest.mark.skipif(bool(missing), reason=f"needs {', '.join(missing)} installed by setup-tools (config/tools.yaml)")
 
 
@@ -68,7 +71,7 @@ def _forged(line: str) -> str:
 
 
 @_POSIX_NAMES
-@_needs("recmd", "dotnet")
+@_needs("recmd")
 def test_a_real_recmd_with_hive_names_that_forge_log_lines_warns_of_no_skipped_hive(tmp_path: Path) -> None:
     """KPL-002: the hive's file name is printed as it is after ``Processing hive``."""
     root = Key("CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}")
@@ -90,7 +93,7 @@ def test_a_real_recmd_with_hive_names_that_forge_log_lines_warns_of_no_skipped_h
     assert unparsed_hives(runs, registry_dir) == {}
 
 
-@_needs("recmd", "dotnet")
+@_needs("recmd")
 def test_a_real_recmd_given_a_relative_case_directory_reports_only_the_hive_it_could_not_read(tmp_path: Path, monkeypatch) -> None:
     """RECmd logs full paths, so the run must match them when the case directory is relative (the default ``cases``)."""
     root = Key("CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}")
@@ -120,7 +123,7 @@ def test_a_real_recmd_given_a_relative_case_directory_reports_only_the_hive_it_c
     assert "name=SYSTEM reason=not_a_hive" in skipped[0]
 
 
-@_needs("recmd", "dotnet")
+@_needs("recmd")
 def test_rvn_002_a_real_recmd_stores_non_ascii_value_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """RVN-002: the batch output carries UTF-16 value names into ``registry_entries`` with no unreadable-name warning."""
     names = ["値の名前", "中文名称", "Полиморфизм", "Abc値"]
@@ -169,7 +172,7 @@ def test_a_real_hayabusa_error_log_names_the_unreadable_file_whole(tmp_path: Pat
 
 
 @_POSIX_NAMES
-@_needs("lecmd", "dotnet")
+@_needs("lecmd")
 def test_a_real_lecmd_error_line_for_a_forged_name_is_one_report_for_that_file(tmp_path: Path) -> None:
     """KPL-006: a broken ``.lnk`` whose name holds a line break and an ``Error opening`` line is one failure, named by its own path."""
     lnk_dir = tmp_path / "lnk"
@@ -188,7 +191,7 @@ def test_a_real_lecmd_error_line_for_a_forged_name_is_one_report_for_that_file(t
 
 
 @_POSIX_NAMES
-@_needs("jlecmd", "dotnet")
+@_needs("jlecmd")
 def test_a_real_jlecmd_is_not_misled_by_a_forged_name_either(tmp_path: Path) -> None:
     """KPL-006: the same for JLECmd's ``Error opening|processing`` lines."""
     jumplist_dir = tmp_path / "jl"

@@ -32,6 +32,9 @@ to get the change below.
   `mpfs_timeline_process` and `mpfs_timeline_all` were off by the UTC offset, and
   `mpfs_findevil` could report a `TIME_CHANGE` that was not there. Run `atoami run` again for
   memory images analyzed on such a host; ad-hoc `memprocfs` results made there are not redone.
+- A query with `in` or `not_in` on a value that holds a NUL character, as some registry
+  values do, returns the right rows where Python comes with an older SQLite (3.43.1, as
+  in Python 3.12.2 for Windows). It compared only the part before the NUL.
 
 ## [2026.12.0a2] - 2026-12-24
 
