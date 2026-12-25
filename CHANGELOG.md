@@ -33,6 +33,11 @@ to get the change below.
 
 ### Fixed
 
+- On Windows, a case could stay locked after an analysis or another operation had finished,
+  when another process was reading the lock at the moment it was released; it then had to
+  be released with `atoami unlock`. The release is now retried.
+- On Windows, a case, a job or an extraction record no longer looks missing, unlocked or
+  unreadable when it is read while it is being rewritten.
 - On Windows, saving a case no longer fails when a virus scanner or another reader holds
   the file for more than a moment: the replacement is retried for about two seconds, and a
   reader that meets the file while it is being replaced tries again.

@@ -26,6 +26,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from atoami.atomic_io import read_text_with_retry
 from atoami.core.meta import NORMALIZED_DB_FILENAME, load_meta_json
 from atoami.core.run_lock import read_lock_holder
 from atoami.mcp.catalog import HostRecord, load_catalog
@@ -249,7 +250,7 @@ def _extracted(context: McpContext, case_id: str, host: HostRecord) -> bool:
 
 def _profile_applied(manifest: Path) -> bool:
     try:
-        volumes = json.loads(manifest.read_text(encoding="utf-8"))["volumes"]
+        volumes = json.loads(read_text_with_retry(manifest, missing_waits=()))["volumes"]
         return any(volume.get("profile_name") is not None and bool(volume.get("profile_sha256")) for volume in volumes)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False

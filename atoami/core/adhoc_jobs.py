@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from atoami.atomic_io import atomic_write_json, utc_now
+from atoami.atomic_io import atomic_write_json, read_text_with_retry, utc_now
 from atoami.core.case import load_case_manifest
 from atoami.core.operation_control import is_safe_operation_id
 from atoami.core.operation_log import (
@@ -237,7 +237,7 @@ def read_job(case_dir: Path, operation_id: str) -> dict[str, Any] | None:
     operation ``indeterminate`` and no worker starts from it, which is where both already end up.
     """
     try:
-        return json.loads(job_json_path(case_dir, operation_id).read_text(encoding="utf-8"))
+        return json.loads(read_text_with_retry(job_json_path(case_dir, operation_id), missing_waits=()))
     except (OSError, ValueError):
         return None
 

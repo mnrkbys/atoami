@@ -13,12 +13,14 @@ second process from starting.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
+import sys
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
-from atoami.atomic_io import atomic_write_json, utc_now_z
+from atoami.atomic_io import BRIEF_MISSING_WAIT, atomic_write_json, read_text_with_retry, unlink_with_retry, utc_now_z
 from atoami.core.failure import is_disk_full
 from atoami.core.operation_control import clear_cancel_request
 
@@ -27,6 +29,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 RUN_LOCK_FILENAME = "run.lock"
+
+logger = logging.getLogger(__name__)
 
 #: Fields shown when reporting who holds the lock, in the order they are printed.
 _HOLDER_FIELDS = ("operation", "pid", "hostname", "actor_username", "acquired_at")
@@ -45,7 +49,7 @@ def read_lock_holder(case_dir: Path) -> dict[str, Any] | None:
     as a lock would hand out access the holder still believes it owns.
     """
     try:
-        loaded = json.loads(run_lock_path(case_dir).read_text(encoding="utf-8"))
+        loaded = json.loads(read_text_with_retry(run_lock_path(case_dir), missing_waits=BRIEF_MISSING_WAIT))
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -59,6 +63,52 @@ def describe_lock_holder(holder: Mapping[str, Any]) -> str:
     return ", ".join(known) if known else "holder unknown"
 
 
+def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
+    """Remove ``run.lock`` while it still records ``checked``; ``False`` when another lock has taken its place.
+
+    A removal is retried only for a lock whose record says which operation it belongs to. A lock that names none (damaged or
+    incomplete, which only ``unlock`` brings here) has nothing to tell it from the one another process creates at the same path, so it is removed in one
+    attempt, and a refusal is handed back to the operator to try again. The instant between reading the record and removing the
+    file is the one :func:`release_reservation` describes, and stays.
+    """
+    path = run_lock_path(case_dir)
+    operation = checked.get("operation_id")
+    if not isinstance(operation, str) or not operation.strip():
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            if sys.platform != "win32":
+                raise
+            msg = (
+                f"E_STATE_CONFLICT_RUNNING: another process has the lock file open, so it was not removed: {path}. "
+                "Wait a moment and run 'atoami unlock' again"
+            )
+            raise RuntimeError(msg) from exc
+        return True
+    missing = 0
+
+    def look_again() -> Literal["remove", "leave", "wait", "gone"]:
+        nonlocal missing
+        # One read, with no retry of its own: the waits of the removal are all the time it takes.
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            # Twice in a row: once can be a replacement in progress.
+            missing += 1
+            return "gone" if missing > 1 else "wait"
+        except OSError:
+            missing = 0
+            return "wait"
+        missing = 0
+        try:
+            holder = json.loads(content)
+        except ValueError:
+            return "leave"
+        return "remove" if holder == checked else "leave"
+
+    return unlink_with_retry(path, look_again=look_again)
+
+
 def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
     """Remove the lock file and return what it recorded, or None when unlocked.
 
@@ -70,7 +120,9 @@ def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
     holder = read_lock_holder(case_dir)
     if holder is None:
         return None
-    run_lock_path(case_dir).unlink(missing_ok=True)
+    if not _remove_lock(case_dir, holder):
+        msg = "E_STATE_CONFLICT_RUNNING: the case lock was taken by another operation while it was being released; nothing was removed"
+        raise RuntimeError(msg)
     return holder
 
 
@@ -228,7 +280,8 @@ def release_reservation(*, case_dir: Path, operation_id: str) -> bool:
     holder = read_lock_holder(case_dir)
     if holder is None or holder.get("state") != "reserved" or holder.get("operation_id") != operation_id:
         return False
-    run_lock_path(case_dir).unlink(missing_ok=True)
+    if not _remove_lock(case_dir, holder):
+        return False
     # After the lock, not before. A ``cancel`` that read this reservation may still be
     # between that read and its write, and is entitled to file the request until the
     # lock is gone, so a withdrawal taken first can miss one filed a moment later.
@@ -282,7 +335,7 @@ def rewrite_write_hosts(*, case_dir: Path, operation_id: str, write_hosts: Seque
     return True
 
 
-def _release_own_run_lock(*, case_dir: Path, operation_id: str) -> None:
+def _release_own_run_lock(*, case_dir: Path, case_id: str, operation_id: str) -> None:
     """Drop the lock this operation took, and only that one.
 
     ``delete-case`` removes the whole case directory while holding this lock, so the
@@ -306,7 +359,26 @@ def _release_own_run_lock(*, case_dir: Path, operation_id: str) -> None:
     """
     holder = read_lock_holder(case_dir)
     if holder is not None and holder.get("operation_id") == operation_id:
-        run_lock_path(case_dir).unlink(missing_ok=True)
+        try:
+            _remove_lock(case_dir, holder)
+        except OSError:
+            _warn_lock_left(case_dir, case_id, "could not be removed, so the case stays locked")
+            raise
+    elif holder == {}:
+        # It may be this operation's, and nothing says so: left in place, and said, so that nobody has to guess why the case stays locked.
+        _warn_lock_left(case_dir, case_id, "could not be read, so it was left in place and the case may stay locked")
+
+
+def _warn_lock_left(case_dir: Path, case_id: str, what: str) -> None:
+    """Say that the lock is still there, and what the investigator does about it."""
+    logger.warning(
+        "the case lock %s %s. Check with 'atoami status --case-id %s' that no operation is running, "
+        "then release it with 'atoami unlock --case-id %s --confirm'",
+        run_lock_path(case_dir),
+        what,
+        case_id,
+        case_id,
+    )
 
 
 @contextmanager
@@ -344,5 +416,5 @@ def case_run_lock(  # noqa: PLR0913 -- case operation identity is explicit at ev
     try:
         yield path
     finally:
-        _release_own_run_lock(case_dir=case_dir, operation_id=operation_id)
+        _release_own_run_lock(case_dir=case_dir, case_id=case_id, operation_id=operation_id)
         clear_cancel_request(case_dir, operation_id)

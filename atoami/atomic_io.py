@@ -15,10 +15,10 @@ import sys
 import time
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
     from typing import IO
 
@@ -30,9 +30,11 @@ if TYPE_CHECKING:
 # rename does not fail this way, and a PermissionError there is kept to 0.2 seconds.
 _WINDOWS_DELAYS = (0.02, 0.04, 0.08, 0.16, *(0.2,) * 8)
 _POSIX_DELAYS = (0.02, 0.04, 0.06, 0.08)
-#: On Windows a reader can also find no file for a moment while the file is being replaced. A file that is really missing
-#: is reported this many delays (0.3 seconds) later.
-_WINDOWS_MISSING_RETRIES = 4
+#: On Windows a reader can also find no file for a moment while the file is being replaced. These are the waits for a file
+#: that is expected to be there: one that is really missing is reported 0.3 seconds later.
+_WINDOWS_MISSING_WAITS = (0.02, 0.04, 0.08, 0.16)
+#: For a file whose absence is ordinary (no lock, say): one short look again. The gap measured was 13 ms.
+BRIEF_MISSING_WAIT = (0.02,)
 
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
@@ -97,18 +99,61 @@ def _retry_delays() -> tuple[float, ...]:
     return _WINDOWS_DELAYS if sys.platform == "win32" else _POSIX_DELAYS
 
 
-def read_text_with_retry(path: Path) -> str:
-    """Read a UTF-8 file that :func:`replace_with_retry` rewrites: Windows can refuse, or not find, it while it is being replaced."""
-    for attempt, delay in enumerate(_retry_delays()):
+def read_text_with_retry(path: Path, *, missing_waits: tuple[float, ...] | None = None) -> str:
+    """Read a UTF-8 file that is rewritten by replacing it: Windows can refuse, or not find, it while it is being replaced.
+
+    Without ``missing_waits``, for ``case.yaml``: a refusal is retried on every platform, and on Windows a missing file for
+    0.3 seconds. With it, for a reader that otherwise reads once: POSIX reads once, and Windows retries a refusal and waits
+    ``missing_waits`` for a file it does not find (``()`` for a file that is often not there).
+    """
+    windows = sys.platform == "win32"
+    if missing_waits is not None and not windows:
+        return path.read_text(encoding="utf-8")
+    refused = iter(_retry_delays())
+    missing = iter((_WINDOWS_MISSING_WAITS if missing_waits is None else missing_waits) if windows else ())
+    while True:
         try:
             return path.read_text(encoding="utf-8")
         except PermissionError:
-            time.sleep(delay)
-        except FileNotFoundError:
-            if sys.platform != "win32" or attempt >= _WINDOWS_MISSING_RETRIES:
+            if (delay := next(refused, None)) is None:
                 raise
-            time.sleep(delay)
-    return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            if (delay := next(missing, None)) is None:
+                raise
+        time.sleep(delay)
+
+
+def unlink_with_retry(path: Path, *, look_again: Callable[[], Literal["remove", "leave", "wait", "gone"]]) -> bool:
+    """Remove a file that others read: Windows refuses while one of them holds it open. A file already gone is no error.
+
+    While this waits, another process can remove the file and write a new one at the same path, so ``look_again`` is asked
+    before every further attempt: ``"remove"`` tries again, ``"leave"`` keeps the file and returns ``False``, ``"wait"`` (it
+    cannot be told just now) waits more, and ``"gone"`` returns ``True`` with nothing left to remove. ``look_again`` must not
+    wait itself: the delays here are all the time a removal takes. Returns whether the file is gone.
+    """
+    refusal: PermissionError
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError as exc:
+        if sys.platform != "win32":
+            raise
+        refusal = exc
+    else:
+        return True
+    for delay in _WINDOWS_DELAYS:
+        time.sleep(delay)
+        found = look_again()
+        if found in {"leave", "gone"}:
+            return found == "gone"
+        if found == "wait":
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            refusal = exc
+        else:
+            return True
+    raise refusal
 
 
 def replace_with_retry(tmp_path: Path, path: Path) -> None:
