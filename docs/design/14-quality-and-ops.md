@@ -1624,6 +1624,8 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 | STL-041 | ハッシュが一致しない場合は`E_SETUP_DIGEST_MISMATCH`（`pin --tool volatility3`の案内つき）、`uv`の出力から不一致と判定できない失敗は`E_SETUP_INSTALL_FAILED`で、venvが実行前の内容へ戻り`config/tools.yaml`が変化しない。初回導入でもvenvが残らない |
 | STL-042 | `uv`は`UV`、`PATH`の順に探し、無ければ何も変更せず`E_SETUP_UV_NOT_FOUND`で止まる（実在しない`UV`は無視する）。`uv`の起動は`--no-config`と導入先のPythonの明示を伴い、`uv`はプロジェクトのPython依存に含まれない |
 | STL-043 | `volatility3`の`results[]`は`sources`に`requirements`・`requirements_sha256`・`uv`を、`details`に`packages=`と`linux_symbols=deferred:`を示す。`list`・`--dry-run`の`pinned`は要件ファイルのパス・SHA-256・パッケージを示し、未pinは`null`（`--dry-run`の`summary`は`Not pinned`）とする |
+| STL-080 | 土台のPythonが消えたvenv（Windowsの形: `Scripts/python.exe`と`pyvenv.cfg`の`home`、Linuxの形: `bin/python`のリンク）と、土台があるvenv、`pyvenv.cfg`の無いディレクトリ | 土台が消えたvenvだけを消す。ほかは残し、venvの外も消さない |
+| STL-081 | 土台のPythonが消えた`volatility3`のvenvがある状態で`install` | venvを作り直して成功する。前の中身は残らない |
 | STL-044 | 実際の`uv`（オフライン・ローカルのwheelだけ）で、同期は既に同じ版が入っていても入れ直す。ハッシュが一致するwheelなら入れ直した内容が残り、一致しなければ`E_SETUP_DIGEST_MISMATCH`で、未検証の旧い内容を成功として残さない。3通りの確認は、実行中の環境に入っているパッケージで満たされず、対象のプラットフォームのwheelが無ければ失敗する |
 | STL-045 | `install`・`update`が`uv`へ渡すのは2で検証したバイト列であり、検証のあとに元のファイルを差し替えても、導入される内容と`results[].sources.requirements_sha256`は検証したものと一致する |
 | STL-046 | `results[].details`の`packages`は、環境マーカーで版が分かれる要件でも、venvに実際に入った版だけを示し（`uv pip freeze`）、入らなかった版を含めない。`list`・`--dry-run`の`pinned.packages`はファイルが固定する全マーカー分を示す |
