@@ -10,6 +10,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Changed
+
+- RECmd 2026.11.0 reads and searches registry value names that are not ASCII, such as
+  Japanese ones. A store analyzed with an older RECmd keeps a null `value_name` for them
+  until it is analyzed again.
+
 ## [2026.12.0a2] - 2026-12-24
 
 When updating from 2026.12.0a1:

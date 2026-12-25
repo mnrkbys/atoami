@@ -1041,8 +1041,8 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 > `mode=written_keys` は `query` を取らず、`from` / `to` の範囲に書かれたキーを時刻順に返す（値は `mode=key` で読む）。
 > 値のデータの中の時刻（UserAssist の最終実行等）は読まない。それは `registry_entries` を `from` / `to` と `time_kind` で引く。
 > 検索モードと `written_keys` の `from` / `to` は削除済みのキーを選ばない。削除済みのキーは `from` / `to` なしの検索と `mode=key` で見る。
-> RECmdはASCIIでない値の名前を読めず、その行は `value_name: null` と警告で返す。`search_value` はそのような名前を見つけられないため、
-> 見つからないときは `search_data` または `mode=key` に切り替える。
+> RECmdが値の名前を読めない行は `value_name: null` と警告で返す（古いRECmdはASCIIでない名前を読めない）。`search_value` はそのような名前を見つけられないため、
+> この警告が出る対象で見つからないときは `search_data` または `mode=key` に切り替える。
 > 検索は大文字小文字を区別しない。語として探すには `regex=true` で語を `\b` で囲む（`\bIEX\b` は `iexplore.exe` に当たらない）。大文字小文字を区別するには `regex=true` で式の先頭に `(?-i)` を付ける（PowerShellのように大文字小文字を区別しないものでは取りこぼす）。`registry_dir` で探す範囲を絞るには `path` にハイブかディレクトリのパスを渡す。
 > 値（`value_data`）は既定で先頭の256文字だけを返し、各行の `value_data_length` に全体の文字数、`value_data_truncated` に切ったかを返す。
 > `RegDword`・`RegQword`の`value_data`は、RECmdが日時に変換した値を除き、符号なしの10進数である（`1298`は`0x512`）。フラグは16進に直して読む。

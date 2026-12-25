@@ -230,7 +230,7 @@ Runnerは例外を送出して失敗を通知するが、`error_code`と`retryab
 
 `W_RECMD_PLUGIN_LINE_MISMATCH`はプラグインファイルごとに1件とし、`capability=<capability> source=<Runner> name=<プラグインファイルの名前> count=<行の数> first=<最初の行のKeyPath>`とする。行は破棄しない。
 
-`W_RECMD_VALUE_NAME_UNREADABLE`は当該レコードを破棄しない。キーパス・値データ・時刻は値の名前と独立した証跡であり、名前を読めないことを理由に行を落とすと、証跡の存在そのものが消える。`value_name`をnullとし（10章「registry_entries」）、`(Unable to determine name)`という文字列は値の名前として扱わない。件数はRunner単位で集約し、形式は`W_RECMD_TIMESTAMP_UNPARSED`と同じ`capability=<capability> source=<Runner> count=<件数>`とする。該当の行は`value_name IS NULL`で列挙できるため、ハイブ・キーごとには記録しない。原因はRECmd（Registryライブラリ）が非ASCIIの値の名前を読めないことで、ツールの出力（`raw/recmd/`）には文字列のまま残る。
+`W_RECMD_VALUE_NAME_UNREADABLE`は当該レコードを破棄しない。キーパス・値データ・時刻は値の名前と独立した証跡であり、名前を読めないことを理由に行を落とすと、証跡の存在そのものが消える。`value_name`をnullとし（10章「registry_entries」）、`(Unable to determine name)`という文字列は値の名前として扱わない。件数はRunner単位で集約し、形式は`W_RECMD_TIMESTAMP_UNPARSED`と同じ`capability=<capability> source=<Runner> count=<件数>`とする。該当の行は`value_name IS NULL`で列挙できるため、ハイブ・キーごとには記録しない。原因はRECmd（Registryライブラリ）が値の名前を読めないことで（古いRECmdではASCIIでない名前がこれに当たる）、ツールの出力（`raw/recmd/`）には文字列のまま残る。
 
 `W_RECMD_HIVE_SKIPPED`はハイブごとに1件とし、次の形で記録する。複数のバッチで同じハイブが解析されなかった場合も1件とし、理由は`recmd.batches`の順で最初に解析されなかったバッチのものとする。
 
@@ -3652,3 +3652,15 @@ ADR-0268の変更を検証する。契約の正本は8章「Hayabusaの起動（
 Linuxの`ci.yml`に加え、`.github/workflows/windows.yml`が`windows-2025`のランナーとPython 3.13で全テスト（外部ツールなし）を走らせる。`main`へのpush（マージ後）と手動の実行だけで動き、pull requestでは動かさず、必須のチェックにもしない。
 
 ランナーは管理者の権限で動くため、実機の通常の権限ではskipするシンボリックリンクのテストも走り、実機と違う結果になり得る。
+
+## 14.98 RECmdのASCIIでない値の名前のテスト方針
+
+ADR-0277を検証する。合成したハイブにUTF-16の値の名前（日本語・中国語・キリル文字・ASCIIとの混在）を書き、実際のRECmdに読ませる。
+
+| ID      | 観点 | 期待結果 |
+| ------- | ---- | -------- |
+| RVN-001 | `query_registry_adhoc`の`search_value`（正規表現と名前の指定）・`search_data`・`mode=key` | `value_name`が書いた名前のとおりで、警告が無い |
+| RVN-002 | RECmd Runnerがバッチの出力を`registry_entries`へ格納する | `value_name`が書いた名前のとおりで、`W_RECMD_VALUE_NAME_UNREADABLE`が無い |
+
+`setup-tools`で入れたRECmd（`config/tools.yaml`）があるときに実行する。
+
