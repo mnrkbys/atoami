@@ -7,7 +7,9 @@ Each test runs when ``config/tools.yaml`` names the tool and it exists (as ``set
 
 from __future__ import annotations
 
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -24,6 +26,13 @@ from atoami.vocabulary import ArtifactType
 from tests.synthetic_hive import Key, build_hive
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+#: A batch that matches ``Software\\Vendor`` of a built hive (RECmd types it "Other").
+_VENDOR_BATCH = (
+    "Description: test\nAuthor: test\nVersion: 1\nId: 00000000-0000-0000-0000-000000000001\nKeys:\n"
+    "    -\n        Description: vendor\n        HiveType: Other\n        Category: Test\n        KeyPath: Software\\Vendor\n"
+    "        Recursive: false\n"
+)
 
 
 def _tool(name: str) -> Path | None:
@@ -96,12 +105,7 @@ def test_a_real_recmd_given_a_relative_case_directory_reports_only_the_hive_it_c
     # working directory, as the repository's own batches are.
     batch = tmp_path / "config" / "recmd_batches" / "test.reb"
     batch.parent.mkdir(parents=True)
-    batch.write_text(
-        "Description: test\nAuthor: test\nVersion: 1\nId: 00000000-0000-0000-0000-000000000001\nKeys:\n"
-        "    -\n        Description: vendor\n        HiveType: Other\n        Category: Test\n        KeyPath: Software\\Vendor\n"
-        "        Recursive: false\n",
-        encoding="utf-8",
-    )
+    batch.write_text(_VENDOR_BATCH, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     context = _context(tmp_path, ArtifactType.REGISTRY_DIR, "registry_entries")
     context.runner_config = RunnerConfig.model_validate(
@@ -114,6 +118,37 @@ def test_a_real_recmd_given_a_relative_case_directory_reports_only_the_hive_it_c
     skipped = [warning for warning in context.warnings if warning.startswith("W_RECMD_HIVE_SKIPPED")]
     assert len(skipped) == 1, skipped
     assert "name=SYSTEM reason=not_a_hive" in skipped[0]
+
+
+@_needs("recmd", "dotnet")
+def test_rvn_002_a_real_recmd_stores_non_ascii_value_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RVN-002: the batch output carries UTF-16 value names into ``registry_entries`` with no unreadable-name warning."""
+    names = ["値の名前", "中文名称", "Полиморфизм", "Abc値"]
+    root = Key("CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}")
+    values = root.add("Software").add("Vendor").values
+    for name in names:
+        values[name] = (1, "x".encode("utf-16-le") + b"\x00\x00")
+    registry_dir = tmp_path / "registry"
+    registry_dir.mkdir()
+    (registry_dir / "SOFTWARE").write_bytes(build_hive(root))
+    recmd = _tool("recmd")
+    assert recmd is not None
+    batch = tmp_path / "config" / "recmd_batches" / "test.reb"
+    batch.parent.mkdir(parents=True)
+    batch.write_text(_VENDOR_BATCH, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    context = _context(tmp_path, ArtifactType.REGISTRY_DIR, "registry_entries")
+    context.runner_config = RunnerConfig.model_validate(
+        {"class": "atoami.runners.registry.recmd.RECmdRunner", "os": ["windows"], "recmd": {"batches": ["test.reb"]}}
+    )
+
+    with dotnet_host(_tool("dotnet")):
+        db_path = RECmdRunner().run_from_registry_input(context=context, recmd_path=recmd, registry_input=registry_dir)
+
+    with closing(sqlite3.connect(db_path)) as db:
+        stored = [name for (name,) in db.execute("SELECT value_name FROM registry_items")]
+    assert sorted(stored) == sorted(names)
+    assert not [warning for warning in context.warnings if "W_RECMD_VALUE_NAME_UNREADABLE" in warning], context.warnings
 
 
 @_POSIX_NAMES
