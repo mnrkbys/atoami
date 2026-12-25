@@ -324,7 +324,7 @@ def _pin(
 
 
 def test_pin_writes_the_resolved_file_after_checking_every_platform_and_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """STL-037: six combinations, each once, on the file as it will be written."""
+    """STL-037: three combinations, each once, on the file as it will be written."""
     uv = FakeUv(monkeypatch)
 
     report, lock_path, requirements_path = _pin(tmp_path)
