@@ -23,7 +23,7 @@ from atoami.tool_setup.base import (
     ToolSetupHandler,
     emit_setup_log,
 )
-from atoami.tool_setup.uv import create_venv, find_uv, installed_packages, sync_venv
+from atoami.tool_setup.uv import create_venv, find_uv, installed_packages, remove_venv_without_python, sync_venv
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -105,6 +105,7 @@ class Volatility3SetupHandler(ToolSetupHandler):
 
     @staticmethod
     def _ensure_venv(uv: str, venv_dir: Path) -> None:
+        remove_venv_without_python(venv_dir)
         if Volatility3SetupHandler._venv_python(venv_dir).exists():
             return
         create_venv(uv, venv_dir)

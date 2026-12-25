@@ -192,7 +192,7 @@ Linuxは次の順に処理する。
 
 1. **uvの確認。** 見つからなければ`E_SETUP_UV_NOT_FOUND`で止まる。何も変更しない
 2. **要件ファイルの確認。** 無ければ`E_SETUP_NOT_PINNED`、不正なら`E_SETUP_CONFIG_INVALID`（5章）で止まる。venvには触れない
-3. **venvの用意。** `venv/`が無ければ、実行中のPythonで`uv venv`を使って作る。あれば再利用し、毎回は作り直さない
+3. **venvの用意。** `venv/`が無ければ、実行中のPythonで`uv venv`を使って作る。あれば再利用し、毎回は作り直さない。ただし、土台のPython（venvを作ったときのPython）が消えて起動できないvenvは、消してから作り直す。判定はvenvを実行せず、ファイルで行う。`pyvenv.cfg`があり、Windowsでは`Scripts/python.exe`があるのに`pyvenv.cfg`の`home`に`python.exe`が無い、Linuxでは`bin/python`のリンク先が無い場合である。起動の失敗を見ないのは、ウイルス対策ソフトが止めた等の一時的な失敗で作り直さないためである。土台が残っていれば、古い版のPythonのvenvも再利用する。解析がvenvのPythonの起動で失敗し、土台が無いと分かる文のときは、メッセージに`setup-tools install`のやり直しの案内を添える。対象は`No Python at`と、uvが管理するPythonが土台のときの`uv trampoline failed to spawn Python child process`のうちOSのエラーが2か3（ファイル・パスが無い）のものである。アクセス拒否などのほかのエラーには添えない
 4. **同期。** `uv pip sync --reinstall --require-hashes --only-binary :all:`で、venvの中身を要件ファイルとちょうど同じにする。要件に無いパッケージは取り除かれ、すべてのパッケージをハッシュ付きのwheelから入れ直す。同じ版が既に入っていても信用しない（以前の未検証の導入が残るのを防ぐ）。`uv`へは、2で検証したバイト列そのものを標準入力で渡す。検証のあとにファイルが差し替えられても、導入されるのは検証したものである。ハッシュが一致しなければ`E_SETUP_DIGEST_MISMATCH`とし、メッセージに`setup-tools pin --tool volatility3`を含める。`uv`の出力からハッシュの不一致と判定できない失敗は`E_SETUP_INSTALL_FAILED`とする
 5. **記録。** `uv pip freeze`でvenvに入ったパッケージを読み、`vol`の実行ファイルを`tools.volatility3`へ記録する
 

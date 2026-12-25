@@ -44,6 +44,7 @@ from atoami.tool_setup.uv import (
     find_uv,
     installed_packages,
     marker_environment,
+    remove_venv_without_python,
     sync_venv,
 )
 
@@ -178,6 +179,7 @@ class SpeakeasySetupHandler(ToolSetupHandler):
 
     @staticmethod
     def _ensure_venv(uv: str, venv_dir: Path) -> None:
+        remove_venv_without_python(venv_dir, tool="speakeasy")
         if SpeakeasySetupHandler._venv_python(venv_dir).exists():
             return
         create_venv(uv, venv_dir, tool="speakeasy")

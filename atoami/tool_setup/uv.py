@@ -168,6 +168,26 @@ def create_venv(uv: str, venv_dir: Path, *, tool: ToolName = "volatility3") -> N
         raise RuntimeError(msg)
 
 
+def remove_venv_without_python(venv_dir: Path, *, tool: ToolName = "volatility3") -> None:
+    """Remove ``venv_dir`` when its Python cannot start because the one it was made from is gone (docs/design/11-entrypoints.md).
+
+    Decided from the files, without running anything, so that a start stopped for a moment (antivirus software) rebuilds nothing.
+    On Windows ``Scripts/python.exe`` stays and starts the one in ``home`` of ``pyvenv.cfg``; elsewhere ``bin/python`` is a link to it.
+    """
+    config = venv_dir / "pyvenv.cfg"
+    if not config.is_file():
+        return
+    if (venv_dir / "Scripts" / "python.exe").exists():
+        settings = (line.partition("=") for line in config.read_text(encoding="utf-8").splitlines())
+        home = next((value.strip() for key, _, value in settings if key.strip() == "home"), None)
+        if home is None or (Path(home) / "python.exe").exists():
+            return
+    elif (venv_dir / "bin" / "python").exists():
+        return
+    emit_setup_log(tool, f"the Python that {venv_dir} was made from is gone: making the venv again")
+    shutil.rmtree(venv_dir)
+
+
 def sync_venv(uv: str, venv_python: Path, requirements: bytes, *, source: Path, tool: ToolName = "volatility3") -> None:
     """Make the venv hold exactly ``requirements``: hashes checked, wheels only, anything else removed.
 

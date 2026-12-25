@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -650,6 +651,57 @@ def test_a_first_install_whose_sync_fails_leaves_no_venv_and_no_record(tmp_path:
 
     assert not (tmp_path / "tools" / "volatility3" / "venv").exists()
     assert not (tmp_path / "tools.yaml").exists()
+
+
+def _venv(venv: Path, *, layout: str, base: Path | None) -> Path:
+    """A venv as ``uv`` leaves it on Windows (a launcher and ``home``) or elsewhere (a link), made from ``base``; ``None`` is a base that is gone."""
+    home = base or venv.parent / "removed-python"
+    python = venv / ("Scripts/python.exe" if layout == "windows" else "bin/python")
+    python.parent.mkdir(parents=True)
+    if layout == "windows":
+        python.write_bytes(b"MZ")
+    else:
+        python.symlink_to(home / "python.exe")
+    (venv / "pyvenv.cfg").write_text(f"home = {home}\nimplementation = CPython\n", encoding="utf-8")
+    return venv
+
+
+@pytest.mark.parametrize("layout", ["windows", "posix"])
+def test_only_a_venv_whose_base_python_is_gone_is_removed(tmp_path: Path, layout: str) -> None:
+    """STL-080: a venv that can start is kept; one whose base Python is gone is removed, and nothing beside it."""
+    if layout == "posix" and sys.platform == "win32":
+        pytest.skip("making a symbolic link needs a privilege on Windows")
+    base = tmp_path / "python"
+    base.mkdir()
+    (base / "python.exe").write_bytes(b"MZ")
+    kept = _venv(tmp_path / "kept", layout=layout, base=base)
+    gone = _venv(tmp_path / "gone", layout=layout, base=None)
+    other = tmp_path / "not-a-venv"
+    other.mkdir()
+
+    for venv in (kept, gone, other, tmp_path / "absent"):
+        uv_module.remove_venv_without_python(venv)
+
+    assert kept.exists()
+    assert not gone.exists()
+    assert other.exists()
+    assert (base / "python.exe").exists()
+
+
+def test_install_makes_a_venv_again_when_its_base_python_is_gone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """STL-081."""
+    handler, _, _ = _handler(tmp_path, monkeypatch)
+    tools_root, config_path = tmp_path / "tools", tmp_path / "tools.yaml"
+    handler.install(tools_root=tools_root, config_path=config_path)
+    venv = tools_root / "volatility3" / "venv"
+    shutil.rmtree(venv)
+    _venv(venv, layout="windows", base=None)
+    (venv / "left-over").write_bytes(b"")
+
+    result = handler.install(tools_root=tools_root, config_path=config_path)
+
+    assert result.status == "success"
+    assert not (venv / "left-over").exists()
 
 
 # ---------------------------------------------------------------------------
