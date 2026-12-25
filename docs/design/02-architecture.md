@@ -81,6 +81,8 @@ atoami/
 │   │   ├── host_values.py           # ホスト共通の値の構築と`_host_values.json`の書き込み（SOFTWAREハイブをyarpで読む。7章「ホスト共通の値の構築」）
 │   │   ├── orphan_cleanup.py        # 設定から外れたSourceの行の削除（8章「Runner構成変更時のクリーンアップ規約」）
 │   │   ├── adhoc_jobs.py            # アドホックジョブのディレクトリ・ロック・状態・削除（7章「アドホックジョブ」）
+│   │   ├── adhoc_launch.py          # アドホックジョブのワーカーの起動と開始の監視、開始しなかったジョブの放棄（`docs/mcp/06-evidence-access.md`「受理の条件」）
+│   │   ├── spawn.py                 # バックグラウンドのワーカーを起動する側の共通部: 操作IDの採番と、コンソールからの切り離し（7章「ワーカーの生存境界」）
 │   │   ├── secrets_file.py          # `run --secrets`・`reanalyze --secrets`の秘密ファイルの読み込み（ADR-0120）
 │   │   ├── browser_decryption.py    # ブラウザ復号素材の構築（7章「ブラウザ復号素材の構築」）
 │   │   ├── windows_dpapi.py         # `windows_dpapi_dir`からのDPAPIのマスターキー・Chromiumの鍵の導出（ADR-0120）
@@ -120,7 +122,8 @@ atoami/
 │   │   ├── adhoc_registry.py        # query_registry_adhoc（RECmdをハイブごとに起動する。ADR-0040）
 │   │   ├── adhoc_tools.py           # list_adhoc_tools（カタログの宣言と設定から、ツールの可否・入力・選択肢を返す。ADR-0171）
 │   │   ├── adhoc_catalog.py         # アドホックジョブのツールカタログ（ツール名・ジョブの種類・対象・引数・実行条件・上限の宣言。ADR-0164）
-│   │   ├── adhoc_memory.py          # start_adhoc_analysis / get_adhoc_result / list_adhoc_jobs（アドホックジョブの受理・結果・一覧。ADR-0084・ADR-0164）
+│   │   ├── adhoc_memory.py          # start_adhoc_analysis（アドホックジョブの受理。ADR-0084・ADR-0164）
+│   │   ├── adhoc_result.py          # get_adhoc_result / list_adhoc_jobs（アドホックジョブの結果と一覧）
 │   │   ├── adhoc_derivation.py      # start_adhoc_derivation（派生のジョブの受理。Volatilityのダンプと`carve.range`。受理の共通部は`adhoc_memory.py`。ADR-0092・ADR-0168）
 │   │   ├── discovery.py             # list_cases / list_hosts / list_artifacts / list_capabilities / list_intents
 │   │   ├── case_status.py           # get_case_status（status.jsonの集約。content_trust付き）
