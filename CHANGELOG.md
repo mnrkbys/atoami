@@ -33,6 +33,9 @@ to get the change below.
 
 ### Fixed
 
+- On Windows, saving a case no longer fails when a virus scanner or another reader holds
+  the file for more than a moment: the replacement is retried for about two seconds, and a
+  reader that meets the file while it is being replaced tries again.
 - On Windows, `sevenzip.list` and `sevenzip.extract` give the names of a tar as they do on
   Linux. A name that is not UTF-8 (Shift-JIS, EUC-JP and so on) came out as unreadable
   characters that `name_encoding` did not change and without `path_hex`, and a `\` in a
