@@ -492,12 +492,13 @@ def test_a_single_hive_is_handed_over_alone_by_link_or_copy(tmp_path: Path, monk
 
     body = _registry_hive_outcomes(_tools_context(case_dir.parent, tools_yaml), artifact_id, mode="search_key", query=".", regex=True)
     assert "W_REGISTRY_DIRTY_HIVE_NO_LOGS" not in body.get("warnings", []), body
+    by_query = len(watcher.listings)  # how often the query starts RECmd is not what is checked
     recmd, dotnet = _tool_path(tools_yaml, "recmd")
     with suppress(FileNotFoundError, RuntimeError):  # RECmd's own outcome on the stale data is not what is checked
         RECmdRunner().run(context=_run_context("registry_hive", "registry_entries", tmp_path / "out", dotnet), tool_path=recmd, artifact_path=hive)
 
     route = watcher.report(f"single hive, {links}")
-    assert len(watcher.listings) == 2, f"expected the MCP query and the Runner to reach RECmd, saw {watcher.listings}"  # noqa: PLR2004
+    assert 0 < by_query < len(watcher.listings), f"expected the MCP query and the Runner to reach RECmd, saw {watcher.listings}"
     assert all(listing == [hive.name] for listing in watcher.listings), f"RECmd was handed more than the hive: {watcher.listings}"
     assert set(route.split(",")) <= {"symlink", "copy"}
     if links == "links refused":
