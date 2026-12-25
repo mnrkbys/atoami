@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import sqlite3
+import tracemalloc
 from contextlib import closing
 
 import pytest
@@ -218,3 +219,24 @@ def test_a_pattern_b_store_indexes_its_event_time_axis(tmp_path) -> None:
             conn.execute(statement)
 
         assert _index_columns(conn, "records_time") == ("timestamp_unix_ms", "id")
+
+
+def test_the_flat_merge_holds_one_batch_of_rows_at_the_production_batch_size(tmp_path):
+    """MEM-002: the streaming tests of the Runners use a smaller batch to need fewer rows, so this one leaves the batch size as it is.
+
+    Both sizes are past one production batch, and the rows are small and go to the merge directly, which keeps them cheap.
+    """
+    peaks: dict[int, int] = {}
+    for count in (8_000, 24_000):
+        db_path = tmp_path / f"{count}.sqlite"
+        records = ({"_source": "s", "_artifact_id": "a", "_host_id": "h", "record_id": index} for index in range(count))
+        tracemalloc.start()
+        try:
+            HayabusaRunner().merge_normalized_records(db_path, "event_timeline", records, return_records=False)
+            peaks[count] = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        with closing(sqlite3.connect(db_path)) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == count
+
+    assert peaks[24_000] < peaks[8_000] * 1.5, f"the peak followed the rows: {peaks}"
