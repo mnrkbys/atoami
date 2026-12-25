@@ -33,6 +33,9 @@ to get the change below.
 
 ### Fixed
 
+- On Windows, a case is no longer left locked after an operation when another process was
+  reading the lock at the moment it was released, and a lock that is being rewritten is no
+  longer read as missing or as held by nobody known.
 - On Windows, saving a case no longer fails when a virus scanner or another reader holds
   the file for more than a moment: the replacement is retried for about two seconds, and a
   reader that meets the file while it is being replaced tries again.

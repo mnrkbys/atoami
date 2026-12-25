@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""The case lock while Windows refuses or does not find ``run.lock`` for a moment (docs/design/07-job-scheduler.md「ケース実行ロック」).
+
+The refusals are a stand-in that fails a given number of times, the platform is named as Windows, and the waits are recorded instead of slept.
+"""
+
+# ruff: noqa: S101
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+from atoami import atomic_io
+from atoami.core import run_lock
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+@pytest.fixture
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+    monkeypatch.setattr(atomic_io.time, "sleep", slept.append)
+    monkeypatch.setattr(atomic_io.sys, "platform", "win32")
+    return slept
+
+
+def _fail_on_the_lock(monkeypatch: pytest.MonkeyPatch, method: str, times: int, error: type[OSError] = PermissionError) -> None:
+    """Make ``Path.<method>`` of a ``run.lock`` raise ``error`` for its next ``times`` calls."""
+    real: Callable[..., object] = getattr(Path, method)
+    left = [times]
+
+    def stand_in(self: Path, *args: object, **kwargs: object) -> object:
+        if self.name == "run.lock" and left[0]:
+            left[0] -= 1
+            raise error
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, method, stand_in)
+
+
+def _hold(case_dir: Path, operation_id: str = "op-1") -> object:
+    return run_lock.case_run_lock(case_dir=case_dir, case_id="IR-1", operation="run", operation_id=operation_id, actor_username="tester")
+
+
+@pytest.mark.parametrize("method", ["read_text", "unlink"])
+def test_the_lock_is_released_after_a_few_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[float], method: str) -> None:
+    with _hold(tmp_path):
+        _fail_on_the_lock(monkeypatch, method, 3)
+
+    assert not run_lock.run_lock_path(tmp_path).exists()
+    assert len(waits) == 3
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_reservation_is_adopted_after_a_few_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_lock.reserve_run_lock(case_dir=tmp_path, case_id="IR-1", operation="run", operation_id="op-1", actor_username="tester")
+    _fail_on_the_lock(monkeypatch, "read_text", 3)
+
+    assert run_lock.adopt_reserved_run_lock(case_dir=tmp_path, operation_id="op-1") is True
+    holder = run_lock.read_lock_holder(tmp_path)
+    assert holder is not None
+    assert holder["state"] == "running"
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_lock_that_stays_unreadable_is_left_and_said_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=run_lock.__name__), _hold(tmp_path):
+        _fail_on_the_lock(monkeypatch, "read_text", 1_000)
+
+    assert run_lock.run_lock_path(tmp_path).exists()
+    assert "could not be read" in caplog.text
+    assert "atoami unlock --case-id IR-1" in caplog.text
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_lock_that_cannot_be_removed_is_said_so_and_the_refusal_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=run_lock.__name__), pytest.raises(PermissionError), _hold(tmp_path):
+        _fail_on_the_lock(monkeypatch, "unlink", 1_000)
+
+    assert run_lock.run_lock_path(tmp_path).exists()
+    assert "could not be removed" in caplog.text
+
+
+@pytest.mark.usefixtures("waits")
+def test_another_operations_lock_is_not_removed_after_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with _hold(tmp_path, "other"):
+        _fail_on_the_lock(monkeypatch, "read_text", 3)
+        run_lock._release_own_run_lock(case_dir=tmp_path, case_id="IR-1", operation_id="mine")  # noqa: SLF001
+
+        assert run_lock.run_lock_path(tmp_path).exists()
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_lock_being_replaced_is_not_read_as_no_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with _hold(tmp_path):
+        _fail_on_the_lock(monkeypatch, "read_text", 1, FileNotFoundError)
+
+        holder = run_lock.read_lock_holder(tmp_path)
+
+        assert holder is not None
+        assert holder["operation_id"] == "op-1"
+
+
+@pytest.mark.parametrize(("platform", "slept"), [("win32", [0.02]), ("linux", [])])
+def test_no_lock_is_answered_after_one_short_wait_on_windows_and_at_once_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[float], platform: str, slept: list[float]
+) -> None:
+    monkeypatch.setattr(atomic_io.sys, "platform", platform)
+
+    assert run_lock.read_lock_holder(tmp_path) is None
+    assert waits == slept

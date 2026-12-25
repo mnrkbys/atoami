@@ -13,12 +13,13 @@ second process from starting.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from atoami.atomic_io import atomic_write_json, utc_now_z
+from atoami.atomic_io import BRIEF_MISSING_WAIT, atomic_write_json, read_text_with_retry, unlink_with_retry, utc_now_z
 from atoami.core.failure import is_disk_full
 from atoami.core.operation_control import clear_cancel_request
 
@@ -27,6 +28,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 RUN_LOCK_FILENAME = "run.lock"
+
+logger = logging.getLogger(__name__)
 
 #: Fields shown when reporting who holds the lock, in the order they are printed.
 _HOLDER_FIELDS = ("operation", "pid", "hostname", "actor_username", "acquired_at")
@@ -45,7 +48,7 @@ def read_lock_holder(case_dir: Path) -> dict[str, Any] | None:
     as a lock would hand out access the holder still believes it owns.
     """
     try:
-        loaded = json.loads(run_lock_path(case_dir).read_text(encoding="utf-8"))
+        loaded = json.loads(read_text_with_retry(run_lock_path(case_dir), missing_waits=BRIEF_MISSING_WAIT))
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -70,7 +73,7 @@ def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
     holder = read_lock_holder(case_dir)
     if holder is None:
         return None
-    run_lock_path(case_dir).unlink(missing_ok=True)
+    unlink_with_retry(run_lock_path(case_dir))
     return holder
 
 
@@ -228,7 +231,7 @@ def release_reservation(*, case_dir: Path, operation_id: str) -> bool:
     holder = read_lock_holder(case_dir)
     if holder is None or holder.get("state") != "reserved" or holder.get("operation_id") != operation_id:
         return False
-    run_lock_path(case_dir).unlink(missing_ok=True)
+    unlink_with_retry(run_lock_path(case_dir))
     # After the lock, not before. A ``cancel`` that read this reservation may still be
     # between that read and its write, and is entitled to file the request until the
     # lock is gone, so a withdrawal taken first can miss one filed a moment later.
@@ -282,7 +285,7 @@ def rewrite_write_hosts(*, case_dir: Path, operation_id: str, write_hosts: Seque
     return True
 
 
-def _release_own_run_lock(*, case_dir: Path, operation_id: str) -> None:
+def _release_own_run_lock(*, case_dir: Path, case_id: str, operation_id: str) -> None:
     """Drop the lock this operation took, and only that one.
 
     ``delete-case`` removes the whole case directory while holding this lock, so the
@@ -306,7 +309,23 @@ def _release_own_run_lock(*, case_dir: Path, operation_id: str) -> None:
     """
     holder = read_lock_holder(case_dir)
     if holder is not None and holder.get("operation_id") == operation_id:
-        run_lock_path(case_dir).unlink(missing_ok=True)
+        try:
+            unlink_with_retry(run_lock_path(case_dir))
+        except OSError:
+            logger.warning(
+                "the case lock %s could not be removed; once no operation is running, release it with 'atoami unlock --case-id %s --confirm'",
+                run_lock_path(case_dir),
+                case_id,
+            )
+            raise
+    elif holder == {}:
+        # It may be this operation's, and nothing says so: left in place, and said, so that nobody has to guess why the case stays locked.
+        logger.warning(
+            "the case lock %s could not be read, so it was left in place; once no operation is running, release it with "
+            "'atoami unlock --case-id %s --confirm'",
+            run_lock_path(case_dir),
+            case_id,
+        )
 
 
 @contextmanager
@@ -344,5 +363,5 @@ def case_run_lock(  # noqa: PLR0913 -- case operation identity is explicit at ev
     try:
         yield path
     finally:
-        _release_own_run_lock(case_dir=case_dir, operation_id=operation_id)
+        _release_own_run_lock(case_dir=case_dir, case_id=case_id, operation_id=operation_id)
         clear_cancel_request(case_dir, operation_id)
