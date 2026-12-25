@@ -12,7 +12,6 @@ from atoami.cli._common import (
     _directory_size_bytes,
     _extract_error_code,
     _load_manifest_or_raise,
-    _new_operation_id,
     _remove_directory_with_retry,
     _require_host,
     dry_run_preview,
@@ -24,6 +23,7 @@ from atoami.core.case import CaseManifest, HostEntry, _next_host_id, require_pat
 from atoami.core.integrity import delete_host_integrity_tables
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.run_lock import case_run_lock
+from atoami.core.spawn import new_operation_id
 from atoami.core.store import remove_host_status
 from atoami.vocabulary import HostOS
 
@@ -41,7 +41,7 @@ def add_host(
     args: argparse.Namespace,
 ) -> int:
     """Handle 'atoami add-host'."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
     try:
@@ -111,7 +111,7 @@ def add_host(
 
 def delete_host(args: argparse.Namespace) -> int:
     """Handle 'atoami delete-host'."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
     with case_run_lock(

@@ -16,7 +16,6 @@ from atoami.cli._common import (
     _commit_manifest,
     _extract_error_code,
     _load_manifest_or_raise,
-    _new_operation_id,
     _remove_directory_with_retry,
     _require_artifact,
     _require_host,
@@ -50,6 +49,7 @@ from atoami.core.integrity import (
 )
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.run_lock import case_run_lock
+from atoami.core.spawn import new_operation_id
 from atoami.core.store import remove_artifact_status
 from atoami.extract.extractor import extracted_root
 from atoami.extract.manifest import MANIFEST_FILENAME, ExtractManifest
@@ -163,7 +163,7 @@ def add_artifact(args: argparse.Namespace) -> int:
     _validate_add_artifact_args(args)
     user_metadata = _parse_metadata_arg(args.metadata)
 
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
     try:
@@ -629,7 +629,7 @@ def _resolve_scope_refusing_jobs(args: argparse.Namespace, *, case_dir: Path, ac
 
 def delete_artifact(args: argparse.Namespace) -> int:
     """Handle 'atoami delete-artifact'."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
     case_dir = _case_dir(args.cases_dir, args.case_id)
     with case_run_lock(
@@ -724,7 +724,7 @@ def _validate_replace_artifact_path_type(target_artifact: ArtifactEntry, path: P
 
 def replace_artifact(args: argparse.Namespace) -> int:
     """Handle 'atoami replace-artifact'."""
-    operation_id = _new_operation_id()
+    operation_id = new_operation_id()
     actor_username = current_actor_username()
 
     _validate_replace_artifact_args(args)

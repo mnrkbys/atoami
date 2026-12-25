@@ -28,8 +28,6 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr, model_serializer
 
-from atoami.cli._common import _new_operation_id
-from atoami.cli.background import _DETACHED_SPAWN_KWARGS
 from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
 from atoami.core.adhoc_jobs import (
     _job_directories,
@@ -47,6 +45,7 @@ from atoami.core.operation_log import (
     append_operation_accepted,
 )
 from atoami.core.run_lock import read_lock_holder
+from atoami.core.spawn import DETACHED_SPAWN_KWARGS, new_operation_id
 from atoami.mcp import input_ref
 from atoami.mcp.access_log import (
     AccessEntry,
@@ -818,7 +817,7 @@ def accept_job(context: McpContext, arguments: dict[str, Any], kind: JobKind) ->
             accepted_extra = None if kind.accepted_details is None else kind.accepted_details(arguments, context)
             if ref is not None:
                 accepted_extra = {**(accepted_extra or {}), "input_ref": stored_ref}
-            operation_id = _new_operation_id()
+            operation_id = new_operation_id()
             kind.require_launchable(context, arguments, prepared, job_dir(case_dir, operation_id))
             active = find_active_jobs(case_dir, include=lambda job: is_file_job(job) == (kind.unit is InputUnit.FILE))
             if len(active) >= limits.max_concurrent:
@@ -1142,7 +1141,7 @@ def _start_worker(context: McpContext, target: EvidenceTarget, *, operation_id: 
         log_dir.parent.mkdir(exist_ok=True)
         log_dir.mkdir()
         with (log_dir / "stdout.log").open("wb") as out, (log_dir / "stderr.log").open("wb") as err:
-            worker = subprocess.Popen(command, stdout=out, stderr=err, **_DETACHED_SPAWN_KWARGS)  # noqa: S603
+            worker = subprocess.Popen(command, stdout=out, stderr=err, **DETACHED_SPAWN_KWARGS)  # noqa: S603
     except OSError as exc:
         if _job_gone(case_dir, operation_id):
             raise _gone_before_start(target, operation_id) from exc

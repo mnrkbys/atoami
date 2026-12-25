@@ -9,13 +9,13 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from atoami.cli._common import _new_operation_id
 from atoami.core.failure import is_disk_full
 from atoami.core.operation_control import bind_current_operation, operation_log_dir
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, append_operation_accepted, current_actor_username, record_operation_aborted
 from atoami.core.run_lock import read_lock_holder, release_reservation, reserve_run_lock
+from atoami.core.spawn import DETACHED_SPAWN_KWARGS, new_operation_id
 from atoami.core.store import append_case_warnings
 
 if TYPE_CHECKING:
@@ -34,17 +34,6 @@ _ADOPTION_POLL_SECONDS = 0.05
 #: Grace after the spawned process is seen to have exited, before its reservation is
 #: reclaimed. It covers an adoption written in the same instant the process ended.
 _EXIT_SETTLE_SECONDS = 1.0
-
-#: Detach the worker from the console it was launched in, so that acting on that
-#: terminal no longer stops the operation (docs/design/07-job-scheduler.md
-#: 「ワーカーの生存境界」).  Windows routes console control events by console
-#: attachment rather than by parent-child relationship, and attachment outlives the
-#: launcher, so a worker that inherits the console is still stopped by Ctrl+C,
-#: Ctrl+Break and by closing the window long after the launcher has exited.
-#: CREATE_NO_WINDOW gives the worker a console of its own and shows no window for it;
-#: docs/adr/0016-detach-background-worker-from-console.md records why the more obvious
-#: DETACHED_PROCESS is not used.
-_DETACHED_SPAWN_KWARGS: dict[str, Any] = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {"start_new_session": True}  # type: ignore[attr-defined,unused-ignore]
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +131,7 @@ def begin_case_operation(args: argparse.Namespace) -> OperationContext | None:
     the reservation is adopted by the ``case_run_lock`` block the handler reaches, and
     ``atoami/cli/__init__.py`` hands it back if the handler never gets there.
     """
-    operation_id = getattr(args, "_operation_id", None) or _new_operation_id()
+    operation_id = getattr(args, "_operation_id", None) or new_operation_id()
     actor_username = current_actor_username()
     actor_origin = getattr(args, "_actor_origin", None) or ACTOR_ORIGIN_CLI
     worker = is_background_worker(args)
@@ -296,7 +285,7 @@ def launch_background_operation(launch: BackgroundLaunch) -> BackgroundStarted:
                 stdin=subprocess.DEVNULL,
                 stdout=stdout,
                 stderr=stderr,
-                **_DETACHED_SPAWN_KWARGS,
+                **DETACHED_SPAWN_KWARGS,
             )
     except BaseException as exc:
         if spawned is None:

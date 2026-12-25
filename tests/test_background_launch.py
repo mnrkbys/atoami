@@ -82,7 +82,7 @@ def test_the_worker_is_detached_and_given_none_of_the_launchers_standard_streams
     # The server's stdout is the JSON-RPC channel: the worker writes to files, never to it.
     assert seen["stdout"].name.endswith("stdout.log")
     assert seen["stderr"].name.endswith("stderr.log")
-    assert all(seen[key] == value for key, value in background._DETACHED_SPAWN_KWARGS.items())
+    assert all(seen[key] == value for key, value in background.DETACHED_SPAWN_KWARGS.items())
     assert started.log_dir == case_dir / ".operations" / "01JBRLAUNCH"
 
 

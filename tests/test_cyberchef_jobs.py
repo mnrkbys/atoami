@@ -1393,7 +1393,7 @@ def test_a_sentence_naming_the_job_directory_as_configured_is_redacted_under_a_l
 ) -> None:
     """CCF-007: the job directory as the case names it (through the link) and as it really is are both ``<job>``."""
     operation_id = "ab" * 16
-    monkeypatch.setattr(adhoc_memory, "_new_operation_id", lambda: operation_id)
+    monkeypatch.setattr(adhoc_memory, "new_operation_id", lambda: operation_id)
     real = tmp_path / "real"
     real.mkdir()
     linked = _linked(tmp_path, "linked-root", real)
