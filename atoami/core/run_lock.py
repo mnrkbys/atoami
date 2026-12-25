@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import socket
+import sys
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -62,44 +63,43 @@ def describe_lock_holder(holder: Mapping[str, Any]) -> str:
     return ", ".join(known) if known else "holder unknown"
 
 
-def _look_at_lock(path: Path) -> tuple[tuple[int, int, int, int], bytes] | Literal["missing", "refused"]:
-    """Which file is at ``path`` now and what it holds, from one attempt: the caller does the waiting."""
-    try:
-        with path.open("rb") as handle:
-            stat = os.fstat(handle.fileno())
-            return (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size), handle.read()
-    except FileNotFoundError:
-        return "missing"
-    except OSError:
-        return "refused"
-
-
 def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
-    """Remove ``run.lock`` while it is still the one ``checked`` was read from; ``False`` when another has taken its place.
+    """Remove ``run.lock`` while it still records ``checked``; ``False`` when another lock has taken its place.
 
-    A holder record names its operation, so the same record is the same lock. A damaged lock reads as ``{}``, and so does one
-    another process has only just created: such a lock is removed again only when it is the very file seen before the first attempt.
+    A removal is retried only for a lock whose record says which operation it belongs to. A damaged lock (``{}``, which only
+    ``unlock`` brings here) has nothing to tell it from the one another process creates at the same path, so it is removed in one
+    attempt, and a refusal is handed back to the operator to try again. The instant between reading the record and removing the
+    file is the one :func:`release_reservation` describes, and stays.
     """
     path = run_lock_path(case_dir)
-    first = _look_at_lock(path)
+    if not checked:
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            if sys.platform != "win32":
+                raise
+            msg = (
+                f"E_STATE_CONFLICT_RUNNING: another process has the lock file open, so it was not removed: {path}. "
+                "Wait a moment and run 'atoami unlock' again"
+            )
+            raise RuntimeError(msg) from exc
+        return True
     missing = 0
 
     def look_again() -> Literal["remove", "leave", "wait", "gone"]:
         nonlocal missing
-        now = _look_at_lock(path)
-        if now == "missing":
+        # One read, with no retry of its own: the waits of the removal are all the time it takes.
+        try:
+            holder = json.loads(path.read_bytes())
+        except FileNotFoundError:
             # Twice in a row: once can be a replacement in progress.
             missing += 1
             return "gone" if missing > 1 else "wait"
-        missing = 0
-        if now == "refused":
+        except OSError:
             return "wait"
-        if not checked:
-            return "remove" if now == first else "leave"
-        try:
-            holder = json.loads(now[1].decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except ValueError:
             return "leave"
+        missing = 0
         return "remove" if holder == checked else "leave"
 
     return unlink_with_retry(path, look_again=look_again)

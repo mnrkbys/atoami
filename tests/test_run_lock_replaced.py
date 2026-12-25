@@ -169,28 +169,40 @@ def test_an_unlock_that_waits_stops_when_the_lock_it_saw_is_gone_for_another(tmp
     assert _held_by(tmp_path) == "later"
 
 
-@pytest.mark.usefixtures("waits")
-def test_an_unlock_still_removes_a_damaged_lock_after_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run_lock.run_lock_path(tmp_path).write_text("{not json", encoding="utf-8")
-    _fail_on_the_lock(monkeypatch, "unlink", 2)
-
-    assert run_lock.release_run_lock(tmp_path) == {}
-    assert not run_lock.run_lock_path(tmp_path).exists()
-
-
-@pytest.mark.usefixtures("waits")
 @pytest.mark.parametrize("damaged", ["{not json", ""], ids=["garbled", "empty"])
-def test_an_unlock_of_a_damaged_lock_leaves_an_empty_one_taken_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged: str) -> None:
-    """A lock just created holds nothing yet, and reads as a damaged one does: what it holds cannot tell the two apart."""
+@pytest.mark.parametrize(("platform", "raised", "match"), [("win32", RuntimeError, "run 'atoami unlock' again"), ("linux", PermissionError, "")])
+def test_an_unlock_of_a_damaged_lock_tries_once_and_leaves_what_is_there(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    waits: list[float],
+    damaged: str,
+    platform: str,
+    raised: type[Exception],
+    match: str,
+) -> None:
+    """A lock just created reads as a damaged one does, so a refused removal is not tried again: the new lock would go."""
+    monkeypatch.setattr(atomic_io.sys, "platform", platform)
     lock = run_lock.run_lock_path(tmp_path)
     lock.write_text(damaged, encoding="utf-8")
-    keep = tmp_path / "old"  # holds the removed file's identity, so that the new one cannot be given the same
-    _replace_the_lock_during_the_first_wait(tmp_path, monkeypatch, lambda: (keep.write_text("x", encoding="utf-8"), lock.touch())[0])
+    removals: list[Path] = []
+    real_unlink = Path.unlink
 
-    with pytest.raises(RuntimeError, match="E_STATE_CONFLICT_RUNNING"):
+    def unlink(self: Path, *args: object, **kwargs: object) -> None:
+        if self != lock:
+            real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
+            return
+        removals.append(self)
+        real_unlink(self)
+        _reserve(tmp_path, "later")  # another process releases the damaged lock and takes its own meanwhile
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    with pytest.raises(raised, match=match):
         run_lock.release_run_lock(tmp_path)
 
-    assert lock.read_text(encoding="utf-8") == ""
+    assert (len(removals), _held_by(tmp_path)) == (1, "later")
+    assert all(wait == 0.02 for wait in waits)  # only the look for a missing file, never a wait to remove
 
 
 def test_looking_again_while_a_removal_waits_adds_no_waits_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[float]) -> None:
