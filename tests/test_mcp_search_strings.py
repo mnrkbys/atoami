@@ -23,6 +23,7 @@ import time
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Self
 
 import pytest
@@ -1169,3 +1170,47 @@ def test_the_pages_of_a_ranged_search_without_ripgrep_add_up_to_the_range(cases:
             if cursor is None:
                 break
         assert sum(totals) == whole, limit
+
+
+@pytest.mark.parametrize("join_waits", [True, False], ids=["joined", "join_timed_out"])
+def test_closing_early_raises_nothing_in_the_threads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, join_waits: bool) -> None:
+    """A search stopped early may close before its threads have reached their read and write: neither may meet a closed file.
+
+    Each thread is held until ``close`` joins it, which is the latest it can be scheduled, or, as when the bounded wait ran out,
+    until after ``close`` has returned. A Python stand-in is enough for ripgrep: what is under test is how ``close`` ends things.
+    """
+
+    class HeldUntilJoined(threading.Thread):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401 -- Thread's own arguments
+            super().__init__(*args, **kwargs)
+            self._released = threading.Event()
+
+        def run(self) -> None:
+            self._released.wait(30)
+            super().run()
+
+        def join(self, timeout: float | None = None) -> None:
+            if join_waits:
+                self.release(timeout)
+
+        def release(self, timeout: float | None = 30) -> None:
+            self._released.set()
+            super().join(timeout)
+
+    raised: list[BaseException | None] = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: raised.append(args.exc_value))
+    monkeypatch.setattr(search_module, "threading", SimpleNamespace(Thread=HeldUntilJoined, Timer=threading.Timer))
+    tsv = tmp_path / "part.tsv"
+    tsv.write_bytes(b"0123456789" * 2)
+    budget = search_module._Budget(deadline=time.monotonic() + 30, timeout_seconds=30)  # noqa: SLF001
+    target = search_module._Target("art-001", "part.bin", tsv, size=20)  # noqa: SLF001
+    # A span that is not the whole file, so it is fed through standard input: both kinds of thread run.
+    process = search_module._Ripgrep([sys.executable, "-c", "import time; time.sleep(30)"], target, (0, 10), budget)  # noqa: SLF001
+
+    process.close()
+    if not join_waits:
+        for thread in process._threads:  # noqa: SLF001
+            thread.release()
+
+    assert not any(thread.is_alive() for thread in process._threads)  # noqa: SLF001
+    assert raised == []
