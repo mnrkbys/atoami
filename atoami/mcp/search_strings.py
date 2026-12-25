@@ -82,7 +82,7 @@ from atoami.runners.strings.tsv import TsvError, parse_head, read_lines, seek_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
-    from typing import BinaryIO
+    from typing import IO, BinaryIO
 
     from atoami.mcp.access_log import AccessEntry
     from atoami.mcp.context import McpContext
@@ -1097,7 +1097,7 @@ class _Ripgrep:
         #: What went wrong reading the TSV for ripgrep's standard input; a closed pipe is not one (ripgrep stopped).
         self._feed_failures: list[OSError] = []
         stderr = self._process.stderr
-        self._threads = [threading.Thread(target=lambda: self._errors.append(stderr.read(4096)), daemon=True)]
+        self._threads = [threading.Thread(target=_read_errors, args=(stderr, self._errors), daemon=True)]
         if not direct:
             assert target is not None  # noqa: S101
             self._threads.append(
@@ -1173,8 +1173,8 @@ class _Ripgrep:
         if self._process.poll() is None:
             self._process.kill()
         self._process.wait()
-        # The threads first: one that has not reached its read or write yet would find the file closed (``ValueError``). The
-        # process is gone, so their pipes end or break without being closed here.
+        # The threads first, so that they are done with the pipes: the process is gone, so these end or break without being
+        # closed here. The wait is bounded, and a thread that outlives it finds its pipe closed and stops there.
         for thread in self._threads:
             thread.join(timeout=2)
         for pipe in (self._process.stdout, self._process.stderr, self._process.stdin):
@@ -1193,10 +1193,17 @@ def _rg_hits(command: list[str], target: _Target, span: tuple[int, int], budget:
         process.close()
 
 
+def _read_errors(pipe: IO[bytes], errors: list[bytes]) -> None:
+    """Keep the start of ripgrep's standard error."""
+    with contextlib.suppress(ValueError):  # closed before this thread got to it: the search was stopped
+        errors.append(pipe.read(4096))
+
+
 def _feed(process: subprocess.Popen[bytes], path: Path, span: tuple[int, int], failures: list[OSError]) -> None:
     """Write ``span`` of the TSV to ripgrep's standard input, and close it.
 
-    A write that fails means ripgrep stopped reading (it has what was asked for, or it was killed). A failure to open, seek or read
+    A write that fails means ripgrep stopped reading (it has what was asked for, or it was killed), or that the search was stopped
+    and the pipe closed under this thread. A failure to open, seek or read
     the TSV is something else: it is kept in ``failures`` for the request to report.
     """
     assert process.stdin is not None  # noqa: S101 -- requested by the caller
@@ -1211,7 +1218,7 @@ def _feed(process: subprocess.Popen[bytes], path: Path, span: tuple[int, int], f
                     break
                 try:
                     process.stdin.write(chunk)
-                except OSError:
+                except (OSError, ValueError):
                     return
                 remaining -= len(chunk)
     except OSError as exc:

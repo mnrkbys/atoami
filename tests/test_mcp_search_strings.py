@@ -1172,11 +1172,12 @@ def test_the_pages_of_a_ranged_search_without_ripgrep_add_up_to_the_range(cases:
         assert sum(totals) == whole, limit
 
 
-def test_closing_early_does_not_close_a_pipe_before_its_thread_has_used_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("join_waits", [True, False], ids=["joined", "join_timed_out"])
+def test_closing_early_raises_nothing_in_the_threads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, join_waits: bool) -> None:
     """A search stopped early may close before its threads have reached their read and write: neither may meet a closed file.
 
-    Each thread is held until ``close`` joins it, which is the latest it can be scheduled. A Python stand-in is enough for
-    ripgrep: what is under test is the order in which ``close`` ends things.
+    Each thread is held until ``close`` joins it, which is the latest it can be scheduled, or, as when the bounded wait ran out,
+    until after ``close`` has returned. A Python stand-in is enough for ripgrep: what is under test is how ``close`` ends things.
     """
 
     class HeldUntilJoined(threading.Thread):
@@ -1189,6 +1190,10 @@ def test_closing_early_does_not_close_a_pipe_before_its_thread_has_used_it(tmp_p
             super().run()
 
         def join(self, timeout: float | None = None) -> None:
+            if join_waits:
+                self.release(timeout)
+
+        def release(self, timeout: float | None = 30) -> None:
             self._released.set()
             super().join(timeout)
 
@@ -1203,6 +1208,9 @@ def test_closing_early_does_not_close_a_pipe_before_its_thread_has_used_it(tmp_p
     process = search_module._Ripgrep([sys.executable, "-c", "import time; time.sleep(30)"], target, (0, 10), budget)  # noqa: SLF001
 
     process.close()
+    if not join_waits:
+        for thread in process._threads:  # noqa: SLF001
+            thread.release()
 
     assert not any(thread.is_alive() for thread in process._threads)  # noqa: SLF001
     assert raised == []
