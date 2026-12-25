@@ -15,9 +15,9 @@ What each test shows (the Finding it comes from):
   directory outside the case, ``add-artifact`` writes nothing there, ``delete-host`` deletes nothing there, and a read treats
   the table behind the junction as absent (whole-artifact verification).
 - F-0056 ``test_a_japanese_registry_key_and_data_come_back_unchanged``: a hive saved with ``reg save`` holding a Japanese key
-  and data is searched through ``query_registry_adhoc`` (search and key modes); they come back as they were, with no replacement
-  character, and the value name RECmd cannot read comes back as ``null`` with ``W_RECMD_VALUE_NAME_UNREADABLE`` (ADR-0044). ``test_a_japanese_value_name_comes_back_unchanged`` is expected to fail (xfail): RECmd itself cannot read a non-ASCII value
-  name, so it only shows, as XPASS, that RECmd was fixed.
+  value name and data is searched through ``query_registry_adhoc`` (search and key modes); they come back as they were, with no
+  replacement character and no ``W_RECMD_VALUE_NAME_UNREADABLE``. The value name needs a RECmd that reads non-ASCII names
+  (2026.11.0 does; with an older one these tests fail, see ADR-0277).
 - F-0055 (RECmd): a dirty hive registered alone (``registry_hive``) does not use the logs beside it, in the MCP query and in
   the Runner, and the message points at ``registry_dir``; registered as a directory (``registry_dir``) it is replayed.
 - F-0055 (single hive route): ``test_a_single_hive_is_handed_over_alone_by_link_or_copy`` shows which route a lone hive takes
@@ -394,11 +394,10 @@ def test_a_japanese_registry_key_and_data_come_back_unchanged(
         f"the key lookup did not return the Japanese data: {looked_up['items']}"
     )
     assert all("日本語キー" in str(item["key_path"]) for item in looked_up["items"]), f"the key lookup returned another key: {looked_up['items']}"
-    # RECmd cannot read the Japanese value name (ADR-0044): the rows carry a null name and the response says so.
     for label, body in (("search_data", by_data), ("key", looked_up)):
         named = [item for item in body["items"] if item["value_data"] == "データ"]
-        assert all(item["value_name"] is None for item in named), f"{label}: the unreadable value name was not null: {named}"
-        assert "W_RECMD_VALUE_NAME_UNREADABLE" in body["warnings"], f"{label}: no warning for the unreadable value name: {body}"
+        assert all(item["value_name"] == "値の名前" for item in named), f"{label}: the Japanese value name was changed: {named}"
+        assert "W_RECMD_VALUE_NAME_UNREADABLE" not in body["warnings"], f"{label}: {body}"
     route = watcher.report("F-0056 registry_hive through the MCP query")
     assert watcher.listings, "the query never reached RECmd"
     assert all(listing == [hive.name] for listing in watcher.listings), f"RECmd was handed more than the hive: {watcher.listings}"
@@ -406,14 +405,10 @@ def test_a_japanese_registry_key_and_data_come_back_unchanged(
     assert set(route.split(",")) <= {"symlink", "copy"}
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason='RECmd (its Registry library) cannot read a non-ASCII value name: it reports "(Unable to determine name)"; XPASS means RECmd was fixed',
-)
 def test_a_japanese_value_name_comes_back_unchanged(
     japanese_query: tuple[Callable[[str, str], dict[str, Any]], _InputWatcher, Path],
 ) -> None:
-    """Not an application property: RECmd loses a UTF-16 value name itself (seen with RECmd run directly), whatever the decoding."""
+    """Needs a RECmd that reads UTF-16 value names: an older one reports "(Unable to determine name)" and finds nothing."""
     rows, _, _ = japanese_query
     by_name = rows("search_value", "値の名前")["items"]
     assert any(item["value_name"] == "値の名前" for item in by_name), f"the Japanese value name was not found: {by_name}"
@@ -497,12 +492,13 @@ def test_a_single_hive_is_handed_over_alone_by_link_or_copy(tmp_path: Path, monk
 
     body = _registry_hive_outcomes(_tools_context(case_dir.parent, tools_yaml), artifact_id, mode="search_key", query=".", regex=True)
     assert "W_REGISTRY_DIRTY_HIVE_NO_LOGS" not in body.get("warnings", []), body
+    by_query = len(watcher.listings)  # how often the query starts RECmd is not what is checked
     recmd, dotnet = _tool_path(tools_yaml, "recmd")
     with suppress(FileNotFoundError, RuntimeError):  # RECmd's own outcome on the stale data is not what is checked
         RECmdRunner().run(context=_run_context("registry_hive", "registry_entries", tmp_path / "out", dotnet), tool_path=recmd, artifact_path=hive)
 
     route = watcher.report(f"single hive, {links}")
-    assert len(watcher.listings) == 2, f"expected the MCP query and the Runner to reach RECmd, saw {watcher.listings}"  # noqa: PLR2004
+    assert 0 < by_query < len(watcher.listings), f"expected the MCP query and the Runner to reach RECmd, saw {watcher.listings}"
     assert all(listing == [hive.name] for listing in watcher.listings), f"RECmd was handed more than the hive: {watcher.listings}"
     assert set(route.split(",")) <= {"symlink", "copy"}
     if links == "links refused":

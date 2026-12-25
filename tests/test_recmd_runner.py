@@ -357,8 +357,10 @@ class TestBuildEntry:
 
         with sqlite3.connect(":memory:") as db:
             assert db.execute("SELECT json_valid(?)", (result["details"],)).fetchone()[0] == 1
-            # json_extract compares the whole value, past the NUL (docs/design/10「registry_entries」).
-            assert db.execute("SELECT json_extract(?, '$.DeviceData') = ?", (result["details"], device_data)).fetchone()[0] == 1
+            # json_extract compares the whole value, past the NUL (docs/design/10「registry_entries」), where this SQLite keeps a NUL
+            # in a string it reads out of JSON; an older one (3.43.1, with Python 3.12.2 for Windows) cuts the string there.
+            if db.execute("SELECT json_extract(?, '$') = ?", (json.dumps("a\x00b"), "a\x00b")).fetchone()[0]:
+                assert db.execute("SELECT json_extract(?, '$.DeviceData') = ?", (result["details"], device_data)).fetchone()[0] == 1
 
     def test_plugin_detail_used_when_value_name_is_not_multiple(self, recmd_runner, mock_context, tmp_path):
         """ValueName is not part of the plugin condition.

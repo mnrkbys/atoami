@@ -339,7 +339,8 @@ def test_crafted_names_and_kinds_write_nothing_outside_files(tmp_path: Path, mon
     assert reasons >= {
         ("../up.txt", "invalid_name"),
         ("/abs.txt", "invalid_name"),
-        ("C:\\win.txt", "invalid_name"),
+        # The Windows 7-Zip reads a "\\" of a zip name as a separator, and the name is shown with "/".
+        ("C:/win.txt" if sys.platform == "win32" else "C:\\win.txt", "invalid_name"),
         ("ctl\x01", "invalid_name"),
         ("dup.txt", "conflict"),
         ("case.txt", "conflict"),
@@ -473,7 +474,11 @@ def test_the_list_bound_does_not_bound_what_an_extraction_chooses_from(tmp_path:
 
 @needs_sevenzip
 def test_a_directory_name_ending_in_a_doubled_separator_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """SZP-008: the empty element is not stripped away into another name."""
+    """SZP-008: the empty element is not stripped away into another name.
+
+    The Windows 7-Zip does not take a "\\\\" of a tar name for a separator: it prints U+F05C in its place, so there the name
+    has no empty element and the directory is written under that name, inside ``files/``.
+    """
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for name in ("bad\\\\", "fine"):
@@ -489,9 +494,13 @@ def test_a_directory_name_ending_in_a_doubled_separator_is_refused(tmp_path: Pat
 
     status = _status(context, operation_id)
     assert status.state == "completed", (status.error_code, status.message)
-    assert status.dump_failures.model_dump()["targets"] == [{"name": "bad\\\\", "reason": "invalid_name"}]
     root = _derived(case_dir)[0][0]
-    assert sorted(path.name for path in root.iterdir()) == ["f", "fine"]
+    written = sorted(path.name for path in root.iterdir())
+    if sys.platform == "win32":
+        assert (status.dump_failures, written) == (None, ["bad\uf05c\uf05c", "f", "fine"])
+    else:
+        assert status.dump_failures.model_dump()["targets"] == [{"name": "bad\\\\", "reason": "invalid_name"}]
+        assert written == ["f", "fine"]
 
 
 @needs_sevenzip

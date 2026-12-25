@@ -27,6 +27,7 @@ from atoami.mcp.access_log import access_log_path
 from atoami.mcp.adhoc_registry import key_rows, read_search_output, search_rows
 from atoami.mcp.registry_key_times import KeyTable
 from atoami.mcp.server import TOOLS
+from atoami.runners.tool_exec import is_dotnet_assembly
 from tests.mcp_evidence_harness import (
     CASE_ID,
     HOST_ID,
@@ -45,7 +46,13 @@ if TYPE_CHECKING:
 #: A clean hive whose root is ``ROOT``: a search that matches opens it with yarp, so it has to be a hive.
 HIVE_BYTES = build_hive(Key("ROOT"))
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the RECmd stand-in is a POSIX script")
+
+@pytest.fixture(autouse=True)
+def _the_stand_in_is_posix(request: pytest.FixtureRequest) -> None:
+    """The stand-in for RECmd is a POSIX script; a test marked :func:`_needs_recmd` runs the installed RECmd, on Windows too."""
+    if sys.platform == "win32" and not getattr(request.function, "real_recmd", False):
+        pytest.skip("the RECmd stand-in is a POSIX script")
+
 
 RUN_KEY = {
     "KeyPath": "ROOT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
@@ -92,6 +99,28 @@ def _ask(server: Any, **arguments: Any) -> dict[str, Any]:  # noqa: ANN401 -- to
 
 def _refused(server: Any, **arguments: Any) -> dict[str, Any]:  # noqa: ANN401 -- tool arguments are JSON
     return error(server, "query_registry_adhoc", {"case_id": CASE_ID, "host_id": HOST_ID, "artifact_id": "registry-001", **arguments})
+
+
+def _installed_recmd_tools() -> Path | None:
+    """The repository's ``config/tools.yaml`` when it names a RECmd that exists (and, for a ``.dll``, a ``dotnet``), as ``setup-tools`` installs it."""
+    import yaml  # noqa: PLC0415
+
+    config = Path(__file__).resolve().parents[1] / "config" / "tools.yaml"
+    if not config.is_file():
+        return None
+    tools = (yaml.safe_load(config.read_text(encoding="utf-8")) or {}).get("tools", {})
+    recmd = tools.get("recmd")
+    if not recmd or not (config.parents[1] / recmd).exists():
+        return None
+    if is_dotnet_assembly(recmd) and not tools.get("dotnet"):
+        return None
+    return config
+
+
+def _needs_recmd(test: Callable[..., None]) -> Callable[..., None]:
+    """Mark a test that runs the installed RECmd."""
+    test.real_recmd = True  # type: ignore[attr-defined]
+    return pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")(test)
 
 
 def _setup(tmp_path: Path, scenario: dict[str, dict[str, Any]], **fake_options: Any) -> tuple[Any, Path, Any]:  # noqa: ANN401 -- harness options
@@ -1755,21 +1784,7 @@ def test_rkr_009_a_key_lookup_recmd_says_nothing_about_is_a_failure(tmp_path: Pa
     assert _refused(context, path="SOFTWARE", mode="key", query=KEY_QUERY)["error_code"] == "E_INTERNAL"
 
 
-def _installed_recmd_tools() -> Path | None:
-    """The repository's ``config/tools.yaml`` when it names a RECmd that exists, as ``setup-tools`` installs it."""
-    import yaml  # noqa: PLC0415
-
-    config = Path(__file__).resolve().parents[1] / "config" / "tools.yaml"
-    if not config.is_file():
-        return None
-    tools = (yaml.safe_load(config.read_text(encoding="utf-8")) or {}).get("tools", {})
-    recmd = tools.get("recmd")
-    if not recmd or not (config.parents[1] / recmd).exists():
-        return None
-    return config
-
-
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rkr_001_and_004_a_real_recmd_reads_the_paths_and_tells_a_missing_key_from_an_unreadable_hive(tmp_path: Path) -> None:
     """RKR-001, RKR-004: the server passes ``query`` unchanged, so the forms are RECmd's own rule (RECmd 2026.11.0)."""
     from dataclasses import replace  # noqa: PLC0415
@@ -1793,6 +1808,35 @@ def test_rkr_001_and_004_a_real_recmd_reads_the_paths_and_tells_a_missing_key_fr
     assert (unread["items"], unread["warnings"], unread["unread_hives"]) == ([], ["W_REGISTRY_HIVE_UNREADABLE"], ["SYSTEM"])
 
 
+@_needs_recmd
+def test_rvn_001_a_real_recmd_reads_and_finds_non_ascii_value_names(tmp_path: Path) -> None:
+    """RVN-001: names stored as UTF-16 come back as they are from a search by name, a search by data and a key lookup."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    names = ["値の名前", "中文名称", "Полиморфизм", "Abc値"]
+    root = Key("ROOT")
+    values = root.add("Software").add("Vendor").values
+    for name in names:
+        values[name] = (1, "データ".encode("utf-16-le") + b"\x00\x00")
+    context, _, _ = _registry_case(tmp_path, hives={"SOFTWARE": build_hive(root)})
+    tools = _installed_recmd_tools()
+    assert tools is not None
+    context = replace(context, tools_config_path=tools)
+
+    for arguments in (
+        {"mode": "search_value", "query": ".", "regex": True},
+        {"mode": "search_data", "query": "データ"},
+        {"mode": "key", "query": "Software\\Vendor"},
+    ):
+        body = _ask(context, path="SOFTWARE", **arguments)
+        assert sorted(row["value_name"] for row in body["items"]) == sorted(names), arguments
+        assert body["warnings"] == [], arguments
+    for name in names:
+        body = _ask(context, path="SOFTWARE", mode="search_value", query=name)
+        assert [row["value_name"] for row in body["items"]] == [name]
+        assert body["warnings"] == [], name
+
+
 @pytest.mark.parametrize(
     ("scenario", "arguments"),
     [
@@ -1809,7 +1853,7 @@ def test_rkr_008_a_hive_the_second_run_cannot_read_is_unread_not_all_deleted(
     assert (body["items"], body["warnings"], body["unread_hives"]) == ([], ["W_REGISTRY_HIVE_UNREADABLE"], ["SOFTWARE"])
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rkr_008_recmds_diagnostic_is_its_own_count_line_not_the_same_words_elsewhere(tmp_path: Path) -> None:
     """Review: the words in a key's name, in a hit and in the echoed query do not make a readable hive unreadable."""
     from dataclasses import replace  # noqa: PLC0415
@@ -1833,7 +1877,7 @@ def test_rkr_008_recmds_diagnostic_is_its_own_count_line_not_the_same_words_else
         assert (missing["items"], missing["warnings"]) == ([], ["W_REGISTRY_KEY_NOT_FOUND"]), query
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rkr_008_the_echoed_query_is_neither_a_hit_nor_recmds_account_of_the_hive(tmp_path: Path) -> None:
     """Review: a query with line breaks puts RECmd's own words into its echo; removed whole, they decide nothing."""
     from dataclasses import replace  # noqa: PLC0415
@@ -1851,7 +1895,8 @@ def test_rkr_008_the_echoed_query_is_neither_a_hit_nor_recmds_account_of_the_hiv
     assert (unreadable["items"], unreadable["warnings"], unreadable["unread_hives"]) == ([], ["W_REGISTRY_HIVE_UNREADABLE"], ["SYSTEM"])
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names cannot hold a line break")
+@_needs_recmd
 def test_rkr_010_a_hive_file_name_holding_recmds_words_reaches_recmd_under_a_name_the_server_chose(tmp_path: Path) -> None:
     """Review: RECmd prints the path it processes; a file name with RECmd's lines in it decides nothing."""
     from dataclasses import replace  # noqa: PLC0415
@@ -2163,7 +2208,7 @@ def _warning_hive(forged: str, *, target: Key | None = None) -> bytes:
     return _overcount(build_hive(root), name, 5)
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rop_007_a_real_recmds_parse_warning_forges_no_hit(tmp_path: Path) -> None:
     context = _real_recmd_case(tmp_path, _warning_hive("Key: FakePath, Value: v, Data: d"))
     nothing = _ask(context, path="SOFTWARE", mode="search_data", query="NoSuchThing")
@@ -2173,7 +2218,7 @@ def test_rop_007_a_real_recmds_parse_warning_forges_no_hit(tmp_path: Path) -> No
     assert found["warnings"] == []
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rop_008_a_real_recmds_parse_warning_does_not_make_a_readable_hive_unread(tmp_path: Path) -> None:
     context = _real_recmd_case(tmp_path, _warning_hive(_FAILED))
     body = _ask(context, path="SOFTWARE", mode="search_data", query="NoSuchThing")
@@ -2181,7 +2226,7 @@ def test_rop_008_a_real_recmds_parse_warning_does_not_make_a_readable_hive_unrea
     assert "unread_hives" not in body
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rop_009_a_real_recmd_that_fails_on_the_key_is_unread_not_missing(tmp_path: Path) -> None:
     target = Key("Target")
     target.values["bad"] = (3, b"ABCDEFGHIJ")
@@ -2190,7 +2235,7 @@ def test_rop_009_a_real_recmd_that_fails_on_the_key_is_unread_not_missing(tmp_pa
     assert (body["items"], body["warnings"], body["unread_hives"]) == ([], ["W_REGISTRY_HIVE_UNREADABLE"], ["SOFTWARE"])
 
 
-@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+@_needs_recmd
 def test_rop_011_a_real_recmds_last_hit_ending_like_its_failure_line_is_ambiguous(tmp_path: Path) -> None:
     root = Key("ROOT")
     root.add("Software").values["v"] = (1, f"needle\n{_FAILED}".encode("utf-16-le") + b"\x00\x00")

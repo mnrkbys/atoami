@@ -21,6 +21,15 @@ to get the change below.
   the report was saved, with its investigation ID and report number. To opt out, say so
   in the request: the notice before saving may not be shown in every client
   ([ADR-0276](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0276-save-triage-reports-by-default.md)).
+- RECmd 2026.11.0 reads and searches registry value names that are not ASCII, such as
+  Japanese ones. A store analyzed with an older RECmd keeps a null `value_name` for them
+  until it is analyzed again.
+
+### Fixed
+
+- A query with `in` or `not_in` on a value that holds a NUL character, as some registry
+  values do, returns the right rows where Python comes with an older SQLite (3.43.1, as
+  in Python 3.12.2 for Windows). It compared only the part before the NUL.
 
 ## [2026.12.0a2] - 2026-12-24
 

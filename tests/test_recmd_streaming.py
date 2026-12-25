@@ -27,6 +27,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+@pytest.fixture(autouse=True)
+def _small_merge_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The merge holds one batch of rows, and the peak rises with the rows up to it, so both sizes below have to be past a batch.
+    A batch of a tenth of the real size lets a tenth of the rows show the same thing."""
+    monkeypatch.setattr("atoami.runners.base._INSERT_BATCH_SIZE", 500)
+
+
 def _context(tmp_path: Path) -> RunContext:
     return RunContext(
         host_id="host-1",
@@ -82,7 +89,7 @@ def _peak(run: Callable[[], object]) -> int:
 # MEM-002: the memory follows neither the output nor the plugin detail files
 # ---------------------------------------------------------------------------
 
-_SMALL_OUTPUT, _LARGE_OUTPUT = 6_000, 18_000
+_SMALL_OUTPUT, _LARGE_OUTPUT = 1_000, 3_000
 #: ``registry_entries`` is pattern B: the merge keeps one 16-byte digest per parent row and per child row to count repeated keys, so the peak may
 #: grow by a few hundred bytes for each row more, and no more (docs/design/14-quality-and-ops.md MEM-002). Holding the output would grow it by its size.
 _BYTES_PER_ADDED_ROW = 300

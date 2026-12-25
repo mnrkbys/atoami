@@ -42,6 +42,9 @@ COLLECTION = "file_collection-001"
 PATH = "dir/sample.bin"
 SECRET_ARG = "SECRET-KEY-ARGUMENT-0123"  # noqa: S105 -- a marker that must never reach a permanent record
 SECRET_VALUE = "SECRET-VALUE-COPIED-FROM-AN-EVENT"  # noqa: S105 -- a marker that must never reach a permanent record
+#: The limit of a job whose test is not about the limit. Node.js and CyberChef take seconds to start, and many times that when
+#: every worker of a parallel run starts them at once (over 60 seconds on Windows with ten).
+_JOB_SECONDS = 300.0
 
 
 @pytest.fixture(autouse=True)
@@ -100,7 +103,7 @@ def _start(context: McpContext, arguments: dict[str, Any], *, derivation: bool =
         return str(_dispatched(spec, context, arguments).operation_id)
 
 
-def _run(case_dir: Path, operation_id: str, tmp_path: Path, *, timeout: float = 60.0, max_rows: int = 100_000) -> Any:  # noqa: ANN401 -- the worker's result
+def _run(case_dir: Path, operation_id: str, tmp_path: Path, *, timeout: float = _JOB_SECONDS, max_rows: int = 100_000) -> Any:  # noqa: ANN401 -- the worker's result
     return run_adhoc_job(
         case_dir,
         operation_id,
@@ -121,7 +124,7 @@ def _bake(
         if name not in {"timeout", "max_rows"}:
             setattr(context.mcp_config.mcp.adhoc.cyberchef, name, int(value))
     operation_id = _start(context, arguments, derivation=derivation)
-    result = _run(case_dir, operation_id, tmp_path, timeout=limits.get("timeout", 60.0), max_rows=int(limits.get("max_rows", 100_000)))
+    result = _run(case_dir, operation_id, tmp_path, timeout=limits.get("timeout", _JOB_SECONDS), max_rows=int(limits.get("max_rows", 100_000)))
     return context, case_dir, operation_id, result
 
 

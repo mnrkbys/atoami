@@ -42,6 +42,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 
+@pytest.fixture(autouse=True)
+def _small_merge_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The merge holds one batch of rows, and the peak rises with the rows up to it, so both sizes below have to be past a batch.
+    A batch of a tenth of the real size lets a tenth of the rows show the same thing."""
+    monkeypatch.setattr("atoami.runners.base._INSERT_BATCH_SIZE", 500)
+
+
 def _netscan_rows(count: int) -> Iterator[dict[str, Any]]:
     for index in range(count):
         yield {
@@ -88,7 +95,7 @@ def _peak(run: Callable[[], object]) -> int:
 # MEM-002: the peak does not follow the plugin output
 # ---------------------------------------------------------------------------
 
-_SMALL_OUTPUT, _LARGE_OUTPUT = 6_000, 18_000
+_SMALL_OUTPUT, _LARGE_OUTPUT = 1_000, 3_000
 
 
 def test_the_peak_memory_does_not_grow_with_the_plugin_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

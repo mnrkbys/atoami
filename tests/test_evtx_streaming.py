@@ -28,6 +28,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+@pytest.fixture(autouse=True)
+def _small_merge_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The merge holds one batch of rows, and the peak rises with the rows up to it, so both sizes below have to be past a batch.
+    A batch of a tenth of the real size lets a tenth of the rows show the same thing."""
+    monkeypatch.setattr("atoami.runners.base._INSERT_BATCH_SIZE", 500)
+
+
 def _hayabusa_line(index: int, evtx_dir: Path) -> str:
     return json.dumps(
         {
@@ -157,11 +164,10 @@ def _row_count(db_path: Path) -> int:
 def test_hayabusa_peak_memory_does_not_grow_with_the_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # A run of the large size first, untraced, so that what the first run of a size would build once is built before anything is measured.
     (tmp_path / "warm").mkdir()
-    _run_hayabusa(tmp_path / "warm", monkeypatch, 18_000)
-    # The merge writes in batches of 5,000 rows, so both sizes are past one batch: below it the peak still rises with the rows.
+    _run_hayabusa(tmp_path / "warm", monkeypatch, 3_000)
     peaks = {
         name: _lowest_peak(tmp_path, name, lambda work, lines=lines: _run_hayabusa(work, monkeypatch, lines)[1], lines)
-        for name, lines in (("small", 6_000), ("large", 18_000))
+        for name, lines in (("small", 1_000), ("large", 3_000))
     }
 
     assert peaks["large"] < peaks["small"] * 2, f"the peak followed the output: {peaks}"
@@ -170,7 +176,7 @@ def test_hayabusa_peak_memory_does_not_grow_with_the_output(tmp_path: Path, monk
 def test_evtx_dump_peak_memory_does_not_grow_with_the_number_of_events_or_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The events of every EVTX file used to be collected into one list before any was converted."""
     peaks = {
-        name: _lowest_peak(tmp_path, name, lambda work, files=files: _run_evtx_dump(work, monkeypatch, files, 1_500)[1], files * 1_500)
+        name: _lowest_peak(tmp_path, name, lambda work, files=files: _run_evtx_dump(work, monkeypatch, files, 500)[1], files * 500)
         for name, files in (("small", 2), ("large", 8))
     }
 

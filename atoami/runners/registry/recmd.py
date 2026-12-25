@@ -42,9 +42,9 @@ W_INVALID_JSON_LINE = "W_RECMD_INVALID_JSON_LINE"
 #: with a null timestamp instead of vanishing (docs/design/14 14.2).
 W_TIMESTAMP_UNPARSED = "W_RECMD_TIMESTAMP_UNPARSED"
 
-#: What RECmd (its Registry library) writes as ``ValueName`` for a value whose name it cannot read, such as a
-#: non-ASCII name stored as UTF-16. It is not a name: it is stored as NULL and reported
-#: (docs/design/10 registry_entries, docs/adr/0044).
+#: What RECmd (its Registry library) writes as ``ValueName`` for a value whose name it cannot read; older builds do
+#: so for every non-ASCII name. It is not a name: it is stored as NULL and reported
+#: (docs/design/10 registry_entries, docs/adr/0044, docs/adr/0277).
 UNREADABLE_VALUE_NAME = "(Unable to determine name)"
 W_VALUE_NAME_UNREADABLE = "W_RECMD_VALUE_NAME_UNREADABLE"
 
