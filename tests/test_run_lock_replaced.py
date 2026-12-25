@@ -176,3 +176,60 @@ def test_an_unlock_still_removes_a_damaged_lock_after_a_refusal(tmp_path: Path, 
 
     assert run_lock.release_run_lock(tmp_path) == {}
     assert not run_lock.run_lock_path(tmp_path).exists()
+
+
+@pytest.mark.usefixtures("waits")
+@pytest.mark.parametrize("damaged", ["{not json", ""], ids=["garbled", "empty"])
+def test_an_unlock_of_a_damaged_lock_leaves_an_empty_one_taken_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged: str) -> None:
+    """A lock just created holds nothing yet, and reads as a damaged one does: what it holds cannot tell the two apart."""
+    lock = run_lock.run_lock_path(tmp_path)
+    lock.write_text(damaged, encoding="utf-8")
+    keep = tmp_path / "old"  # holds the removed file's identity, so that the new one cannot be given the same
+    _replace_the_lock_during_the_first_wait(tmp_path, monkeypatch, lambda: (keep.write_text("x", encoding="utf-8"), lock.touch())[0])
+
+    with pytest.raises(RuntimeError, match="E_STATE_CONFLICT_RUNNING"):
+        run_lock.release_run_lock(tmp_path)
+
+    assert lock.read_text(encoding="utf-8") == ""
+
+
+def test_looking_again_while_a_removal_waits_adds_no_waits_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[float]) -> None:
+    _reserve(tmp_path, "op-1")
+    real_open = Path.open
+    refusing: list[bool] = []
+
+    def unlink(self: Path, *args: object, **kwargs: object) -> None:  # noqa: ARG001 -- signature must match Path.unlink
+        refusing.append(True)
+        raise PermissionError
+
+    def open_(self: Path, *args: object, **kwargs: object) -> object:
+        if self.name == "run.lock" and refusing:
+            raise PermissionError
+        return real_open(self, *args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(Path, "open", open_)
+
+    with pytest.raises(PermissionError):
+        run_lock.release_reservation(case_dir=tmp_path, operation_id="op-1")
+
+    assert sum(waits) == pytest.approx(1.9)
+
+
+@pytest.mark.usefixtures("waits")
+def test_a_lock_that_is_gone_while_its_removal_waits_is_not_removed_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _reserve(tmp_path, "op-1")
+    removals: list[Path] = []
+    real_unlink = Path.unlink
+
+    def unlink(self: Path, *args: object, **kwargs: object) -> None:
+        if self.name == "run.lock":
+            removals.append(self)
+            real_unlink(self)  # another process got there first
+            raise PermissionError
+        real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    assert run_lock.release_reservation(case_dir=tmp_path, operation_id="op-1") is True
+    assert len(removals) == 1

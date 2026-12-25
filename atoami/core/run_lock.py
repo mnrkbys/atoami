@@ -17,7 +17,7 @@ import logging
 import os
 import socket
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from atoami.atomic_io import BRIEF_MISSING_WAIT, atomic_write_json, read_text_with_retry, unlink_with_retry, utc_now_z
 from atoami.core.failure import is_disk_full
@@ -62,18 +62,47 @@ def describe_lock_holder(holder: Mapping[str, Any]) -> str:
     return ", ".join(known) if known else "holder unknown"
 
 
+def _look_at_lock(path: Path) -> tuple[tuple[int, int, int, int], bytes] | Literal["missing", "refused"]:
+    """Which file is at ``path`` now and what it holds, from one attempt: the caller does the waiting."""
+    try:
+        with path.open("rb") as handle:
+            stat = os.fstat(handle.fileno())
+            return (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size), handle.read()
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "refused"
+
+
 def _remove_lock(case_dir: Path, checked: Mapping[str, Any]) -> bool:
-    """Remove ``run.lock`` while it still records what ``checked`` holds; ``False`` when another lock has taken its place."""
+    """Remove ``run.lock`` while it is still the one ``checked`` was read from; ``False`` when another has taken its place.
 
-    def still_the_one() -> bool | None:
-        holder = read_lock_holder(case_dir)
-        if holder == checked:
-            return True
-        if holder is None:
-            return True  # nothing there to remove, which the removal itself answers
-        return None if not holder else False
+    A holder record names its operation, so the same record is the same lock. A damaged lock reads as ``{}``, and so does one
+    another process has only just created: such a lock is removed again only when it is the very file seen before the first attempt.
+    """
+    path = run_lock_path(case_dir)
+    first = _look_at_lock(path)
+    missing = 0
 
-    return unlink_with_retry(run_lock_path(case_dir), still_the_one=still_the_one)
+    def look_again() -> Literal["remove", "leave", "wait", "gone"]:
+        nonlocal missing
+        now = _look_at_lock(path)
+        if now == "missing":
+            # Twice in a row: once can be a replacement in progress.
+            missing += 1
+            return "gone" if missing > 1 else "wait"
+        missing = 0
+        if now == "refused":
+            return "wait"
+        if not checked:
+            return "remove" if now == first else "leave"
+        try:
+            holder = json.loads(now[1].decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return "leave"
+        return "remove" if holder == checked else "leave"
+
+    return unlink_with_retry(path, look_again=look_again)
 
 
 def release_run_lock(case_dir: Path) -> dict[str, Any] | None:
