@@ -886,7 +886,7 @@ RECmdのバッチ実行を`registry_entries`へ正規化する場合の必須規
 
 `UNIQUE(_host_id, _artifact_id, _source, hive_path, batch, row_index)`。1行の同一性は「どのハイブの、どのバッチの出力の、何番目の行か」で決まる。`row_index`は、そのハイブがそのバッチの出力ファイルに書いた行の中での0始まりの順番であり、ファイル上の行番号ではない。RECmdはハイブを並列に列挙するため、複数のハイブの行が混ざる出力ファイルでは各ハイブの行が始まる位置が実行ごとに変わるが、1つのハイブの中での行の順序は変わらない（ADR-0035）。Runnerは実行のたびに自身の行をすべて入れ替える（8章「normalized.sqliteマージ規約」）ため、位置をキーにしても行は失われない。`key_path`・`value_name`・`sub_category`・`timestamp`は行の属性であり、キーに含めない（判断の経緯はADR-0138）
 
-**RECmdが読めない値の名前（`value_name`が`null`になる場合）。** RECmd（Registryライブラリ）は、ASCIIでない値の名前（UTF-16で記録された名前）を読めず、`ValueName`に`(Unable to determine name)`と書く（キー名とデータは読める。実測: RECmd 2026.5.0、Windows）。この文字列は値の名前ではない。Runnerは、`ValueName`がこの文字列のとき`value_name`を`null`として格納し、`W_RECMD_VALUE_NAME_UNREADABLE`を記録する（14章「warning code定義（RECmd Runner）」）。行は破棄しない。空文字は従来どおり「`ValueName`が無い」ことを表し、`null`と混ざらない。該当の行は`value_name IS NULL`で列挙できる。ツールの出力（`raw/recmd/`）はこの文字列を含んだまま残す（判断の記録は`docs/adr/0044-store-an-unreadable-recmd-value-name-as-null.md`）。
+**RECmdが読めない値の名前（`value_name`が`null`になる場合）。** RECmd（Registryライブラリ）は、値の名前を読めないとき、`ValueName`に`(Unable to determine name)`と書く（キー名とデータは読める）。この文字列は値の名前ではない。RECmd 2026.11.0はASCIIでない値の名前（UTF-16で記録された名前）を読める（実測: Linux）が、古いRECmdは読めない（実測: RECmd 2026.5.0、Windows）。Runnerは、`ValueName`がこの文字列のとき`value_name`を`null`として格納し、`W_RECMD_VALUE_NAME_UNREADABLE`を記録する（14章「warning code定義（RECmd Runner）」）。行は破棄しない。空文字は従来どおり「`ValueName`が無い」ことを表し、`null`と混ざらない。該当の行は`value_name IS NULL`で列挙できる。ツールの出力（`raw/recmd/`）はこの文字列を含んだまま残す（判断の記録は`docs/adr/0044-store-an-unreadable-recmd-value-name-as-null.md`と`docs/adr/0277-keep-the-unreadable-value-name-handling-after-the-upstream-fix.md`）。
 
 `(plugin)`行とプラグインファイルの行の対応付けは、`row_index`とは別に、プラグインファイルごとに先頭から順に行う（上記）。
 

@@ -1793,6 +1793,35 @@ def test_rkr_001_and_004_a_real_recmd_reads_the_paths_and_tells_a_missing_key_fr
     assert (unread["items"], unread["warnings"], unread["unread_hives"]) == ([], ["W_REGISTRY_HIVE_UNREADABLE"], ["SYSTEM"])
 
 
+@pytest.mark.skipif(_installed_recmd_tools() is None, reason="needs RECmd installed by setup-tools (config/tools.yaml)")
+def test_rvn_001_a_real_recmd_reads_and_finds_non_ascii_value_names(tmp_path: Path) -> None:
+    """RVN-001: names stored as UTF-16 come back as they are from a search by name, a search by data and a key lookup."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    names = ["値の名前", "中文名称", "Полиморфизм", "Abc値"]
+    root = Key("ROOT")
+    values = root.add("Software").add("Vendor").values
+    for name in names:
+        values[name] = (1, "データ".encode("utf-16-le") + b"\x00\x00")
+    context, _, _ = _registry_case(tmp_path, hives={"SOFTWARE": build_hive(root)})
+    tools = _installed_recmd_tools()
+    assert tools is not None
+    context = replace(context, tools_config_path=tools)
+
+    for arguments in (
+        {"mode": "search_value", "query": ".", "regex": True},
+        {"mode": "search_data", "query": "データ"},
+        {"mode": "key", "query": "Software\\Vendor"},
+    ):
+        body = _ask(context, path="SOFTWARE", **arguments)
+        assert sorted(row["value_name"] for row in body["items"]) == sorted(names), arguments
+        assert body["warnings"] == [], arguments
+    for name in names:
+        body = _ask(context, path="SOFTWARE", mode="search_value", query=name)
+        assert [row["value_name"] for row in body["items"]] == [name]
+        assert body["warnings"] == [], name
+
+
 @pytest.mark.parametrize(
     ("scenario", "arguments"),
     [

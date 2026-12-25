@@ -10,6 +10,21 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+If you copied the `forensic-triage` skill into an investigation directory, copy it again
+to get the change below.
+
+### Changed
+
+- The `forensic-triage` skill saves each requested report in the case by default, so a
+  new conversation can read it. Individual questions and follow-up answers are not saved
+  unless you ask for a detailed record. The first line of the final answer says whether
+  the report was saved, with its investigation ID and report number. To opt out, say so
+  in the request: the notice before saving may not be shown in every client
+  ([ADR-0276](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0276-save-triage-reports-by-default.md)).
+- RECmd 2026.11.0 reads and searches registry value names that are not ASCII, such as
+  Japanese ones. A store analyzed with an older RECmd keeps a null `value_name` for them
+  until it is analyzed again.
+
 ## [2026.12.0a2] - 2026-12-24
 
 When updating from 2026.12.0a1:
