@@ -23,7 +23,7 @@
   - 現状: `query_by_intent`の`order=time` / `time_desc`が、intentで選んだCapabilityの行を、ホストとストアをまたいで1つの時刻順に並べて返す（`02-query-contract.md`「複数ストアの併合」）。intentに無いCapabilityの組を呼び出し側が選んで、1つの時刻順に並べる機能は持たない
   - 課題: 任意のCapabilityの組を選ぶ引数の形、Capability間の`action`の意味の統一が未確定
   - 論点: 時系列マージ時に`source=all`が指定された場合の表示方法（重複行をそのまま並べるか、同一事象としてグルーピングするか）。Capability単位のサブエージェント構成では、オーケストレータ側で時系列マージを行う方が制御しやすい可能性があり、サーバ側で束ねる価値があるかを実際の調査フローで確認してから判断する
-  - 対象: 時刻軸を持つCapability（`docs/mcp/08-capability-query-profile.md`「`time_field`」が`—`でないもの）に限る。`binary_strings`・`recentfilecache_entries`等の時刻を持たないCapabilityは並べる時刻が無く、含めない。とりわけ`binary_strings`は1つのメモリイメージで数千万行あり、含めると結果を文字列で埋め尽くす
+  - 対象（任意の組を並べる機能を足す場合）: 時刻軸を持つCapability（`docs/mcp/08-capability-query-profile.md`「`time_field`」が`—`でないもの）に限る（今の`query_by_intent`は、時刻軸を持たないCapabilityの行も時刻NULLとして返す）。`binary_strings`・`recentfilecache_entries`等の時刻を持たないCapabilityは並べる時刻が無く、含めない。とりわけ`binary_strings`は1つのメモリイメージで数千万行あり、含めると結果を文字列で埋め尽くす
   - 前提: 着手する場合、併合とページングは`query_by_intent`と同じ方式（ADR-0025）を使う
 
 - **読み取り集約層でのDuckDB併用**
@@ -190,7 +190,7 @@
     - (b) 調査の状態（確かめた観点、読み残したページ、発見とその根拠）を記録し、報告の前に不足を列挙する検査を通す。Mecha Hayabusaの調査用Skill（[`skill/investigate_jp/SKILL.md`](https://github.com/Yamato-Security/mecha-hayabusa/blob/main/skill/investigate_jp/SKILL.md)）は、Skillに同梱したスクリプトで状態をJSONに記録し、検査を通らないと報告を生成しない。クライアントでスクリプトを動かせることが前提で、MCPのツールだけで調べるエージェントには使えない。サーバ側で行うなら、状態を記録するツールが要り、公開する契約が増える
     - (c) 報告に載せる判定を、調査者の説明や仮説を渡さない別のエージェントに反証させる（同Skillの独立検証）。確証バイアスを抑える
   - 論点: スキルに対応しないクライアントでどう補うか（`prompts`等。本章「`resources` / `prompts`プリミティブの活用」）
-  - 現状: (a)を`overview`の「報告」に加えた（確かめた範囲の一覧。観点ごとに、確かめたCapability・ツールか「未確認」を書く）。(b)は、サーバーの調査記録（`record_investigation`・`get_investigation_record`）に所見・範囲・報告を残し、`check`で報告に載っていない所見などを列挙する形で実装した（ADR-0260）。使うかは調査役が選び、検査を通らなくても報告は止めない。(c)は行わない（ADR-0175）
+  - 現状: (a)を`overview`の「報告」に加えた（確かめた範囲の一覧。観点ごとに、確かめたCapability・ツールか「未確認」を書く）。(b)は、サーバーの調査記録（`record_investigation`・`get_investigation_record`）に所見・範囲・報告を残し、`check`で報告に載っていない所見などを列挙する形で実装した（ADR-0260）。サーバーは記録も`check`も強制せず、`check`で不足が出ても報告の保存を止めない。配布するスキルは、依頼された報告を既定で保存し（依頼者は断れる）、途中経過と追質問も残す詳しい記録は選択制とする（ADR-0276）。(c)は行わない（ADR-0175）
   - 再検討条件: (a)を加えた後の通し確認でも、観点の取りこぼしが続くとき
 
 - **調査のフローの体系的な整理と、ガイド・Skillの構成**
