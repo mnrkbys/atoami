@@ -1173,12 +1173,14 @@ class _Ripgrep:
         if self._process.poll() is None:
             self._process.kill()
         self._process.wait()
+        # The threads first: one that has not reached its read or write yet would find the file closed (``ValueError``). The
+        # process is gone, so their pipes end or break without being closed here.
+        for thread in self._threads:
+            thread.join(timeout=2)
         for pipe in (self._process.stdout, self._process.stderr, self._process.stdin):
             if pipe is not None:
                 with contextlib.suppress(OSError):
                     pipe.close()
-        for thread in self._threads:
-            thread.join(timeout=2)
 
 
 def _rg_hits(command: list[str], target: _Target, span: tuple[int, int], budget: _Budget) -> Generator[tuple[int, bytes], None, None]:
