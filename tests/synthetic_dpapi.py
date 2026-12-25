@@ -29,7 +29,10 @@ from dissect.target.plugins.os.windows.dpapi.master_key import c_master_key
 AES256 = CipherAlgorithm.from_name("AES-256")
 SHA1 = HashAlgorithm.from_name("sha1")
 SHA512 = HashAlgorithm.from_name("sha512")
-PBKDF2_ITERATIONS = 4000
+#: The rounds a master key of these files is derived with. The reader takes the number from the file, and dissect's PBKDF2 is pure Python, so one
+#: round keeps the tests quick; the number Windows really writes is in :data:`WINDOWS_PBKDF2_ITERATIONS`, which one test uses.
+PBKDF2_ITERATIONS = 1
+WINDOWS_PBKDF2_ITERATIONS = 4000
 
 
 def _pkcs_pad(data: bytes, block_length: int) -> bytes:
@@ -44,6 +47,7 @@ def master_key_file(
     guid: str | None = None,
     hash_algorithm: HashAlgorithm = SHA512,
     cipher_algorithm: CipherAlgorithm = AES256,
+    iterations: int = PBKDF2_ITERATIONS,
 ) -> tuple[str, bytes]:
     """A master-key file whose ``MasterKeyFile.decrypt_with_key(decryption_key)`` recovers ``key`` (64 bytes).
 
@@ -54,12 +58,12 @@ def master_key_file(
     hmac_salt = b"\x22" * 16
     hmac_value = dpapi_hmac(decryption_key, hmac_salt, key, hash_algorithm)
     plain = hmac_salt + hmac_value + key
-    derived = pbkdf2(decryption_key, salt, cipher_algorithm.key_length + cipher_algorithm.iv_length, PBKDF2_ITERATIONS, hash_algorithm.name)
+    derived = pbkdf2(decryption_key, salt, cipher_algorithm.key_length + cipher_algorithm.iv_length, iterations, hash_algorithm.name)
     cipher_key, iv = derived[: cipher_algorithm.key_length], derived[cipher_algorithm.key_length :]
     ciphertext = AES.new(cipher_key, AES.MODE_CBC, iv).encrypt(plain)
     body = (
         c_master_key.MasterKey(
-            dwVersion=2, pSalt=salt, dwPBKDF2IterationCount=PBKDF2_ITERATIONS, HMACAlgId=hash_algorithm.id, CryptAlgId=cipher_algorithm.id
+            dwVersion=2, pSalt=salt, dwPBKDF2IterationCount=iterations, HMACAlgId=hash_algorithm.id, CryptAlgId=cipher_algorithm.id
         ).dumps()
         + ciphertext
     )
