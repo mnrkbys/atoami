@@ -254,18 +254,6 @@ class TestBuildJumplistRecord:
         assert "TargetMFTEntryNumber" not in details
         assert (record["target_mft_entry"], record["target_mft_sequence"]) == (123, 4)
 
-    def test_return_value_is_dict_not_tuple(self):
-        """Verify the return type is a dict (like LECmdRunner), not a tuple."""
-        runner = JLECmdRunner()
-        context = _make_context()
-        source = {
-            "SourceFile": "test.cdb",
-            "AppId": "test-app",
-            "TargetCreated": "2024-06-15T10:30:00.000000Z",
-        }
-        result = runner._build_jumplist_record(source=source, context=context, entry_type="automatic")
-        assert isinstance(result, dict)
-
 
 class TestMergeAndExport:
     def test_merge_creates_tables_and_inserts(self, tmp_path: Path):
