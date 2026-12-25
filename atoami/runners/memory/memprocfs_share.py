@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: Raised when the way forensic mode is run or its CSVs are copied changes (docs/design/08-runner-contract.md).
-FORENSIC_VERSION: Final = 2
+FORENSIC_VERSION: Final = 3
 
 RECORD_FILE: Final = "forensic.json"
 LOCK_FILE: Final = "forensic.lock"
