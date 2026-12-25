@@ -10,17 +10,25 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
-If you copied the `forensic-triage` skill into an investigation directory, copy it again
-to get the change below.
+## [2026.12.0a3] - 2026-12-25
+
+When updating from 2026.12.0a2:
+
+- Run `uv sync`. AtoAmi now needs Python 3.13, which uv downloads if it is missing.
+- If you remove Python 3.12 afterwards, install the tools that ran on it again:
+  `uv run atoami setup-tools install --tool volatility3 --tool speakeasy --tool memprocfs`.
+- Run `uv run atoami run --case-id <case>` again for each case with a memory image that was
+  analyzed on a Linux computer not set to UTC. Some process times in it are wrong (see Fixed).
+- The next `run` of any case with a memory image repeats its MemProcFS analysis, on Windows
+  and on Linux set to UTC too, so it takes longer once.
+- If you copied the `forensic-triage` skill into an investigation directory, copy it again.
 
 ### Changed
 
-- **Breaking:** Python 3.13 is required; 3.12 is no longer supported. Run `uv sync`, which
-  makes the environment again with 3.13
+- **Breaking:** Python 3.13 is required; 3.12 is no longer supported
   ([ADR-0278](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0278-support-python-3-13-only.md)).
-  Volatility 3, speakeasy and MemProcFS run on the Python they were installed with: if you
-  remove it (3.12, for example), run `atoami setup-tools install --tool` again for
-  `volatility3`, `speakeasy` and `memprocfs`. It makes the environments again.
+- `setup-tools install` makes the environment of Volatility 3 or speakeasy again when the
+  Python it was made from is gone, and the error of a failed analysis names the command to run.
 - The `forensic-triage` skill saves each requested report in the case by default, so a
   new conversation can read it. Individual questions and follow-up answers are not saved
   unless you ask for a detailed record. The first line of the final answer says whether
@@ -35,14 +43,17 @@ to get the change below.
 
 - On Windows, a case could stay locked after an analysis or another operation had finished,
   when another process was reading the lock at the moment it was released; it then had to
-  be released with `atoami unlock`. The release is now retried.
-- On Windows, a case, a job or an extraction record no longer looks missing, unlocked or
-  unreadable when it is read while it is being rewritten.
+  be released with `atoami unlock`. The release is now retried for about two seconds. If the
+  lock still cannot be removed, a warning says how to release it.
+- On Windows, reading a case, a job, a result or an extraction record while it is being
+  rewritten could fail or make it look missing. A refused read is now retried. A file that
+  is not found is looked for again where it is expected to exist, but not for job and
+  extraction records, which are often absent.
 - On Windows, saving a case no longer fails when a virus scanner or another reader holds
   the file for more than a moment: the replacement is retried for about two seconds, and a
   reader that meets the file while it is being replaced tries again.
 - On Windows, `sevenzip.list` and `sevenzip.extract` give the names of a tar as they do on
-  Linux. A name that is not UTF-8 (Shift-JIS, EUC-JP and so on) came out as unreadable
+  Linux, except that a CR in a name becomes `_`. A name that is not UTF-8 (Shift-JIS, EUC-JP and so on) came out as unreadable
   characters that `name_encoding` did not change and without `path_hex`, and a `\` in a
   name came out as `U+F05C`. Rows and written file names of such tars differ from before.
 - MemProcFS results on Linux no longer depend on the time zone of the analysis host. On a
@@ -53,6 +64,8 @@ to get the change below.
 - A query with `in` or `not_in` on a value that holds a NUL character, as some registry
   values do, returns the right rows where Python comes with an older SQLite (3.43.1, as
   in Python 3.12.2 for Windows). It compared only the part before the NUL.
+- `search_strings` no longer leaves a traceback such as `read of closed file` in the server's
+  error output when a search stops early. The results were not affected.
 
 ## [2026.12.0a2] - 2026-12-24
 
