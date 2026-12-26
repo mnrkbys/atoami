@@ -30,13 +30,13 @@ if TYPE_CHECKING:
     from atoami.config import RunnerConfig
     from atoami.runners.base import RunContext
 
-#: What Hayabusa 3.x writes to stderr when given the 4.x command.
-_NO_DFIR_TIMELINE = "unrecognized subcommand 'dfir-timeline'"
+#: What an older Hayabusa writes to stderr: 3.x has no dfir-timeline, and 4.0 to 4.5 have no -L.
+_TOO_OLD = ("unrecognized subcommand 'dfir-timeline'", "unexpected argument '-L'")
 #: What Hayabusa writes to its error log for each EVTX file it could not open, followed by the path it was given.
 _EVTX_OPEN_FAILED = "Failed to open evtx file: "
 W_EVTX_FILE_UNREADABLE = "W_EVTX_FILE_UNREADABLE"
 _ERROR_LOG_GLOB = "logs/errorlog-*.log"
-_UPDATE_HINT = "Hayabusa 4.0 or later is required; update it with: atoami setup-tools update --tool hayabusa"
+_UPDATE_HINT = "Hayabusa 4.6 or later is required; update it with: atoami setup-tools update --tool hayabusa"
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}")
 
@@ -148,16 +148,18 @@ def run_hayabusa_on_evtx_dir(*, hayabusa_path: Path, evtx_dir: Path, output_path
                 "-p",
                 PROFILE_NAME,
                 "-w",
+                # 4.6.0 leaves the rules that need file or registry auditing (SACL) off unless asked.
+                "-L",
                 "-b",
             ],
             tool_name="hayabusa",
             cwd=output_path.parent,
         )
     except RuntimeError as exc:
-        # Hayabusa 3.x has no dfir-timeline. The fix is an update, not a second code path
-        # for the old command (docs/design/08, ADR-0037). The E_TOOL_EXEC_FAILED message
-        # carries the tool's stderr, which is where this text appears.
-        if _NO_DFIR_TIMELINE not in str(exc):
+        # The fix for an old Hayabusa is an update, not a second code path for the old
+        # command (docs/design/08, ADR-0281). The E_TOOL_EXEC_FAILED message carries the
+        # tool's stderr, which is where these texts appear.
+        if not any(text in str(exc) for text in _TOO_OLD):
             raise
         msg = f"{exc} ({_UPDATE_HINT})"
         raise RuntimeError(msg) from exc

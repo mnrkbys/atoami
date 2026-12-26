@@ -110,7 +110,7 @@ def test_run_hayabusa_on_evtx_dir_executes_tool(tmp_path: Path, monkeypatch: pyt
 
     def _fake_hayabusa(command: list[str], stdout: object) -> tuple[int, str, str]:
         assert stdout == subprocess.PIPE
-        # Hayabusa 4's command; 3.x wrote JSONL with json-timeline -L (ADR-0037).
+        # Hayabusa 4's command (ADR-0037); -L keeps the SACL rules that 4.6.0 leaves off (ADR-0281).
         assert command == [
             str(hayabusa_path),
             "dfir-timeline",
@@ -124,6 +124,7 @@ def test_run_hayabusa_on_evtx_dir_executes_tool(tmp_path: Path, monkeypatch: pyt
             "-p",
             "atoami",
             "-w",
+            "-L",
             "-b",
         ]
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,29 +153,36 @@ def test_run_hayabusa_on_evtx_dir_raises_on_nonzero_exit(tmp_path: Path, monkeyp
     with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED") as excinfo:
         run_hayabusa_on_evtx_dir(hayabusa_path=hayabusa_path, evtx_dir=evtx_dir, output_path=output_path)
 
-    # Only Hayabusa 3.x's refusal of the command earns the update hint.
+    # Only an older Hayabusa's refusal of the command earns the update hint.
     assert "setup-tools update" not in str(excinfo.value)
 
 
-def test_hayabusa_3_names_the_update_it_needs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """3.x has no dfir-timeline; the failure stays E_TOOL_EXEC_FAILED and says how to update."""
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        # What Hayabusa 3.9.0 writes when given dfir-timeline.
+        "error: unrecognized subcommand 'dfir-timeline'\n\n  tip: a similar subcommand exists: 'csv-timeline'\n\nUsage: hayabusa [COMMAND]\n",
+        # What Hayabusa 4.5.2 writes when given -L.
+        "error: unexpected argument '-L' found\n\nUsage: hayabusa dfir-timeline [OPTIONS]\n",
+    ],
+    ids=["3.x", "4.5"],
+)
+def test_an_older_hayabusa_names_the_update_it_needs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stderr: str) -> None:
+    """The failure stays E_TOOL_EXEC_FAILED and says how to update."""
     hayabusa_path = tmp_path / "hayabusa.exe"
     hayabusa_path.write_text("", encoding="utf-8")
     evtx_dir = tmp_path / "evtx"
     evtx_dir.mkdir(parents=True)
     output_path = tmp_path / "out" / "hayabusa_timeline.jsonl"
-    # What Hayabusa 3.9.0 writes when given dfir-timeline.
-    stderr = "error: unrecognized subcommand 'dfir-timeline'\n\n  tip: a similar subcommand exists: 'csv-timeline'\n\nUsage: hayabusa [COMMAND]\n"
 
     patch_tool_launch(monkeypatch, lambda _command, _stdout: (2, "", stderr))
 
-    with pytest.raises(
-        RuntimeError, match=r"^E_TOOL_EXEC_FAILED: hayabusa exited with code 2: error: unrecognized subcommand 'dfir-timeline'"
-    ) as excinfo:
+    with pytest.raises(RuntimeError, match=r"^E_TOOL_EXEC_FAILED: hayabusa exited with code 2: error: ") as excinfo:
         run_hayabusa_on_evtx_dir(hayabusa_path=hayabusa_path, evtx_dir=evtx_dir, output_path=output_path)
 
     message = str(excinfo.value)
-    assert "Hayabusa 4.0 or later is required" in message
+    assert stderr.splitlines()[0] in message
+    assert "Hayabusa 4.6 or later is required" in message
     assert message.endswith("atoami setup-tools update --tool hayabusa)")
 
 
