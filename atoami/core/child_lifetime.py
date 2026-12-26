@@ -82,6 +82,7 @@ if _IS_WINDOWS:
     JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
     _JOB_OBJECT_ASSIGN_PROCESS = 0x0001
+    _ERROR_FILE_NOT_FOUND = 2
 
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
     _kernel32.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
@@ -111,14 +112,14 @@ def tied_to_this_process() -> Iterator[dict[str, Any]]:
     name = f"atoami-task-{uuid.uuid4().hex}"
     job = _create_kill_on_close_job(name)
     try:
-        yield {"initializer": _tie_to_parent, "initargs": (name,)}
+        yield {"initializer": _tie_to_parent, "initargs": (name if job else None,)}
     finally:
         if job:
             _kernel32.CloseHandle(job)
 
 
 def _create_kill_on_close_job(name: str) -> int | None:
-    """Create the named job that this process alone holds, or None when Windows refuses it (the task process then warns)."""
+    """Create the named job that this process alone holds, or None when Windows refuses it (the task process is then told so)."""
     job = _kernel32.CreateJobObjectW(None, name)
     if not job:
         return None
@@ -151,11 +152,17 @@ def _tie_to_parent(job_name: str | None = None) -> None:
 
 
 def _join_job(name: str | None) -> bool:
-    """Put this process into the parent's job, keeping no handle: one held here would keep the job open past the parent."""
+    """Put this process into the parent's job, keeping no handle: one held here would keep the job open past the parent.
+
+    ``name`` is None when the parent could not create the job. A job it did create and that is gone ends this process: the parent
+    holds it until this process has ended, so only a parent that is ending has let it go, even if it is not yet reported as gone.
+    """
     if name is None:
         return False
     job = _kernel32.OpenJobObjectW(_JOB_OBJECT_ASSIGN_PROCESS, False, name)  # noqa: FBT003 -- bInheritHandle of the Windows API
     if not job:
+        if ctypes.get_last_error() == _ERROR_FILE_NOT_FOUND:  # type: ignore[attr-defined,unused-ignore]
+            os._exit(1)
         return False
     try:
         return bool(_kernel32.AssignProcessToJobObject(job, _kernel32.GetCurrentProcess()))

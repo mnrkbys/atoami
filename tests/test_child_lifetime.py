@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -27,27 +28,41 @@ _END_SECONDS = 10.0
 _START_SECONDS = 60.0
 
 
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":
-        kernel32 = ctypes.WinDLL("kernel32")
-        kernel32.OpenProcess.restype = ctypes.c_void_p
-        handle = kernel32.OpenProcess(0x00100000, False, pid)  # noqa: FBT003 -- SYNCHRONIZE, not inheritable
-        if not handle:
-            return False
-        try:
-            return kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0x102  # WAIT_TIMEOUT
-        finally:
-            kernel32.CloseHandle(ctypes.c_void_p(handle))
-    try:
-        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
-    except OSError:
-        return False
-    return state != "Z"
+class _Held:
+    """A process held by a handle taken while it ran, so that no later process with its PID is ever looked at or killed."""
 
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        if sys.platform == "win32":
+            self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            self._kernel32.OpenProcess.restype = ctypes.c_void_p
+            self._kernel32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+            self._kernel32.TerminateProcess.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+            self._kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+            self._handle = self._kernel32.OpenProcess(0x00100001, False, pid)  # noqa: FBT003 -- SYNCHRONIZE | PROCESS_TERMINATE
+            assert self._handle, f"process {pid} could not be opened: {ctypes.get_last_error()}"
+        else:
+            self._handle = os.pidfd_open(pid)
 
-def _kill(pid: int) -> None:
-    """SIGKILL, or TerminateProcess on Windows: neither lets the process do anything more."""
-    os.kill(pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+    def alive(self) -> bool:
+        if sys.platform == "win32":
+            return self._kernel32.WaitForSingleObject(self._handle, 0) == 0x102  # WAIT_TIMEOUT
+        return not select.select([self._handle], [], [], 0)[0]  # a pidfd is readable once its process has ended
+
+    def kill(self) -> None:
+        """SIGKILL, or TerminateProcess on Windows: neither lets the process do anything more."""
+        if not self.alive():
+            return
+        if sys.platform == "win32":
+            self._kernel32.TerminateProcess(self._handle, 1)
+        else:
+            signal.pidfd_send_signal(self._handle, signal.SIGKILL)
+
+    def close(self) -> None:
+        if sys.platform == "win32":
+            self._kernel32.CloseHandle(self._handle)
+        else:
+            os.close(self._handle)
 
 
 def _wait_until(done: object, seconds: float, what: str) -> None:
@@ -57,44 +72,54 @@ def _wait_until(done: object, seconds: float, what: str) -> None:
         time.sleep(0.02)
 
 
+class _Driver:
+    """The running driver and the processes it reported."""
+
+    def __init__(self, directory: Path, process: subprocess.Popen[bytes]) -> None:
+        self.directory = directory
+        self.process = process
+        self.held: list[_Held] = []
+
+    def hold(self, name: str) -> _Held:
+        """Wait for a PID file of the driver and take hold of the process it names, which is still running then."""
+        path = self.directory / name
+        _wait_until(lambda: path.exists() or self.process.poll() is not None, _START_SECONDS, f"{name} was not written")
+        assert path.exists(), (self.directory / "stderr").read_text(encoding="utf-8", errors="replace")
+        held = _Held(int(path.read_text(encoding="utf-8")))
+        self.held.append(held)
+        return held
+
+    def kill_the_parent(self) -> None:
+        # The PID the parent reported: on Windows the Popen one may be the virtual environment's launcher.
+        self.hold("parent.pid").kill()
+        self.process.wait(timeout=_END_SECONDS)
+
+
 @contextlib.contextmanager
-def _driver(scenario: str, directory: Path) -> Iterator[subprocess.Popen[bytes]]:
+def _driver(scenario: str, directory: Path) -> Iterator[_Driver]:
     """Run the driver with its output in files, and end whatever it left behind."""
     with (directory / "stdout").open("wb") as out, (directory / "stderr").open("wb") as err:
         process = subprocess.Popen([sys.executable, str(_DRIVER), scenario, str(directory)], stdout=out, stderr=err)  # noqa: S603
+        driver = _Driver(directory, process)
         try:
-            yield process
+            yield driver
         finally:
             if process.poll() is None:
                 process.kill()
             process.wait()
-            for name in ("child.pid", "tool.pid"):
-                if (directory / name).exists():
-                    with contextlib.suppress(OSError):
-                        _kill(int((directory / name).read_text(encoding="utf-8")))
-
-
-def _pid(directory: Path, name: str, process: subprocess.Popen[bytes]) -> int:
-    path = directory / name
-    _wait_until(lambda: path.exists() or process.poll() is not None, _START_SECONDS, f"{name} was not written")
-    assert path.exists(), (directory / "stderr").read_text(encoding="utf-8", errors="replace")
-    return int(path.read_text(encoding="utf-8"))
-
-
-def _kill_the_parent(directory: Path, process: subprocess.Popen[bytes]) -> None:
-    # The PID the parent reported: on Windows the Popen one may be the virtual environment's launcher.
-    _kill(_pid(directory, "parent.pid", process))
-    process.wait(timeout=_END_SECONDS)
+            for held in driver.held:
+                held.kill()
+                held.close()
 
 
 @pytest.mark.parametrize("scenario", ["python", "sqlite", "gil"])
 def test_a_task_process_ends_when_its_parent_is_killed(tmp_path: Path, scenario: str) -> None:
-    with _driver(scenario, tmp_path) as process:
-        child = _pid(tmp_path, "child.pid", process)
+    with _driver(scenario, tmp_path) as driver:
+        child = driver.hold("child.pid")
         time.sleep(1)  # well inside the work, and long enough for a tie that ends a task early to show
-        assert _alive(child)
-        _kill_the_parent(tmp_path, process)
-        _wait_until(lambda: not _alive(child), _END_SECONDS, "the task process outlived its parent")
+        assert child.alive()
+        driver.kill_the_parent()
+        _wait_until(lambda: not child.alive(), _END_SECONDS, "the task process outlived its parent")
         output = tmp_path / "output"
         written = output.stat().st_size if output.exists() else 0
         time.sleep(0.3)
@@ -104,22 +129,30 @@ def test_a_task_process_ends_when_its_parent_is_killed(tmp_path: Path, scenario:
 
 @pytest.mark.parametrize("scenario", ["tool", pytest.param("tool_suspended", marks=windows_only)])
 def test_the_tool_of_a_task_process_ends_with_the_parent_too(tmp_path: Path, scenario: str) -> None:
-    with _driver(scenario, tmp_path) as process:
-        child = _pid(tmp_path, "child.pid", process)
-        tool = _pid(tmp_path, "tool.pid", process)
-        assert _alive(child)
-        assert _alive(tool)
-        _kill_the_parent(tmp_path, process)
-        _wait_until(lambda: not _alive(child) and not _alive(tool), _END_SECONDS, "the task or its tool outlived the parent")
+    with _driver(scenario, tmp_path) as driver:
+        child = driver.hold("child.pid")
+        tool = driver.hold("tool.pid")
+        assert child.alive()
+        assert tool.alive()
+        driver.kill_the_parent()
+        _wait_until(lambda: not child.alive() and not tool.alive(), _END_SECONDS, "the task or its tool outlived the parent")
 
 
 @pytest.mark.parametrize("scenario", ["die_before_tie", "die_during_tie"])
 def test_a_parent_that_ends_while_the_task_process_starts_leaves_no_task(tmp_path: Path, scenario: str) -> None:
-    with _driver(scenario, tmp_path) as process:
-        child = _pid(tmp_path, "child.pid", process)
-        _kill_the_parent(tmp_path, process)
-        _wait_until(lambda: not _alive(child), _END_SECONDS, "the task process outlived its parent")
-        assert (tmp_path / "child.pid").read_text(encoding="utf-8") == str(child)
+    with _driver(scenario, tmp_path) as driver:
+        child = driver.hold("child.pid")
+        driver.kill_the_parent()
+        _wait_until(lambda: not child.alive(), _END_SECONDS, "the task process outlived its parent")
+        assert not (tmp_path / "entered").exists()
+
+
+@windows_only
+def test_a_job_that_is_gone_starts_no_task_even_while_the_parent_is_reported_alive(tmp_path: Path) -> None:
+    with _driver("job_gone", tmp_path) as driver:
+        assert driver.process.wait(timeout=_START_SECONDS) == 0
+        assert (tmp_path / "stdout").read_text(encoding="utf-8").startswith("raised: BrokenProcessPool")
+        assert not (tmp_path / "entered").exists()
 
 
 @pytest.mark.parametrize(
@@ -132,22 +165,22 @@ def test_a_parent_that_ends_while_the_task_process_starts_leaves_no_task(tmp_pat
     ],
 )
 def test_a_task_whose_parent_lives_ends_as_before(tmp_path: Path, scenario: str, outcome: str) -> None:
-    with _driver(scenario, tmp_path) as process:
-        assert process.wait(timeout=_START_SECONDS) == 0
+    with _driver(scenario, tmp_path) as driver:
+        assert driver.process.wait(timeout=_START_SECONDS) == 0
         assert (tmp_path / "stdout").read_text(encoding="utf-8").startswith(outcome)
         assert "could not be tied" not in (tmp_path / "stderr").read_text(encoding="utf-8")
 
 
 def test_a_tie_that_fails_is_logged_and_the_task_runs(tmp_path: Path) -> None:
-    with _driver("tie_fails", tmp_path) as process:
-        assert process.wait(timeout=_START_SECONDS) == 0
+    with _driver("tie_fails", tmp_path) as driver:
+        assert driver.process.wait(timeout=_START_SECONDS) == 0
         assert (tmp_path / "stdout").read_text(encoding="utf-8").startswith("result: done")
         assert "could not be tied to its parent" in (tmp_path / "stderr").read_text(encoding="utf-8")
 
 
 @windows_only
 def test_the_job_of_a_tool_still_limits_and_stops_only_the_tool(tmp_path: Path) -> None:
-    with _driver("nested_job", tmp_path) as process:
-        assert process.wait(timeout=_START_SECONDS) == 0
+    with _driver("nested_job", tmp_path) as driver:
+        assert driver.process.wait(timeout=_START_SECONDS) == 0
         stdout = (tmp_path / "stdout").read_text(encoding="utf-8")
         assert stdout.startswith('result: [0, 1, "E_TOOL_TIMEOUT'), stdout

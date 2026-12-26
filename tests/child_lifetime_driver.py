@@ -28,7 +28,10 @@ if TYPE_CHECKING:
 
 _ENV = "ATOAMI_TEST_CHILD_LIFETIME"
 _real_tie = child_lifetime._tie_to_parent  # noqa: SLF001
-_SLEEPER = "import os,sys,time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(float(sys.argv[2]))"
+_SLEEPER = (
+    "import os,sys,time; from pathlib import Path; path = Path(sys.argv[1]); scratch = path.with_suffix('.scratch'); "
+    "scratch.write_text(str(os.getpid())); scratch.replace(path); time.sleep(float(sys.argv[2]))"
+)
 
 
 def _publish(directory: Path, name: str, text: str) -> None:
@@ -47,7 +50,7 @@ def _wait_for_the_parent_to_end() -> None:
     parent.join()
 
 
-def _delayed_tie(*args: str) -> None:
+def _delayed_tie(*args: str | None) -> None:
     """The initializer of the task process, with the parent ending, or the tie failing, at a chosen point of it."""
     scenario, directory = os.environ[_ENV].split("|")
     if scenario == "tie_fails":
@@ -55,6 +58,8 @@ def _delayed_tie(*args: str) -> None:
             child_lifetime._kernel32.AssignProcessToJobObject = lambda *_args: 0  # noqa: SLF001
         else:
             child_lifetime._PRCTL = lambda *_args: -1  # noqa: SLF001
+    elif scenario == "job_gone":
+        args = (f"{args[0]}-gone",)  # the parent lives on, as one that has closed its handles and is not yet reported as gone
     elif scenario == "die_before_tie":
         _publish(Path(directory), "child.pid", str(os.getpid()))
         _wait_for_the_parent_to_end()
@@ -163,6 +168,7 @@ _SCENARIOS: dict[str, Callable[[Path], str | None]] = {
 def _task(request: tuple[str, str]) -> str:
     scenario, directory = request[0], Path(request[1])
     _publish(directory, "child.pid", str(os.getpid()))
+    _publish(directory, "entered", "")
     run = _SCENARIOS.get(scenario)  # the scenarios of the tie itself run no work
     return (run(directory) if run else None) or "done"
 
