@@ -2105,7 +2105,7 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 
 大文字小文字は区別しない。比較は`query_records`の`contains`と同じく、値と資料の両方をcasefoldして行う（`Straße`は`STRASSE`に当たる）。Unicodeの正規化（NFC・NFD）はしない。1つの値は次の表記で探す。
 
-- `ip`（IPv4）: ドットで区切った10進の表記と、IPv4射影アドレスの表記（`::ffff:192.0.2.1`は前者に含まれる。`::ffff:c000:201`等の16進の書き方は下の正規表現の走査で拾う）。入力が射影アドレスでもIPv4に正規化するので、同じく両方を探す。先頭の0を持つ表記・10進や16進の整数の表記は探さない
+- `ip`（IPv4）: ドットで区切った10進の表記と、IPv4射影アドレスの表記（`::ffff:192.0.2.1`は前者に含まれる。`::ffff:c000:201`等の16進の書き方は下の正規表現の走査で拾う）。入力が射影アドレスでもIPv4に正規化するので、同じく両方を探す。先頭の0を持つ表記・10進や16進の整数の表記は探さない。ドット表記の一致がIPv6の表記の末尾にあるとき（直前の16進と`:`の並びを含めてIPv6アドレスとして読める）は、射影アドレスの場合だけ一致とする。`64:ff9b::192.0.2.1`は別のアドレスなので当てない。`192.0.2.1:443`や`src:192.0.2.1`はIPv6として読めないので当たる
 - `ip`（IPv6）: 16進8組のどの書き方も（組の先頭の0の有無、0の組の`::`への省略の位置、末尾2組のドット表記）。候補を正規表現で拾い、アドレスとして読んで同じかを確かめる
 - `domain`: 非ASCIIか`xn--`を含むなら、Unicodeの形とpunycodeの両方
 - `path`: `\`と`/`の両方。ドライブ文字で始まれば、ドライブ文字を除いた`\…`の形も探す（`$MFT`のパスはドライブ文字を持たず、`\??\C:\`や`\Device\…`の表記もあるため）
@@ -2163,7 +2163,8 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 | `not_found`      | それ以外                                                                                 |
 
 - **`not_searchable`**: 走査した行が1つも無い場合。`hash`はさらに、その長さのハッシュが入る場所に値が1つも無い場合も当てる。場所は、SHA-1が`amcache_file_entries.sha1`と`vol_windows_registry_amcache.sha1`、SHA-256が`amcache_file_entries.sha256`・`chromium_cache.body_sha256`・`chromium_cache_storage.body_sha256`・`firefox_cache.data_sha256`で、MD5のカラムは無い。イベントの`details`にある`SHA1=`・`SHA256=`・`MD5=`の形（Sysmon）も場所に数える。`vol_windows_mbrscan`のMD5は起動領域のもので、数えない。ほかの`type`の値はどの文章にも現れうるので、この規則を置かない
-- **`partial`**: 次の理由で探せなかったソースがある場合。`incomplete`（完了していないソース。`docs/mcp/02-query-contract.md`の`incomplete_sources`と同じ判定）、`not_analyzed`（そのホストで有効なRunnerが1つ以上ある型なのに、解析の記録が無いアーティファクト。`file_collection`・`unallocated_strings`・`derived_files`のようにRunnerの無い型は当てない。それらは`evidence_files`の行になり、`partial`にしない。`unallocated_strings`が探すはずのソースはTSVである）、`analysis_running`・`extraction_running`・`changed`（上の実行中との重なりと世代の確認）、`unreadable`（ストアやTSVが読めない、TSVが記録と合わない）、`scan_failed`。抽出していない未確保領域の文字列と、探さないと決めたものは含めない
+- **`partial`**: 次の理由で探せなかったソースがある場合。`incomplete`（完了していないソース。`docs/mcp/02-query-contract.md`の`incomplete_sources`と同じ判定）、`not_analyzed`（下の「解析の予定」にあって、`_meta.json`の`runners[]`に記録の無いもの）、`analysis_running`・`extraction_running`・`changed`（上の実行中との重なりと世代の確認）、`unreadable`（ストアやTSVが読めない、TSVが記録と合わない）、`scan_failed`。抽出していない未確保領域の文字列と、探さないと決めたものは含めない
+- **解析の予定**は、アーティファクトごとに、範囲を絞らない`run`が作るタスク（アーティファクト・Capability・Runnerの組。スケジューラのタスクの組み立てと同じ判定で、いまの設定による）である。`reanalyze --capability`等で一部だけを解析したアーティファクトは、残りの組が`not_analyzed`になる。1つのCapabilityを複数のRunnerが書くストアは、記録のあるRunnerの行を走査し、記録の無いRunnerを`not_analyzed`とする。`file_collection`・`unallocated_strings`・`derived_files`のようにRunnerの無い型には予定が無く、`evidence_files`の行になるだけで`partial`にしない。`unallocated_strings`が探すはずのソースはTSVである
 - `complete`は、探すはずのソースをすべて走査したかである。`found`でも`complete: false`なら、一致は全部ではない。結果に載せる一致の行を省いたかどうか（`truncated`）とは別である
 - 値の行は`notes[]`で根拠の弱さを示す。`not_in_extracted_strings`（探す表記がすべて非ASCIIで、抽出済みの文字列では見つからない）、`sha1_prefix_only`（AmcacheのSHA-1は、大きいファイルでは先頭31,457,280バイトだけから計算される）
 - メモリと未確保領域の文字列はASCIIの文字列だけで切れ目もあるため、0件は弱い根拠である。結果の`coverage.notes[]`に常に示す
