@@ -155,6 +155,17 @@ def _ipv6_expression(address: ipaddress.IPv6Address) -> str:
     return "|".join(every)
 
 
+def _alternatives(prefixes: list[str]) -> str:
+    """A regular expression for any of ``prefixes`` (all of one length, sorted), sharing their common beginnings."""
+    if len(prefixes[0]) == 1:
+        return re.escape(prefixes[0]) if len(prefixes) == 1 else "[" + "".join(re.escape(prefix) for prefix in prefixes) + "]"
+    heads: dict[str, list[str]] = {}
+    for prefix in prefixes:
+        heads.setdefault(prefix[0], []).append(prefix[1:])
+    branches = [re.escape(head) + _alternatives(rest) for head, rest in heads.items()]
+    return branches[0] if len(branches) == 1 else "(?:" + "|".join(branches) + ")"
+
+
 class Matcher:
     """The values of one search: what ripgrep is given, and whether a text holds each."""
 
@@ -178,45 +189,72 @@ class Matcher:
         self.fixed = list(dict.fromkeys(spelling.literal for spelling in self._spellings))
         self.expressions = expressions
         self._by_prefix: dict[str, list[_Spelling]] | None = None
+        self._starts: re.Pattern[str] | None = None
         if len(self._spellings) > _INDEX_FROM:
             self._by_prefix = {}
             for spelling in self._spellings:
                 self._by_prefix.setdefault(spelling.literal[:_PREFIX], []).append(spelling)
+            #: Finds where a spelling may begin without a step of Python for each character of the text.
+            self._starts = re.compile(f"(?={_alternatives(sorted(self._by_prefix))})")
 
     def spellings_of(self, index: int) -> list[str]:
         """The literals value ``index`` is searched as; an IPv6 value is its address alone."""
         found = [spelling.literal for spelling in self._spellings if spelling.index == index]
         return found or [str(address) for address, number in self._ipv6.items() if number == index]
 
-    def find(self, text: str) -> dict[int, tuple[int, int]]:
-        """``value index -> (start, end)`` of its first accepted occurrence in ``text``, which the caller casefolded."""
+    def literals_without(self, skip: frozenset[int]) -> list[str]:
+        """:attr:`fixed` less what only the values of ``skip`` are searched as."""
+        if not skip:
+            return self.fixed
+        return list(dict.fromkeys(spelling.literal for spelling in self._spellings if spelling.index not in skip))
+
+    def find(self, text: str, skip: frozenset[int] = frozenset()) -> dict[int, tuple[int, int]]:
+        """``value index -> (start, end)`` of its first accepted occurrence in ``text``, which the caller casefolded; none of ``skip``."""
         found: dict[int, tuple[int, int]] = {}
-        if self._by_prefix is None:
-            for spelling in self._spellings:
-                start = text.find(spelling.literal)
-                while start >= 0:
-                    end = start + len(spelling.literal)
-                    if spelling.bounded(text, start, end):
-                        if spelling.index not in found or start < found[spelling.index][0]:
-                            found[spelling.index] = (start, end)
-                        break
-                    start = text.find(spelling.literal, start + 1)
+        if self._by_prefix is None or self._starts is None:
+            self._find_each(text, skip, found)
         else:
-            look_up = self._by_prefix.get
-            for start in range(len(text) - _PREFIX + 1):
-                for spelling in look_up(text[start : start + _PREFIX], ()):
-                    end = start + len(spelling.literal)
-                    if spelling.index not in found and text.startswith(spelling.literal, start) and spelling.bounded(text, start, end):
-                        found[spelling.index] = (start, end)
+            self._find_indexed(text, skip, found)
         if (self._ipv6 or self._ipv4) and ":" in text:
             self._find_addresses(text, found)
+            for index in skip & found.keys():
+                del found[index]
         return found
+
+    def _find_each(self, text: str, skip: frozenset[int], found: dict[int, tuple[int, int]]) -> None:
+        """Look for each spelling in turn, which is the faster way for few of them."""
+        for spelling in self._spellings:
+            if spelling.index in skip:
+                continue
+            start = text.find(spelling.literal)
+            while start >= 0:
+                end = start + len(spelling.literal)
+                if spelling.bounded(text, start, end):
+                    if spelling.index not in found or start < found[spelling.index][0]:
+                        found[spelling.index] = (start, end)
+                    break
+                start = text.find(spelling.literal, start + 1)
+
+    def _find_indexed(self, text: str, skip: frozenset[int], found: dict[int, tuple[int, int]]) -> None:
+        """Try, where some spelling may begin, those that begin so."""
+        assert self._by_prefix is not None  # noqa: S101
+        assert self._starts is not None  # noqa: S101
+        for at in self._starts.finditer(text):
+            start = at.start()
+            for spelling in self._by_prefix[text[start : start + _PREFIX]]:
+                index = spelling.index
+                if index in found or index in skip or not text.startswith(spelling.literal, start):
+                    continue
+                end = start + len(spelling.literal)
+                if spelling.bounded(text, start, end):
+                    found[index] = (start, end)
 
     def _find_addresses(self, text: str, found: dict[int, tuple[int, int]]) -> None:
         """The IPv6 values, however written, and the IPv4 values written as a hexadecimal IPv4-mapped address."""
         for run in _ADDRESS_RUN.finditer(text):
             token = run.group()
-            if token.count(":") < 2:  # noqa: PLR2004 -- no IPv6 address has fewer
+            # An address has "::" or six colons at least (the last two groups dotted); a time of day has neither.
+            if "::" not in token and token.count(":") < 6:  # noqa: PLR2004
                 continue
             start = run.start() + len(token) - len(token.lstrip("."))
             token = token.strip(".")

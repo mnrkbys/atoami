@@ -49,7 +49,7 @@ class Scanner:
         self._fixed = workdir / "fixed.txt"
         self._expressions = workdir / "expressions.txt"
         self._input = workdir / "input.txt"
-        self._fixed.write_text("".join(f"{literal}\n" for literal in self.matcher.fixed), encoding="utf-8")
+        self._skipped: frozenset[int] | None = None
         self._expressions.write_text("".join(f"{expression}\n" for expression in self.matcher.expressions), encoding="utf-8")
 
     def check(self) -> None:
@@ -58,11 +58,19 @@ class Scanner:
             msg = f"{TIMEOUT}: the search did not finish in time"
             raise SearchTimeout(msg)
 
-    def candidates(self, path: Path, *, ignore_case: bool = False) -> list[int]:
+    def _fixed_without(self, skip: frozenset[int]) -> bool:
+        """Write the literals to search without the values of ``skip``; ``False`` when none is left."""
+        if skip != self._skipped:
+            literals = self.matcher.literals_without(skip)
+            self._fixed.write_text("".join(f"{literal}\n" for literal in literals), encoding="utf-8")
+            self._skipped, self._any_fixed = skip, bool(literals)
+        return self._any_fixed
+
+    def candidates(self, path: Path, *, ignore_case: bool = False, skip: frozenset[int] = frozenset()) -> list[int]:
         """The numbers (from 1) of the lines of ``path`` that may hold a value, ascending."""
         found: set[int] = set()
         passes = []
-        if self.matcher.fixed:
+        if self._fixed_without(skip):
             passes.append(["-F", "-f", str(self._fixed)])
         if self.matcher.expressions:
             passes.append([f"--regex-size-limit={_REGEX_SIZE_LIMIT}", f"--dfa-size-limit={_REGEX_SIZE_LIMIT}", "-f", str(self._expressions)])
@@ -81,15 +89,15 @@ class Scanner:
                     found.add(int(number))
         return sorted(found)
 
-    def candidates_in(self, data: bytes) -> list[int]:
+    def candidates_in(self, data: bytes, *, ignore_case: bool = False, skip: frozenset[int] = frozenset()) -> list[int]:
         """:meth:`candidates` of the lines of ``data``."""
         self._input.write_bytes(data)
-        return self.candidates(self._input)
+        return self.candidates(self._input, ignore_case=ignore_case, skip=skip)
 
-    def find(self, text: str) -> dict[int, tuple[int, int]]:
-        """``value index -> span in text`` of the values ``text`` holds, decided on its casefolded form."""
+    def find(self, text: str, skip: frozenset[int] = frozenset()) -> dict[int, tuple[int, int]]:
+        """``value index -> span in text`` of the values ``text`` holds, decided on its casefolded form; none of ``skip``."""
         folded = text.casefold()
-        return {index: original_span(text, *span) for index, span in self.matcher.find(folded).items()}
+        return {index: original_span(text, *span) for index, span in self.matcher.find(folded, skip).items()}
 
     def scan_strings(self, strings: list[str]) -> dict[int, dict[int, tuple[int, int]]]:
         """``position in strings -> (value index -> span)`` for the strings that hold a value."""
@@ -102,6 +110,14 @@ class Scanner:
             if hits:
                 found[number - 1] = hits
         return found
+
+
+def full(hits: dict[int, Tally]) -> frozenset[int]:
+    """The values a source need not be searched for any further, their counts marked as stopped."""
+    reached = frozenset(index for index, tally in hits.items() if tally.count >= MAX_MATCH_COUNT)
+    for index in reached:
+        hits[index].capped = True
+    return reached
 
 
 def excerpt(text: str, start: int, end: int) -> str:

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from atoami.indicators import textfiles
-from atoami.indicators.scan import BATCH_CHARACTERS, MAX_SAMPLES, ScanFailed, Scanner, Tally, excerpt
+from atoami.indicators.scan import BATCH_CHARACTERS, MAX_SAMPLES, ScanFailed, Scanner, Tally, excerpt, full
 from atoami.mcp.query_profile import capability_fields, filterable
 from atoami.mcp.record_sql import Row, column_expr, contains_holds, from_clause, open_store
 from atoami.mcp.row_ref import encode_row_ref, id_fields, ref_of_row
@@ -246,13 +246,14 @@ def _strings_query(unit: Unit, actual: str, extra: dict[str, Any]) -> dict[str, 
     return {"tool": STRINGS_TOOL, "arguments": arguments}
 
 
-def _add_string_hits(unit: Unit, scanner: Scanner, result: Scanned, line: bytes, extra: dict[str, Any]) -> None:
+def _add_string_hits(unit: Unit, scanner: Scanner, result: Scanned, line: bytes, *, skip: frozenset[int]) -> None:
     """What the string of one TSV line (offset, encoding, string) matches."""
+    extra: dict[str, Any] = {} if unit.source.offset_space != "compressed_store" else {"offset_space": "compressed_store", "store_id": unit.store_id}
     fields = line.rstrip(b"\n").split(b"\t", 2)
     if len(fields) != 3:  # noqa: PLR2004
         return
     text = fields[2].decode("utf-8", errors="replace")
-    for value, (start, end) in scanner.find(text).items():
+    for value, (start, end) in scanner.find(text, skip).items():
         tally = result.hits.setdefault(value, Tally())
         if not tally.add_unit():
             continue
@@ -273,23 +274,18 @@ def _scan_strings_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:
         return
     result.read = True
     result.rows = int(unit.size > 0)
-    wanted = scanner.candidates(path, ignore_case=True)
-    if not wanted:
-        return
-    extra: dict[str, Any] = {} if unit.source.offset_space != "compressed_store" else {"offset_space": "compressed_store", "store_id": unit.store_id}
-    last = wanted[-1]
-    numbers = iter(wanted)
-    following = next(numbers)
     with path.open("rb") as handle:
-        for number, line in enumerate(handle, start=1):
-            if number != following:
-                continue
-            _add_string_hits(unit, scanner, result, line, extra)
-            if number == last:
-                break
-            following = next(numbers)
-            if number % 4096 == 0:
+        # By pieces, so that a value counted to the limit is left out of what is searched next.
+        while piece := handle.read(textfiles.BLOCK_BYTES):
+            piece += handle.readline()
+            skip = full(result.hits)
+            wanted = scanner.candidates_in(piece, ignore_case=True, skip=skip)
+            if not wanted:
                 scanner.check()
+                continue
+            lines = piece.split(b"\n")
+            for number in wanted:
+                _add_string_hits(unit, scanner, result, lines[number - 1], skip=skip)
 
 
 def _folded(block: textfiles.Block, charset: str) -> bytes:
@@ -301,7 +297,8 @@ def _folded(block: textfiles.Block, charset: str) -> bytes:
 
 
 def _scan_block(unit: Unit, scanner: Scanner, reader: textfiles.TextFileReader, block: textfiles.Block, result: Scanned) -> None:
-    wanted = scanner.candidates_in(_folded(block, reader.charset))
+    skip = full(result.hits)
+    wanted = scanner.candidates_in(_folded(block, reader.charset), skip=skip)
     if not wanted:
         return
     lines = block.lines(reader.newline)
@@ -309,7 +306,7 @@ def _scan_block(unit: Unit, scanner: Scanner, reader: textfiles.TextFileReader, 
     for position in wanted:
         number, offset, data = lines[position - 1]
         text = data.removesuffix(carriage).decode(_CODECS[reader.charset], errors="replace")
-        for value, (start, end) in scanner.find(text).items():
+        for value, (start, end) in scanner.find(text, skip).items():
             tally = result.hits.setdefault(value, Tally())
             if not tally.add_unit():
                 continue
