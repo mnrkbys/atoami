@@ -343,7 +343,7 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 | `W_ADHOC_DUMP_PARTIAL` | ダンプのジョブが一部の対象を書き出せないまま、書き出せた分を登録した（`get_operation_status`の`warnings[]`）。`dump_failures`に書けなかった対象を返す |
 | `W_ACCESS_LOG_WRITE_FAILED`       | `access_log.sqlite`への追記に失敗した（参照自体は成功）                                                                       |
 | `W_ADHOC_INPUT_INCOMPLETE` | ファイルを対象にする解析が、欠けた部分のある入力を読み、行の数が「ファイルにあった数」の下限である（`get_adhoc_result`の`warnings[]`）。`evtx_dump.records`と`prefetch.*`は`coverage`で、読めなかったチャンクと欠けたレコード数（EVTX）、`status`・`incomplete_fields`・`errors`・`zero_pages`（Prefetch）を返す（`docs/mcp/06-evidence-access.md`「結果の網羅性」「Prefetch」） |
-| `W_ADHOC_SEARCH_STALE` | IOCの一括検索の後に、走査の対象のストアが増えた・変わった・消えた（`get_adhoc_result`の`warnings[]`と`stale`） |
+| `W_ADHOC_SEARCH_STALE` | IOCの一括検索の後に、走査の対象のストア・抽出済みの文字列・テキストのファイルが増えた・変わった・消えた（`get_adhoc_result`の`warnings[]`と`stale`） |
 | `W_ADHOC_ROW_UNPARSED`            | `query_registry_adhoc`の検索結果に、一意に分割できず生の行（`raw`）で返した行がある                                           |
 | `W_ADHOC_VALUE_TRUNCATED` | `query_registry_adhoc`の結果に、`value_data`（生の行では`raw`）の一部だけを返した行がある（`value_data_truncated: true`）。値の全体は`mode=key`でその`key_path`を指し、生の行（`key_path`を持たない）の全体は同じ検索条件で、`max_value_chars`・`value_offset`を指定して読む |
 | `W_REGISTRY_DIRTY_HIVE_NO_LOGS`   | `query_registry_adhoc`が、ダーティで`.LOG1` / `.LOG2`の無いハイブをRECmdへ渡さずに飛ばした                                    |

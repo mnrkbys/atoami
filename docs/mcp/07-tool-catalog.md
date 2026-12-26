@@ -1144,7 +1144,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 ### `get_adhoc_result`
 
 > `start_adhoc_analysis`・`start_indicator_search` が返した `operation_id` のジョブの結果を、ページングして取得する。
-> `start_indicator_search` の結果は、走査した範囲の `coverage` を持ち、走査の後にストアが増えた・変わった・消えたときは `W_ADHOC_SEARCH_STALE` と `stale` が付く。
+> `start_indicator_search` の結果は、走査した範囲の `coverage` を持ち、走査の後にストアやファイルが増えた・変わった・消えたときは `W_ADHOC_SEARCH_STALE` と `stale` が付く。
 > `start_indicator_search` の結果の行は `basis`・`input_ref` の `adhoc` に使えない。行へ進むには `samples` の `_ref` を `input_ref` の `record` に渡すか、`query` の呼び出しを使う。
 > ジョブが `accepted`・`running` なら `E_ADHOC_RESULT_NOT_READY` を返す（完了を待って取り直す）。結果を持たずに終わった `failed`・`canceled`・`indeterminate` のジョブは `E_ADHOC_RESULT_UNAVAILABLE` を返し、`details.error_code` に失敗の種類があり（`null` のこともある）、`message` に次の手がある。詳しい理由は `get_operation_status` で確かめる。列の名前と型は `columns` に返す。
 > `where` で行を絞り（`query_records` の `where` と同じ形。演算子は列の型で決まる。アドレスの列は整数か `0x` の16進で比べる）、`fields` で返す列を選べる。

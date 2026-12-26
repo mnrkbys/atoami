@@ -2139,10 +2139,10 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 
 対象のファイルの列挙とリンクの扱い、テキストかの判定と符号化、完全性の検証は、`search_strings`と同じものを使う（本章「`search_strings`」「テキストとバイナリの扱い」）。
 
-- **圧縮した1ファイル**: gzip・bzip2・xzは、展開しながら読む。形式は名前ではなく先頭のバイトで決め、Pythonの標準ライブラリで展開する（外部のコマンドに頼らない）。連結したgzip・bzip2・xzは最後まで読む。テキストかの判定は展開後の先頭8 KiBで行う。展開は1段だけである
+- **圧縮した1ファイル**: gzip・bzip2・xzは、展開しながら読む。形式は名前ではなく先頭のバイトで決め、外部のコマンドに頼らずPythonの標準ライブラリで展開する。連結したストリームは最後まで読む（gzipの後ろのNULの詰め物は無視し、ほかの余りは壊れたものとする）。展開は1段だけである。テキストかの判定は展開後の先頭8 KiBで行い、判定のために読んだ出力は捨てずにそのまま照合する
 - **アーカイブ**: ZIP・tar・7z・RARは読まない。展開後がtarのもの（`.tar.gz`等）も同じで、先頭のバイトで分ける。中を探すには、`sevenzip.extract`で展開して`search_strings`を使う
-- **上限**: 展開後の大きさは1ファイル8 GiB、xzの展開に使うメモリは512 MiBで、設定は無い。超えたもの、途中で切れたもの、壊れたものは、そのファイルを`decompress_limit`か`decompress_failed`とする。そこまでに読んだ行の一致は証拠にある値なので残し、ソースは`partial`の理由になる
-- 判定した符号化で復号し（不正な並びはU+FFFD）、`\n`で区切る（直前の`\r`は行に含めない）。照合の単位は1行である。4 MiBを超える行は、端を1,024文字ずつ重ねて分けて読み、同じ行として数える
+- **上限と失敗**: 展開後の大きさは1ファイル8 GiB、xzの展開に使うメモリは512 MiBで、設定は無い。入力も出力も小分けにして展開し（`zlib.decompressobj`・`bz2.BZ2Decompressor`・`lzma.LZMADecompressor(memlimit=…)`の出力の長さの指定を使う）、上限は出力が膨らむ前に効かせる。上限を超えたものは`decompress_limit`、途中で切れた・壊れたものは`decompress_failed`とする。そこまでに読み終えた行の一致は証拠にある値なので残す。**途切れた最後の行は照合しない**（後ろが無いと、`evil.exe.config`の一部が`evil.exe`に当たるように、境界を決められない）。先頭8 KiBに届く前に失敗した場合は、得た出力がアーカイブの先頭なら`archive`、テキストなら読み終えた行を照合して`decompress_failed`、それ以外も`decompress_failed`とする
+- 判定した符号化で復号し（不正な並びはU+FFFD）、`\n`で区切る（直前の`\r`は行に含めない）。照合の単位は1行で、行は分けずに丸ごと確かめる（`url`の`@`の規則は行の後ろまで見るため）。復号前で64 MiBを超える行は照合せず、そのファイルを`line_too_long`とする（ほかの行は照合する）
 - 行の一致はストアの文字列と同じく扱う。casefoldして`ripgrep`に渡し、候補を復号した元の行で確かめる。非ASCIIの値も見つかる
 - **読み直すための位置**: 一致は`path`、行番号、行の先頭の元のファイルのバイト位置を持つ。圧縮したファイルは展開後の内容の位置で、`offset_space: "decompressed"`を付ける
 - **Runnerが読む型になったとき**: 解析結果で探すファイルは元のファイルでは探さない。同じログを2回数えないためで、いまはRunnerの無い型だけが対象である
@@ -2165,7 +2165,9 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 | 正規化ストア | 参加ストアの世代指紋（`docs/mcp/02-query-contract.md`「参加ストアの世代指紋」） |
 | `binary_strings`のTSV | そのストアの世代指紋、行の`raw_size`との一致。圧縮ストアのTSVは`store_id`も |
 | `unallocated_strings`のTSV | `case.yaml`の登録の`sha256`と抽出マニフェストの`sha256`の一致（`extract`の途中でないこと）、マニフェストのファイルの`sha256`と大きさ |
-| `file_collection`のファイル | `case.yaml`の登録の`sha256`、ファイルの大きさと更新時刻。内容は`search_strings`の完全性の検証で確かめ、合わないファイルは読まない（`integrity_mismatch`） |
+| `file_collection`のファイル | `case.yaml`の登録の`sha256`、ファイルごとの大きさ・更新時刻・`ctime`・inode・デバイス。内容は下記 |
+
+テキストのファイルは、読む前に`search_strings`の完全性の検証で確かめ、合わないファイルは読まない（`integrity_mismatch`）。さらに、照合のために読むバイト（圧縮したファイルは圧縮されたまま）のsha256を読みながら計算し、検証で得た値と違えば、そのファイルの一致を捨てて`changed`とする。検証の後の置換は、大きさと時刻が同じでもここで分かる。途中で展開をやめたファイルも、残りを読んでsha256を確かめる。
 
 ### 値ごとの状態
 
@@ -2177,7 +2179,7 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 | `not_found`      | それ以外                                                                                 |
 
 - **`not_searchable`**: 走査した行が1つも無い場合。`hash`はさらに、その長さのハッシュが入る場所に値が1つも無い場合も当てる。場所は、SHA-1が`amcache_file_entries.sha1`と`vol_windows_registry_amcache.sha1`、SHA-256が`amcache_file_entries.sha256`・`chromium_cache.body_sha256`・`chromium_cache_storage.body_sha256`・`firefox_cache.data_sha256`で、MD5のカラムは無い。イベントの`details`にある`SHA1=`・`SHA256=`・`MD5=`の形（Sysmon）も場所に数える。`vol_windows_mbrscan`のMD5は起動領域のもので、数えない。ほかの`type`の値はどの文章にも現れうるので、この規則を置かない
-- **`partial`**: 次の理由で探せなかったソースがある場合。`incomplete`（完了していないソース。`docs/mcp/02-query-contract.md`の`incomplete_sources`と同じ判定）、`not_analyzed`（下の「解析の予定」にあって、`_meta.json`の`runners[]`に記録の無いもの）、`analysis_running`・`extraction_running`・`changed`（上の実行中との重なりと世代の確認）、`unreadable`（ストアやTSVやファイルが読めない、TSVが記録と合わない）、`scan_failed`、`integrity_mismatch`、`not_materialized`（`file_collection`の実体が無い。`prune-extracted`した派生を含む）、`decompress_failed`・`decompress_limit`。抽出していない未確保領域の文字列と、探さないと決めたもの（`archive`・`binary`・`evidence_files`）は含めない
+- **`partial`**: 次の理由で探せなかったソースがある場合。`incomplete`（完了していないソース。`docs/mcp/02-query-contract.md`の`incomplete_sources`と同じ判定）、`not_analyzed`（下の「解析の予定」にあって、`_meta.json`の`runners[]`に記録の無いもの）、`analysis_running`・`extraction_running`・`changed`（上の実行中との重なりと世代の確認）、`unreadable`（ストアやTSVやファイルが読めない、TSVが記録と合わない）、`scan_failed`、`integrity_mismatch`、`not_materialized`（`file_collection`の実体が無い。`prune-extracted`した派生を含む）、`decompress_failed`・`decompress_limit`・`line_too_long`。抽出していない未確保領域の文字列と、探さないと決めたもの（`archive`・`binary`・`evidence_files`）は含めない
 - **解析の予定**は、アーティファクトごとに、範囲を絞らない`run`が作るタスク（アーティファクト・Capability・Runnerの組。スケジューラのタスクの組み立てと同じ判定で、いまの設定による）である。`reanalyze --capability`等で一部だけを解析したアーティファクトは、残りの組が`not_analyzed`になる。1つのCapabilityを複数のRunnerが書くストアは、記録のあるRunnerの行を走査し、記録の無いRunnerを`not_analyzed`とする。`file_collection`・`unallocated_strings`・`derived_files`のようにRunnerの無い型には予定が無く、それだけでは`partial`にしない。`unallocated_strings`が探すはずのソースはTSV、`file_collection`はテキストのファイルである
 - `complete`は、探すはずのソースをすべて走査したかである。`found`でも`complete: false`なら、一致は全部ではない。結果に載せる一致の行を省いたかどうか（`truncated`）とは別である
 - 値の行は`notes[]`で根拠の弱さを示す。`not_in_extracted_strings`（探す表記がすべて非ASCIIで、抽出済みの文字列では見つからない）、`sha1_prefix_only`（AmcacheのSHA-1は、大きいファイルでは先頭31,457,280バイトだけから計算される）
@@ -2232,8 +2234,8 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 - **排他**: 活動中の一括検索は、ケースの全アーティファクトを対象にするジョブとして扱う。`delete-artifact`・`replace-artifact`・`delete-host`・`delete-case`・`extract`・`prune-extracted`は、他のアドホックジョブと同じく`E_STATE_CONFLICT_RUNNING`で拒否する。受理する側と削除する側のどちらが先にジョブ受付ロックを取っても、一方が他方を観測する。例外は`skips_extraction`の検索で、`extract`と`prune-extracted`を妨げない（消えうる派生を読まないため）。これがないと、実行中の`extract`のもとで受理した検索が、その`extract`の開始時の確認や公開直前の定義の削除を失敗させる
 - **結果の削除**: 終わった一括検索の結果は、走査したアーティファクトのどれかを削除・差し替えする操作が削除する（`delete-case`はすべて）。抜粋が消した証拠の値を持つためである。`extract`が派生アーティファクトの定義を消す場合（下流の`derived_files`を含む）も同じである。削除の確認・`--dry-run`と`extract`の結果は、消える一括検索の結果の件数を示す。資料の追加と再解析、定義の残る`extract`と`prune-extracted`では削除しない
 - **期限と中断**: 上限時間は1800秒で、設定は無い。期限（`E_ADHOC_TIMEOUT`）と中断（`cancel_analysis`・CLIの`cancel`）は、走査の全ワーカーと`ripgrep`に届ける。子をすべて停止して回収し、一時の出力を消してから、ジョブロックを外す。途中の結果は公開しない。親が死んだときは子も終わる（ADR-0280）
-- **記録**: `job.json`は`tool`を`indicator_search`とし、値（正規化した値と元の入力）と、ソースごとの観測（走査したものは世代の確認の値、しなかったものは理由）を持つ。受理記録の`details.operation`は`indicator_search`で、開始・終了は`indicator_search_start`・`indicator_search_finish`である。参照ログは受理・拒否を`event_type=adhoc_query`（`tool=ripgrep`、`args`は`tool: indicator_search`・値の件数・値の一覧のsha256・受理時の`operation_id`）、結果の取得を`adhoc_result`で記録する。値の本文は`job.json`と結果にだけ残し、操作ログと参照ログに書かない
-- **結果の古さ**: `get_adhoc_result`は、記録と現在のソース（テキストのファイルは大きさと更新時刻まで）を比べ、違いがあれば`W_ADHOC_SEARCH_STALE`と`stale`を返す。`stale`は`added`（記録に無いソース）・`changed`（走査したソースの観測が違う）・`removed`（走査したソースが無い）・`now_available`（飛ばしたソースが読めるようになった）で、それぞれ件数とソースを20件まで持つ。飛ばしたままのソースは数えない
+- **記録**: `job.json`は`tool`を`indicator_search`とし、値（正規化した値と元の入力）と、ソースごとの観測（中身を読んだものは世代の確認の値、走査を終えられなかったものは理由。展開の失敗のように一部だけ読んで一致を残したソースは両方）を持つ。結果の削除と古さの確認は、中身を読んだソースをすべて数える。受理記録の`details.operation`は`indicator_search`で、開始・終了は`indicator_search_start`・`indicator_search_finish`である。参照ログは受理・拒否を`event_type=adhoc_query`（`tool=ripgrep`、`args`は`tool: indicator_search`・値の件数・値の一覧のsha256・受理時の`operation_id`）、結果の取得を`adhoc_result`で記録する。値の本文は`job.json`と結果にだけ残し、操作ログと参照ログに書かない
+- **結果の古さ**: `get_adhoc_result`は、記録と現在のソースを比べ、違いがあれば`W_ADHOC_SEARCH_STALE`と`stale`を返す。`stale`は`added`（記録に無いソース）・`changed`（走査したソースの観測が違う）・`removed`（走査したソースが無い）・`now_available`（飛ばしたソースが読めるようになった）で、それぞれ件数とソースを20件まで持つ。飛ばしたままのソースは数えない。テキストのファイルは内容を読み直さず、登録の`sha256`と上の表の`stat`の値を比べる。Windowsの`ctime`は作成時刻なので、大きさと更新時刻を保ったまま同じファイルを書き換えた場合は`stale`に現れない（その行へ戻る`search_strings`は完全性の検証で拒否する）
 
 ## 上限とタイムアウト
 
