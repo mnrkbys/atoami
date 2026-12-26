@@ -86,8 +86,10 @@ def try_exclusive(path: Path, *, create: bool = True) -> bool:
 
 
 @contextmanager
-def try_hold_exclusive(path: Path) -> Iterator[bool]:
-    """Try the lock on ``path`` (created if absent, never removed) without waiting and hold it for the block; report whether it was taken.
+def try_hold_exclusive(path: Path, *, create: bool = True) -> Iterator[bool]:
+    """Try the lock on ``path`` (created if absent unless ``create`` is False, never removed) without waiting and hold it for the block.
+
+    Yields whether it was taken.
 
     ``try_exclusive`` answers "is anybody holding this" but releases before returning, which
     is not what a job worker needs: it must decide once that it owns the job and keep that
@@ -95,7 +97,7 @@ def try_hold_exclusive(path: Path) -> Iterator[bool]:
     (docs/mcp/06-evidence-access.md「ジョブの実行」step 1). The block runs either way; with
     False it has the lock for nothing and must write nothing.
     """
-    with path.open("ab") as handle:
+    with path.open("ab" if create else "r+b") as handle:
         held = _try_acquire(handle)
         try:
             yield held

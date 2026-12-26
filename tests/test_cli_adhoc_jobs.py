@@ -180,6 +180,29 @@ def test_a_damaged_job_is_left_out_with_a_warning(tmp_path: Path, capsys: pytest
     assert err.count("\n") == 1
 
 
+@pytest.mark.parametrize("broken", ["naive time", "directory"])
+def test_a_job_that_cannot_be_compared_or_read_does_not_take_the_others_with_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], broken: str
+) -> None:
+    """ACL-003."""
+    case_dir = _case(tmp_path)
+    _job(case_dir, "a-accepted")
+    _job(case_dir, "b-damaged", started_at=datetime.now(UTC))
+    path = adhoc_jobs.job_json_path(case_dir, "b-damaged")
+    if broken == "directory":
+        path.unlink()
+        path.mkdir()
+    else:
+        job = json.loads(path.read_text("utf-8"))
+        path.write_text(json.dumps({**job, "accepted_at": "2026-12-26T00:00:00"}), encoding="utf-8")
+
+    with file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "b-damaged")):
+        document, err = _status_json(case_dir, capsys)
+
+    assert [job["operation_id"] for job in document["adhoc_jobs"]] == ["a-accepted"]
+    assert err.startswith("warning: ad-hoc job b-damaged could not be checked: ")
+
+
 def test_status_warns_when_the_jobs_cannot_be_judged(tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     """ACL-003: a lock file that cannot be opened for writing, as in a read-only case."""
     case_dir = _case(tmp_path)
@@ -284,6 +307,30 @@ def test_a_job_that_does_not_end_times_out_with_the_request_standing(
     assert cancel_request_path(case_dir, "a-job").is_file()
 
 
+def test_the_wait_keeps_its_deadline_while_another_holds_the_accept_lock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACL-006."""
+    case_dir = _case(tmp_path)
+    monkeypatch.setattr(case_commands, "CANCEL_WAIT_SECONDS", 0.05)
+    other = file_lock.exclusive(adhoc_jobs.accept_lock_path(case_dir))
+    filed = case_commands.cancel_job
+
+    def file_then_contend(*args: object, **kwargs: object) -> str:
+        requested_at = filed(*args, **kwargs)
+        other.__enter__()
+        return requested_at
+
+    monkeypatch.setattr(case_commands, "cancel_job", file_then_contend)
+    with _running(case_dir, "a-job"):
+        capsys.readouterr()
+        try:
+            assert _cli(case_dir, "cancel", "--operation-id", "a-job") == 1
+        finally:
+            other.__exit__(None, None, None)
+    assert "E_STATE_CANCEL_TIMEOUT" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("operation_id", "holder", "code"),
     [
@@ -337,3 +384,22 @@ def test_cancel_by_id_of_the_holder_waits_for_that_operation_only(
 
     assert _cli(case_dir, "cancel", "--operation-id", "a-run") == 0
     assert capsys.readouterr().out == f"Canceled operation a-run for case '{CASE_ID}'.\n"
+
+
+def test_a_holder_whose_operation_id_is_not_text_is_waited_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ACL-007: a damaged lock names nobody, so it does not count as handed over."""
+    case_dir = _case(tmp_path)
+    run_lock.reserve_run_lock(case_dir=case_dir, case_id=CASE_ID, operation="run", operation_id="a-run", actor_username="alice")
+    monkeypatch.setattr(case_commands, "CANCEL_WAIT_SECONDS", 0.05)
+    lock = run_lock.run_lock_path(case_dir)
+
+    def damage() -> None:
+        lock.write_text(json.dumps({"operation_id": ["a-run"]}), encoding="utf-8")
+
+    _when_waiting(monkeypatch, damage)
+    capsys.readouterr()
+
+    assert _cli(case_dir, "cancel", "--operation-id", "a-run") == 1
+    assert "E_STATE_CANCEL_TIMEOUT" in capsys.readouterr().err

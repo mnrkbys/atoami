@@ -22,7 +22,7 @@ import json
 import shutil
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -328,13 +328,14 @@ def deciding_end(ends: Sequence[OperationEntry]) -> tuple[Literal["completed", "
 
 
 def job_worker_alive(case_dir: Path, operation_id: str) -> bool:
-    """Whether a worker still holds the lock of a started job; takes the accept lock and creates nothing.
+    """Whether a worker may still hold the lock of a started job; never waits and creates nothing.
 
-    A job or a case that is gone has no worker to wait for.
+    True as well while somebody else holds the accept lock: the job cannot be judged then, and a caller with a
+    deadline asks again. A job or a case that is gone has no worker to wait for.
     """
     try:
-        with file_lock.exclusive(accept_lock_path(case_dir), create=False):
-            return not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
+        with file_lock.try_hold_exclusive(accept_lock_path(case_dir), create=False) as held:
+            return not held or not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
     except FileNotFoundError:
         return False
 
@@ -375,7 +376,7 @@ def list_active_jobs(case_dir: Path, *, now: datetime | None = None) -> ActiveJo
             for name in _job_directories(case_dir):
                 try:
                     active = _active_job(case_dir, name, now=now)
-                except (KeyError, TypeError, ValueError) as exc:
+                except (KeyError, TypeError, ValueError, OverflowError) as exc:
                     unchecked[name] = f"job.json is not usable ({type(exc).__name__}: {exc})"
                     continue
                 if active is not None:
@@ -394,6 +395,10 @@ def _active_job(case_dir: Path, operation_id: str, *, now: datetime) -> tuple[da
         job = json.loads(read_text_with_retry(job_json_path(case_dir, operation_id), missing_waits=()))
     except FileNotFoundError:
         return None  # what is left of a removal
+    except OSError as exc:
+        # This job's file only: a lock that will not open is what stops the whole listing.
+        msg = f"job.json could not be read: {exc}"
+        raise ValueError(msg) from exc
     if not isinstance(job, dict):
         msg = "not an object"
         raise TypeError(msg)
@@ -411,7 +416,11 @@ def _active_job(case_dir: Path, operation_id: str, *, now: datetime) -> tuple[da
         msg = "a field is not text"
         raise TypeError(msg)
     accepted = ActiveJob(operation_id=operation_id, state="running" if state is JobState.RUNNING else "accepted", **fields)
-    return _parse(accepted.accepted_at), accepted
+    at = _parse(accepted.accepted_at)
+    if at.tzinfo is None:
+        msg = "accepted_at has no time zone"
+        raise ValueError(msg)
+    return at.astimezone(UTC), accepted
 
 
 def abandon_job(  # noqa: PLR0913 -- the fields one abandonment needs and the three words its record carries

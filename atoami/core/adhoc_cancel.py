@@ -44,6 +44,16 @@ def recorded_job_state(case_dir: Path, operation_id: str, *, operation: str) -> 
         return adhoc_jobs.adhoc_job_status(case_dir, operation_id, lock_held=held).state
 
 
+def ended_job_state(case_dir: Path, operation_id: str, *, operation: str) -> str:
+    """How a job whose worker is gone ended, from its end records alone; takes no lock.
+
+    A worker writes its finish record before releasing the job lock, so a record that is not there never will be:
+    ``indeterminate``. Raises :class:`~atoami.core.operation_log.OperationLogUnreadableError` when the log will not open.
+    """
+    ends = [entry for entry in read_operation_entries(case_dir, operation_id) if adhoc_jobs.is_job_end(entry, operation)]
+    return adhoc_jobs.deciding_end(ends)[0] if ends else "indeterminate"
+
+
 def cancel_job(  # noqa: PLR0913 -- the job's address and the actor the request is recorded under
     case_dir: Path, *, case_id: str, operation_id: str, operation: str, actor_username: str, actor_origin: str
 ) -> str:

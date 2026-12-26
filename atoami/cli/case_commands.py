@@ -36,7 +36,7 @@ from atoami.cli._common import (
 )
 from atoami.cli.status_view import render_case_status
 from atoami.config import load_runtime_config
-from atoami.core.adhoc_cancel import JobNotRunningError, cancel_job, recorded_job_state
+from atoami.core.adhoc_cancel import JobNotRunningError, cancel_job, ended_job_state
 from atoami.core.adhoc_jobs import JOB_OPERATIONS, job_worker_alive, list_active_jobs
 from atoami.core.case import (
     STAGING_DIR_PREFIX,
@@ -1166,15 +1166,14 @@ def _cancel_adhoc_job(*, case_dir: Path, case_id: str, operation_id: str, operat
             raise RuntimeError(msg)
         time.sleep(_CANCEL_POLL_SECONDS)
     try:
-        state = recorded_job_state(case_dir, operation_id, operation=operation)
-    except (OSError, OperationLogUnreadableError, KeyError, TypeError, ValueError):
+        state = ended_job_state(case_dir, operation_id, operation=operation)
+    except (OSError, OperationLogUnreadableError):
         state = "indeterminate"
     if state == "canceled":
         print(f"Canceled operation {operation_id} for case '{case_id}'.")
         return 0
     # The request came too late, or the job ignores it from here on (a derivation that began to promote its output).
-    ended = state if state in {"completed", "failed"} else "indeterminate"
-    print(f"Operation {operation_id} for case '{case_id}' ended before the cancellation took effect: {ended}.")
+    print(f"Operation {operation_id} for case '{case_id}' ended before the cancellation took effect: {state}.")
     return 0
 
 
@@ -1232,10 +1231,11 @@ def _wait_for_lock_release(*, case_dir: Path, case_id: str, operation_id: str | 
     A lock left behind by a crashed worker is not reclaimed automatically
     (docs/design/07-job-scheduler.md), so waiting on one would never return. The
     cancellation request itself stays in effect after this gives up. With ``operation_id`` the wait ends as soon as
-    that operation no longer holds the lock; a lock that cannot be read names nobody and is waited on.
+    that operation no longer holds the lock; a lock that cannot be read, or whose ``operation_id`` is not text,
+    names nobody and is waited on.
     """
     deadline = time.monotonic() + CANCEL_WAIT_SECONDS
-    while (holder := read_lock_holder(case_dir)) is not None and (operation_id is None or holder.get("operation_id") in {operation_id, None}):
+    while (holder := read_lock_holder(case_dir)) is not None and not _handed_over(holder, operation_id):
         if time.monotonic() >= deadline:
             msg = (
                 f"E_STATE_CANCEL_TIMEOUT: case {case_id} did not release its lock within {CANCEL_WAIT_SECONDS:.0f} seconds "
@@ -1244,6 +1244,12 @@ def _wait_for_lock_release(*, case_dir: Path, case_id: str, operation_id: str | 
             )
             raise RuntimeError(msg)
         time.sleep(_CANCEL_POLL_SECONDS)
+
+
+def _handed_over(holder: dict[str, Any], operation_id: str | None) -> bool:
+    """Whether the lock names another operation than the one waited for; never when the wait is not for one operation."""
+    current = holder.get("operation_id")
+    return operation_id is not None and isinstance(current, str) and current != operation_id
 
 
 def _log_case_delete_failure(*, case_dir: Path, case_id: str, actor_username: str, operation_id: str, error_text: str) -> None:
