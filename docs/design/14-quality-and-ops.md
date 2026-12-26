@@ -2586,12 +2586,14 @@ SRS-001〜SRS-016・SRS-018〜SRS-021はCIで実行する。SRS-017は実デー�
 | HBL-005 | 再実行: 前回のログが`raw/hayabusa/logs/`にあり、今回は全EVTXが読める | 前回のログは実行の前に消え、今回はwarningが無い |
 | HBL-006 | rawの宣言と完了の検証: Hayabusaの`raw_output_paths[]`。完了した後に、タイムラインのJSONLだけを消す（ディレクトリは残す）、ディレクトリごと消す、ログの無い実行 | `raw/hayabusa`と`raw/hayabusa/hayabusa_timeline.jsonl`。JSONLだけを消しても、ディレクトリごと消しても、差分実行はスキップせず再実行し、JSONLが戻る。ログの無い実行は検証を通る（`logs/`は要らない） |
 | HBL-007 | 実Hayabusa（手、リポジトリ外）: 壊したEVTXを含むディレクトリ | `W_EVTX_FILE_UNREADABLE`が記録され、ログはケースの`raw/hayabusa/logs/`にあり、作業ディレクトリにログが出ない |
+| HBL-008 | 起動の引数 | `-w`に加えて`-L`（SACLの要るルール）を渡す（ADR-0281） |
+| HBL-009 | 4.6より前の版の拒否（3.xの`unrecognized subcommand 'dfir-timeline'`、4.5の`unexpected argument '-L'`） | `E_TOOL_EXEC_FAILED`に、Hayabusa 4.6以上が必要であることと更新の方法を添える。ほかの失敗には添えない |
 | EVD-001 | `evtx_dump`（偽のツール）が終了コード3で、レコードを書いたあと標準エラーに書く | `EvtxDumpRunner`はレコードを格納し、`W_EVTX_RECORDS_UNREADABLE`をそのファイルについて1件記録する。標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`に残り、完全なファイルには出ない |
 | EVD-002 | `evtx_dump`が終了コード1・2 | `E_TOOL_EXEC_FAILED`で失敗する |
 | EVD-003 | ad-hocの`evtx_dump.records`で、ツールが終了コード3 | 失敗にせず行を格納し、`records.missing`（チャンクの数え上げ）、`tool_exit_code: 3`、`tool_messages[]`の先頭の`evtx_dump exited with code 3: …`で知らせる。数え上げが損失を示さなくても、問題のあるファイルとして数え、`W_ADHOC_INPUT_INCOMPLETE`を付ける |
 | EVD-004 | 実物（手、リポジトリ外。evtx_dumpの版を上げたとき）: IR05の86ファイルを旧版と新版で出力する | JSONLが同一。壊したコピー（チャンクのmagic・レコードのバイト・切り詰め）は新版が3を返し、レコード数が旧版以上になる。2026-12-14の実測（0.15.1と0.17.0）: 86ファイルすべて終了コード0で同一。壊したSecurity.evtxは4877・4925・615行（旧）と4877・4925・653行（新、終了コード3） |
 
-HBL-001〜HBL-006はCIで実行する。HBL-007は実バイナリで手で確かめる。
+HBL-001〜HBL-006・HBL-008・HBL-009はCIで実行する。HBL-007は実バイナリで手で確かめる。
 
 ## 14.46 タスクごとの専用子プロセスのテスト方針
 

@@ -44,7 +44,7 @@
 | 0034 | [Detect Unparsed Hives from the RECmd Debug Log, and Stop Deduplicating Hives](0034-detect-unparsed-hives-from-the-recmd-debug-log.md)       |
 | 0035 | [Number Plugin Rows Within Their Hive](0035-number-plugin-rows-within-their-hive.md)                                                         |
 | 0036 | [Zero-Fill Past the Valid Data Length](0036-zero-fill-past-the-valid-data-length.md)                                                         |
-| 0037 | [Require Hayabusa 4 and Its `dfir-timeline` Command](0037-require-hayabusa-4-and-its-dfir-timeline-command.md)                               |
+| 0037 | [Require Hayabusa 4 and Its `dfir-timeline` Command](0037-require-hayabusa-4-and-its-dfir-timeline-command.md)（版の下限と引数はADR-0281） |
 | 0038 | [Read the Prefetch Structures with ctypes](0038-read-the-prefetch-structures-with-ctypes.md)                                                 |
 | 0039 | [Validate Tool Input in the Server's Shared Layer](0039-validate-tool-input-in-the-server-layer.md)                                         |
 | 0040 | [Ask RECmd Once per Hive and Return Only What a Search Prints](0040-ask-recmd-per-hive-and-return-what-a-search-prints.md)（出力の行の読み方はADR-0240） |
@@ -287,6 +287,7 @@
 | 0277 | [Keep the Unreadable Value Name Handling After the Upstream Fix](0277-keep-the-unreadable-value-name-handling-after-the-upstream-fix.md)（ADR-0044を補う） |
 | 0278 | [Support Python 3.13 Only](0278-support-python-3-13-only.md)                                                                                          |
 | 0279 | [Run MemProcFS with UTC as Local Time](0279-run-memprocfs-with-utc-as-local-time.md) |
+| 0281 | [Require Hayabusa 4.6 and Keep Its SACL Rules Enabled](0281-require-hayabusa-4-6-and-keep-its-sacl-rules-enabled.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。

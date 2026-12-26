@@ -6,17 +6,17 @@
 tools:
   hayabusa:
     windows-x64:
-      version: 4.5.2
-      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-win-x64.zip
-      sha256: eeac5b15f40647ad478f1c2d33d41cc671eff61c718cefef1583b872fbdc4c0c
+      version: 4.6.0
+      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.6.0/hayabusa-4.6.0-win-x64.zip
+      sha256: 11c963974e1bf4ffd7d494ff700d5be4d11129cea778d2b7203448dc6cffd56a
     linux-x86_64:
-      version: 4.5.2
-      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-lin-x64-gnu.zip
-      sha256: 2e8b61c3ec33bb28648c8449a312a8cf83883052be8994cec6e811a65f12680f
+      version: 4.6.0
+      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.6.0/hayabusa-4.6.0-lin-x64-gnu.zip
+      sha256: 50a6edb61720e3b41130dd9e6346371c44be595d736c59a5296397b00f371d7b
     linux-aarch64:
-      version: 4.5.2
-      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-lin-aarch64-gnu.zip
-      sha256: 8a410dc682d3e45b776f00213bdfaee968d8e6ea17df598f43efc1d622dce4a8
+      version: 4.6.0
+      url: https://github.com/Yamato-Security/hayabusa/releases/download/v4.6.0/hayabusa-4.6.0-lin-aarch64-gnu.zip
+      sha256: a99575062474f86ac1212572618833b4c65e929a2db8c55841dd2db1a42f1174
   evtx_dump:
     windows-x64:
       version: 0.17.0
