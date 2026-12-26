@@ -497,13 +497,6 @@ class BaseRunner:
             cls._create_records_table(cursor, capability)
             return
 
-        if not set(COMMON_COLUMNS).issubset(existing):
-            # Legacy or incompatible schema — drop and recreate so the runner
-            # can populate a clean table (replaces the old force=true cleanup).
-            cursor.execute("DROP TABLE IF EXISTS records")
-            cls._create_records_table(cursor, capability)
-            return
-
         if existing != ("id", *cls._resolve_capability_schema(capability)):
             cls._rebuild_records_table(cursor=cursor, capability=capability, existing=existing)
             return
