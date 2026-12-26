@@ -476,16 +476,17 @@ RECmdは、ハイブを1つ解析できなくても次のハイブへ進む。�
 
 ### Hayabusaの起動（HayabusaRunner）
 
-`HayabusaRunner`はHayabusa 4.0以上を前提とし、`evtx_dir`に対して次の形で起動する。
+`HayabusaRunner`はHayabusa 4.6以上を前提とし、`evtx_dir`に対して次の形で起動する。
 
 ```text
-hayabusa dfir-timeline -d <evtx_dir> -o raw/hayabusa/hayabusa_timeline.jsonl -t jsonl -O -p atoami -w -b
+hayabusa dfir-timeline -d <evtx_dir> -o raw/hayabusa/hayabusa_timeline.jsonl -t jsonl -O -p atoami -w -L -b
 ```
 
 - `-t jsonl`: 検知1件を1行とするJSONLで書く
 - `-O`: 時刻を元のISO 8601（UTC）のまま書く
 - `-p atoami`: `setup-tools`が足す出力プロファイルを使う（下記「出力プロファイル」）
-- `-w`: 対話の質問をせず、すべてのルールで走査する
+- `-w`: 対話のウィザードを省き、引数で選んだルールの絞り込みで走査する。ノイジーなルール等の除外と、読むEVTXのチャネルによるルールの絞り込みは、Hayabusaの既定のままとする
+- `-L`: ファイル・レジストリの監査（SACL）が要るSigmaルールの、既定の除外を解除する。4.6.0からこれらは指定しなければ使われず、監査を有効にしたホストの検知が黙って落ちるためである（ADR-0281）
 - `-b`: チャネル名を略記へ置き換えない（10章「channelとlevelの正規化」、ADR-0017）
 
 **作業ディレクトリとエラーログ。** Hayabusaは読めなかったEVTXを標準出力・標準エラーでなく、起動時の作業ディレクトリの`logs/errorlog-<時刻>.log`へ書き、そのEVTXを除いたまま終了コード0で終わる。作業ディレクトリを指定しないと、ログは親プロセス（MCPサーバ等）の作業ディレクトリへ落ち、ケースのrawの保全・片付け・完了検証の外に残る。Runnerは次のとおり扱う（ADR-0161）。
@@ -521,7 +522,7 @@ atoami:
 - 出力の行に`AllFieldInfo`が無いか、オブジェクトでなければ`E_PARSE_FAILED`とし、同じ案内を添える。同じ名前で`AllFieldInfo`を持たないプロファイルがあると、正規化ディメンションが黙って`null`になるためである
 - どちらもタスクの失敗とし、`verbose`へ切り替えない
 
-Hayabusa 3.xには`dfir-timeline`が無い（3.xのJSONL出力は`json-timeline -L`）。3.xで起動すると、Hayabusaは標準エラーに`unrecognized subcommand 'dfir-timeline'`と書いて0以外の終了コードで終わる。Runnerはこれを`E_TOOL_EXEC_FAILED`とし、この文言があるときに限り、Hayabusa 4.0以上が必要であることと、`atoami setup-tools update --tool hayabusa`で更新できることを添える。新しいエラーコードは設けない。版を調べて3.xのコマンドへ切り替えることもしない（ADR-0037）。4.0で変わった出力の値は10章「event_timeline」を正本とする。
+Hayabusa 3.xには`dfir-timeline`が無く（3.xのJSONL出力は`json-timeline -L`）、4.0〜4.5には`dfir-timeline`の`-L`が無い。これらで起動すると、Hayabusaは標準エラーに`unrecognized subcommand 'dfir-timeline'`または`unexpected argument '-L'`と書いて0以外の終了コードで終わる。Runnerはこれを`E_TOOL_EXEC_FAILED`とし、いずれかの文言があるときに限り、Hayabusa 4.6以上が必要であることと、`atoami setup-tools update --tool hayabusa`で更新できることを添える。新しいエラーコードは設けない。版を調べて旧い版のコマンドへ切り替えることもしない（ADR-0037、ADR-0281）。4.0で変わった出力の値は10章「event_timeline」を正本とする。
 
 ### NTFS_METADATA_DIRにおける構成ファイルの解決
 

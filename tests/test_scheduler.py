@@ -4421,3 +4421,34 @@ def test_a_failed_reconcile_append_survives_the_start_of_the_task(tmp_path: Path
     _run(case_id, case_dir, manifest)
 
     assert "W_OPERATION_LOG_WRITE_FAILED: simulated" in load_case_status(case_dir, case_id).case_warnings
+
+
+@pytest.mark.usefixtures("task_workers_run_in_this_process")
+def test_a_runner_left_running_by_a_killed_task_runs_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TPL-005: what a task process that ended with its parent leaves is not a completion."""
+    from atoami.core import scheduler  # noqa: PLC0415
+
+    case_id = "IR-SCH-KILLED-1"
+    case_dir = tmp_path / "cases" / case_id
+    case_dir.mkdir(parents=True)
+    _, manifest = _build_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
+    _complete_once(case_id=case_id, case_dir=case_dir, manifest=manifest, monkeypatch=monkeypatch)
+    task = ResolvedRunTask(
+        host_id="host-1",
+        artifact_id="evtx-001",
+        artifact_type=ArtifactType.EVTX_DIR,
+        artifact_path=tmp_path,
+        capability="event_timeline",
+        runner_name=HAYABUSA_RUNNER,
+    )
+    scheduler._mark_runner_unfinished_in_meta(  # noqa: SLF001
+        case_id=case_id, task=task, context=_build_context(case_dir=case_dir, task=task, export_normalized_json=False), status="running"
+    )
+    ran: list[str] = []
+    real = scheduler._run_runnable_task_worker  # noqa: SLF001
+    monkeypatch.setattr(scheduler, "_run_runnable_task_worker", lambda request: ran.append(request.task.runner_name) or real(request))
+
+    run_case_schedule(case_id=case_id, case_dir=case_dir, case_manifest=manifest, tool_paths=HAYABUSA_TOOL_PATHS, export_normalized_json=False)
+
+    assert ran == [HAYABUSA_RUNNER]
+    assert _hayabusa_runner_meta(case_dir)["status"] == "completed"

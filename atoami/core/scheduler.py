@@ -20,6 +20,7 @@ from atoami.atomic_io import atomic_write_json, utc_now_z
 from atoami.config import current_platform
 from atoami.core.browser_decryption import BrowserDecryption, build_decryptions, is_decrypting
 from atoami.core.case import resolve_artifact_path, verify_artifact_integrity
+from atoami.core.child_lifetime import tied_to_this_process
 from atoami.core.failure import (
     classify_runner_failure,
     free_space_below_threshold,
@@ -1803,8 +1804,10 @@ def _run_task_in_own_process(request: WorkerRunRequest) -> WorkerRunResult:
     processes consuming nothing until the run ends (docs/design/07-job-scheduler.md
     「並列化の方針」).  A one-shot executor keeps the live child count equal to the
     number of running tasks instead.
+
+    The child ends with this process (``atoami.core.child_lifetime``), so this thread waits for it.
     """
-    with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=_TASK_MP_CONTEXT) as one_shot:
+    with tied_to_this_process() as tie, concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=_TASK_MP_CONTEXT, **tie) as one_shot:
         return one_shot.submit(_run_runnable_task_worker, request).result()
 
 
