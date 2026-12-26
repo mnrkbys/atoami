@@ -19,6 +19,8 @@ from atoami.core.operation_log import read_operation_entries, record_case_operat
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from atoami.core.operation_log import OperationEntry
+
 
 class JobNotRunningError(Exception):
     """The job to cancel is not running; ``state`` is what it is instead."""
@@ -29,7 +31,12 @@ class JobNotRunningError(Exception):
 
 
 def recorded_job_state(case_dir: Path, operation_id: str, *, operation: str) -> str:
-    """The ``state`` of an accepted job as ``get_operation_status`` answers it (docs/mcp/07-tool-catalog.md「状態の導出」).
+    """The ``state`` of an accepted job as ``get_operation_status`` answers it (docs/mcp/07-tool-catalog.md「状態の導出」)."""
+    return _observe_job(case_dir, operation_id, operation=operation)[0]
+
+
+def _observe_job(case_dir: Path, operation_id: str, *, operation: str) -> tuple[str, list[OperationEntry]]:
+    """The job's state and the operation log entries it was derived from.
 
     The job lock is observed first and the log read after it, both inside the accept lock: a worker publishes its
     finish record before releasing the job lock. A case that carries no accept lock file has never held a job.
@@ -38,10 +45,11 @@ def recorded_job_state(case_dir: Path, operation_id: str, *, operation: str) -> 
     has_jobs = adhoc_jobs.accept_lock_path(case_dir).exists()
     with adhoc_jobs.accept_lock(case_dir) if has_jobs else contextlib.nullcontext():
         held = has_jobs and adhoc_jobs.job_lock_held(case_dir, operation_id)
-        ends = [entry for entry in read_operation_entries(case_dir, operation_id) if adhoc_jobs.is_job_end(entry, operation)]
+        entries = read_operation_entries(case_dir, operation_id)
+        ends = [entry for entry in entries if adhoc_jobs.is_job_end(entry, operation)]
         if ends:
-            return adhoc_jobs.deciding_end(ends)[0]
-        return adhoc_jobs.adhoc_job_status(case_dir, operation_id, lock_held=held).state
+            return adhoc_jobs.deciding_end(ends)[0], entries
+        return adhoc_jobs.adhoc_job_status(case_dir, operation_id, lock_held=held).state, entries
 
 
 def ended_job_state(case_dir: Path, operation_id: str, *, operation: str) -> str:
@@ -63,12 +71,13 @@ def cancel_job(  # noqa: PLR0913 -- the job's address and the actor the request 
     request. A request must not outlive the job, so the state is asked again after filing and a job that ended
     meanwhile has its request withdrawn; one that ends after that withdraws it on releasing its own lock.
     """
-    state = recorded_job_state(case_dir, operation_id, operation=operation)
+    state, entries = _observe_job(case_dir, operation_id, operation=operation)
     if state != "running":
         raise JobNotRunningError(state)
+    # The target comes from the acceptance record, read before the request is filed: the job can end and be deleted at any
+    # moment after it, and nothing that can fail belongs between the request and its record.
+    accepted = next((entry for entry in entries if entry.event_type == "operation_accepted"), None)
     if request_cancel(case_dir=case_dir, operation_id=operation_id, actor_username=actor_username):
-        # The target comes from the acceptance record, not job.json: the job can end and be deleted at any moment.
-        accepted = next((e for e in read_operation_entries(case_dir, operation_id) if e.event_type == "operation_accepted"), None)
         record_case_operation(
             case_dir=case_dir,
             case_id=case_id,

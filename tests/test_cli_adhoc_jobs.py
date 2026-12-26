@@ -8,7 +8,6 @@ The jobs are written the way acceptance and the worker write them, and a live wo
 from __future__ import annotations
 
 import json
-import shutil
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -103,19 +102,6 @@ def _when_waiting(monkeypatch: pytest.MonkeyPatch, action: Callable[[], None]) -
     """Run ``action`` once, at the CLI's first poll of its wait."""
     pending = [action]
     monkeypatch.setattr(case_commands.time, "sleep", lambda _seconds: pending.pop()() if pending else None)
-
-
-def _accepted(case_dir: Path, operation_id: str) -> None:
-    """The record acceptance leaves for a job."""
-    append_operation_accepted(
-        case_dir=case_dir,
-        case_id=CASE_ID,
-        operation_id=operation_id,
-        operation=OPERATION,
-        actor_username="alice",
-        host_id="mem01",
-        artifact_id="mem",
-    )
 
 
 def _cancel_entries(case_dir: Path, operation_id: str) -> list[object]:
@@ -256,7 +242,6 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
     with _running(case_dir, "by-mcp"):
         CANCEL_ANALYSIS_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": "by-mcp"})
     _job(case_dir, "by-cli", age_seconds=120, started_at=datetime.now(UTC))
-    _accepted(case_dir, "by-cli")
     worker = file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "by-cli"))
     worker.__enter__()
 
@@ -286,20 +271,24 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
 
 def test_a_job_deleted_right_after_the_cancel_request_is_still_recorded_with_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     case_dir = _case(tmp_path)
+    _job(case_dir, "deleted", age_seconds=120, started_at=datetime.now(UTC))
+    worker = file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "deleted"))
+    worker.__enter__()
     real = adhoc_cancel.request_cancel
 
-    def request_then_delete(**kwargs: object) -> bool:
+    def request_then_end_and_delete(**kwargs: object) -> bool:
         filed = real(**kwargs)  # type: ignore[arg-type]
+        _finish(case_dir, "deleted")
+        worker.__exit__(None, None, None)
         with adhoc_jobs.accept_lock(case_dir):
-            shutil.rmtree(adhoc_jobs.job_dir(case_dir, "deleted"), ignore_errors=True)
+            assert adhoc_jobs.delete_job_dir(case_dir, case_id=CASE_ID, operation_id="deleted", actor_username="alice")
         return filed
 
-    monkeypatch.setattr(adhoc_cancel, "request_cancel", request_then_delete)
-    _job(case_dir, "deleted", started_at=datetime.now(UTC))
-    _accepted(case_dir, "deleted")
-    with file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "deleted")):
-        adhoc_cancel.cancel_job(case_dir, case_id=CASE_ID, operation_id="deleted", operation=OPERATION, actor_username="alice", actor_origin="cli")
+    monkeypatch.setattr(adhoc_cancel, "request_cancel", request_then_end_and_delete)
+    adhoc_cancel.cancel_job(case_dir, case_id=CASE_ID, operation_id="deleted", operation=OPERATION, actor_username="alice", actor_origin="cli")
 
+    assert not adhoc_jobs.job_dir(case_dir, "deleted").exists()
+    assert not is_cancel_requested(case_dir=case_dir, operation_id="deleted")
     (entry,) = _cancel_entries(case_dir, "deleted")
     assert (entry.host_id, entry.artifact_id) == ("mem01", "mem")
 
