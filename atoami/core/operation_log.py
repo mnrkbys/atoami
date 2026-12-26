@@ -50,6 +50,8 @@ EVENT_TYPES = {
     "run_lock_released",
     "adhoc_analysis_start",
     "adhoc_analysis_finish",
+    "indicator_search_start",
+    "indicator_search_finish",
     "adhoc_derivation_start",
     "adhoc_derivation_finish",
     "adhoc_job_delete",
