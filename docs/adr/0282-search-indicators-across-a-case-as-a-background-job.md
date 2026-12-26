@@ -18,7 +18,9 @@ On a two-host case (446 normalized stores, about 4 million rows), decoding every
 
 **A search is accepted while an analysis or an extraction runs.** It skips what is being written, names it in the result, and answers partial for every value it did not find.
 
-**Matching is by boundary, on decoded values, with ripgrep as the first filter.** The text columns that `query_records` returns are searched, and the extracted strings. Values are compared casefolded, as `query_records` compares them; folding the 44 million text cells of that case cost about 1.5 CPU seconds. Raw evidence files are not scanned, and the result says so.
+**Matching is by boundary, on decoded values, with ripgrep as the first filter.** The text columns that `query_records` returns are searched, the extracted strings, and the text files of `file_collection` artifacts. Values are compared casefolded, as `query_records` compares them; folding the 44 million text cells of that case cost about 1.5 CPU seconds.
+
+**Text files that no Runner reads are searched as they are.** Web server and proxy logs have no Runner, so reading the file is the only way to search them; the cost that rules out scanning raw evidence in general does not apply. gzip, bzip2 and xz files are decompressed while reading, with the Python standard library so that Windows behaves the same, because rotated logs mostly come that way. Archives and binaries are not read; the result names them without answering partial for them.
 
 **The result is rows: every value first, then the sources searched and not searched, then the matches.** A cap on matches therefore never drops the status of a value, and the envelope stays small on a case with many sources.
 
@@ -39,6 +41,14 @@ Rejected: it adds a store to keep consistent, for a search that already takes se
 ### A multi-pattern matching library
 
 Rejected for now: ripgrep is already required by `search_strings` and is fast enough.
+
+### Scanning every raw evidence file
+
+Rejected: binaries and images are what the Runners and `binary_strings` already cover, and scanning them again costs time in proportion to the evidence size.
+
+### `ripgrep -z` for compressed logs
+
+Rejected: it runs external decompressors that Windows does not have.
 
 ### Choosing the columns by the kind of value
 
