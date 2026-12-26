@@ -22,7 +22,9 @@ _TRANSIENT = frozenset({CHANGED, ANALYSIS_RUNNING})
 
 
 def _key(source: dict[str, Any]) -> tuple[Any, ...]:
-    return tuple(source.get(name) for name in ("host_id", "artifact_id", "kind", "capability", "path"))
+    # Of the offset spaces only the compression store is a source of its own; that a file is decompressed is learnt by reading it.
+    named = tuple(source.get(name) for name in ("host_id", "artifact_id", "kind", "capability", "path"))
+    return (*named, source.get("offset_space") == "compressed_store")
 
 
 def _skipped_reason(skipped: list[list[Any]], source: dict[str, Any]) -> str | None:

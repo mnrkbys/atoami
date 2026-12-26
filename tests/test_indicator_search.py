@@ -7,7 +7,9 @@ from __future__ import annotations
 import bz2
 import gzip
 import io
+import json
 import lzma
+import os
 import tarfile
 import zipfile
 from typing import TYPE_CHECKING, Any
@@ -17,10 +19,16 @@ import pytest
 from atoami.cli import main
 from atoami.core.adhoc_jobs import accept_lock, create_job, job_dir, purge_target_jobs
 from atoami.core.operation_control import request_cancel
+from atoami.indicators import result as result_module
+from atoami.indicators import scan
 from atoami.indicators.job import run_job
+from atoami.indicators.scan import Tally
+from atoami.indicators.sources import Scanned, Source
+from atoami.indicators.values import interpret
 from atoami.mcp import indicator_search
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, access_entries, artifact_entry, evidence_case, requires_rg, with_rg, write_files
 from tests.mcp_harness import error, make_context, ok, write_case, write_store
+from tests.test_mcp_store_strings import _build, _context
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -243,3 +251,102 @@ def test_a_second_search_is_refused_and_a_cancellation_ends_the_first(case: tupl
     assert second["error_code"] == "E_ADHOC_JOB_LIMIT"
     (status,) = ok(context, "get_operation_status", {"case_id": CASE_ID, "operation_ids": [operation_id], "wait_seconds": 0})["operations"]
     assert status["state"] == "canceled"
+
+
+def test_a_value_counted_to_the_limit_does_not_hide_the_others(tmp_path: Path) -> None:
+    lines = "".join(f"10.0.0.5 line {number}\n" for number in range(30_000)) + "10.0.0.5 and evil.example\n"
+    context, _, _ = evidence_case(tmp_path, {"big.log": lines, "other.log": "10.0.0.5\n"})
+    result = _search(with_rg(context, tmp_path), "10.0.0.5", "evil.example")
+
+    values = {row["value"]: (row["match_count"], row["count_capped"]) for row in _rows(result, "value")}
+
+    assert values == {"10.0.0.5": (10_001, True), "evil.example": (1, False)}
+
+
+def test_both_string_tables_of_an_image_are_searched_and_neither_is_taken_for_the_other(tmp_path: Path) -> None:
+    case_dir = _build(tmp_path / "cases")
+    context = _context(tmp_path / "cases", tmp_path)
+
+    started = ok(context, "start_indicator_search", {"case_id": "IR-1", "indicators": [{"value": "needle"}]})
+    target = {"case_id": "IR-1", "operation_ids": [started["operation_id"]], "wait_seconds": 30}
+    (status,) = ok(context, "get_operation_status", target)["operations"]
+    result = ok(context, "get_adhoc_result", {"case_id": "IR-1", "operation_id": started["operation_id"]})
+
+    assert status["state"] == "completed", status
+    matches = _rows(result, "match")
+    assert {row["offset_space"] for row in matches} == {None, "compressed_store"}
+    assert not result.get("warnings")
+    assert not (case_dir / "adhoc" / started["operation_id"] / "tmp").exists()
+
+
+def test_a_value_is_found_inside_the_json_a_cell_holds(tmp_path: Path) -> None:
+    context, case_dir, _ = evidence_case(tmp_path, {"x": "x"}, artifact_type="evtx_dir", artifact_id="evtx_dir-001")
+    nested = json.dumps({"CommandLine": json.dumps({"exe": "C:\\Tools\\evil.exe"}), "198.51.100.7": 1})
+    write_store(case_dir, HOST_ID, "evtx_dir-001", "event_timeline", [{"details": nested}], source="atoami.runners.evtx.hayabusa.HayabusaRunner")
+
+    result = _search(with_rg(context, tmp_path), "C:\\Tools\\evil.exe", "198.51.100.7")
+
+    assert {row["value"]: row["match_count"] for row in _rows(result, "value")} == {"C:\\Tools\\evil.exe": 1, "198.51.100.7": 1}
+
+
+def test_a_ripgrep_that_fails_is_not_an_answer_of_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    context, case_dir, _ = evidence_case(tmp_path, {"a.log": "nothing here\n"})
+    monkeypatch.setattr(indicator_search, "_launch", lambda *_args: None)
+    context = with_rg(context, tmp_path)
+    started = ok(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": "10.0.0.5"}]})
+
+    def fail(*_args: object, **_options: object) -> None:
+        msg = "rg exited with 2"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(scan, "run_tool", fail)
+
+    run_job(case_dir, started["operation_id"], tools_config_path=context.tools_config_path, actor=("a", "cli"))
+    result = ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": started["operation_id"]})
+
+    (value,) = _rows(result, "value")
+    assert (value["status"], value["complete"]) == ("partial", False)
+
+
+def test_a_file_replaced_with_its_size_and_time_kept_is_changed(tmp_path: Path) -> None:
+    context, _, root = evidence_case(tmp_path, {"a.log": "from 10.0.0.5\n"})
+    context = with_rg(context, tmp_path)
+    operation_id = _search(context, "10.0.0.5")["operation_id"]
+    path = root / "a.log"
+    before = path.stat()
+    (root / "new").write_text("from 10.0.0.6\n", encoding="utf-8")
+    os.utime(root / "new", ns=(before.st_atime_ns, before.st_mtime_ns))
+    (root / "new").replace(path)
+
+    result = ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": operation_id})
+
+    assert result["stale"]["changed"]["count"] == 1
+
+
+def test_every_value_keeps_its_rows_when_the_matches_are_too_many(monkeypatch: pytest.MonkeyPatch) -> None:
+    indicators = interpret([{"value": f"10.0.0.{number}"} for number in range(1, 4)])
+    scanned = [
+        Scanned(Source(HOST_ID, "a", "file", path=f"{number}.log"), read=True, rows=1, hits={index: Tally(count=1) for index in range(3)})
+        for number in range(5)
+    ]
+    monkeypatch.setattr(result_module, "MAX_MATCH_ROWS", 6)
+
+    assembled = result_module.assemble(indicators, [[]] * 3, scanned, [], [HOST_ID])
+
+    rows = assembled.rows
+    matches = [row["value"] for row in rows if row["row_type"] == "match"]
+    assert assembled.truncated
+    assert sorted(set(matches)) == [indicator.value for indicator in indicators]
+    assert [row["match_count"] for row in rows if row["row_type"] == "value"] == [5, 5, 5]
+
+
+@pytest.mark.parametrize("command", [["delete-artifact", "--artifact-id", "file_collection-001"], ["delete-host"]])
+def test_a_search_that_has_not_ended_refuses_a_delete(case: tuple[Any, Path, Path], monkeypatch: pytest.MonkeyPatch, command: list[str]) -> None:
+    context, case_dir, _ = case
+    monkeypatch.setattr(indicator_search, "_launch", lambda *_args: None)
+    ok(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": "10.0.0.5"}]})
+
+    code = main([command[0], "--cases-dir", str(case_dir.parent), "--case-id", CASE_ID, "--host-id", HOST_ID, *command[1:], "--confirm"])
+
+    assert code != 0
+    assert (case_dir / HOST_ID).exists() or "file_collection-001" in (case_dir / "case.yaml").read_text(encoding="utf-8")
