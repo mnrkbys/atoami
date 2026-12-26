@@ -85,7 +85,7 @@
 - 「Not analyzed」は「解析されなかった」と「解析して結果が無かった」を区別するための表示であり、7章「タスク失敗時のケース実行継続」が要求する判別可能性に対応する
 - 所要時間は`TaskResult.started_at`と`completed_at`の差から算出する（3.4節）
 
-アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。状態は`get_operation_status`と揃え、操作ログに終了記録（`adhoc_analysis_finish`・`adhoc_derivation_finish`・`operation_aborted`）があるジョブは、ワーカーがジョブロックを外す前でも終わったものとする。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
+アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。`job.json`に`finished_at`か`abandoned_at`があるジョブは、ワーカーがジョブロックを外す前でも終わったものとする。どちらも終了記録（`adhoc_analysis_finish`・`adhoc_derivation_finish`・`operation_aborted`）より先に書くため、`get_operation_status`が終わったと答えるジョブを活動中と表示しない。`status`は操作ログを開かない。SQLiteは読み取りでも`-wal`・`-shm`のファイルを作りうるためである。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
 
 ```
 Active ad-hoc jobs (2)
@@ -102,7 +102,7 @@ Active ad-hoc jobs (2)
 判定できない場合は標準エラーへ警告を出し、終了コードは0とする。`--json`の空の配列だけでは「活動中のジョブが無い」と「確かめられない」を区別できないため、区別はこの警告による。
 
 - 受付ロックかジョブロックのファイルを開けない場合（読み取り専用のケース等）: 節を出さず（`--json`は空の配列）、`warning: active ad-hoc jobs could not be checked: <理由>`を1行出す
-- `job.json`が壊れていて読めないジョブ（操作ログを読めず終了記録を確かめられない場合を含む）: その件を一覧から除き、`warning: ad-hoc job <operation_id> could not be checked: <理由>`を出して、ほかのジョブは表示する。`job.json`の無いディレクトリ（削除の残り）は数えず、警告しない
+- `job.json`が壊れていて読めないジョブ: その件を一覧から除き、`warning: ad-hoc job <operation_id> could not be checked: <理由>`を出して、ほかのジョブは表示する。`job.json`の無いディレクトリ（削除の残り）は数えず、警告しない
 
 ### `validate-config`仕様
 
