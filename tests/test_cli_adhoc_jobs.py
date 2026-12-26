@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from atoami.cli import case_commands, main
-from atoami.core import adhoc_jobs, run_lock
+from atoami.core import adhoc_cancel, adhoc_jobs, run_lock
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
 from atoami.core.operation_log import append_operation_accepted, append_operation_entry, read_operation_entries
 from atoami.mcp.errors import ToolFailure
@@ -264,8 +264,33 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
         from_mcp.artifact_id,
         from_mcp.details,
     )
+    assert (from_cli.host_id, from_cli.artifact_id) == ("mem01", "mem")
     assert run_lock.read_lock_holder(case_dir)["operation_id"] == "a-run"
     assert not is_cancel_requested(case_dir=case_dir, operation_id="a-run")
+
+
+def test_a_job_deleted_right_after_the_cancel_request_is_still_recorded_with_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    case_dir = _case(tmp_path)
+    _job(case_dir, "deleted", age_seconds=120, started_at=datetime.now(UTC))
+    worker = file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "deleted"))
+    worker.__enter__()
+    real = adhoc_cancel.request_cancel
+
+    def request_then_end_and_delete(**kwargs: object) -> bool:
+        filed = real(**kwargs)  # type: ignore[arg-type]
+        _finish(case_dir, "deleted")
+        worker.__exit__(None, None, None)
+        with adhoc_jobs.accept_lock(case_dir):
+            assert adhoc_jobs.delete_job_dir(case_dir, case_id=CASE_ID, operation_id="deleted", actor_username="alice")
+        return filed
+
+    monkeypatch.setattr(adhoc_cancel, "request_cancel", request_then_end_and_delete)
+    adhoc_cancel.cancel_job(case_dir, case_id=CASE_ID, operation_id="deleted", operation=OPERATION, actor_username="alice", actor_origin="cli")
+
+    assert not adhoc_jobs.job_dir(case_dir, "deleted").exists()
+    assert not is_cancel_requested(case_dir=case_dir, operation_id="deleted")
+    (entry,) = _cancel_entries(case_dir, "deleted")
+    assert (entry.host_id, entry.artifact_id) == ("mem01", "mem")
 
 
 @pytest.mark.parametrize("state", ["completed", "failed", "indeterminate"])

@@ -239,7 +239,7 @@ Runnerのtimeoutは共通の一律動作ではなく、Runner別の契約とし�
 
 **スキーマ変更時のテーブル再作成**: `CREATE TABLE IF NOT EXISTS`・`CREATE UNIQUE INDEX IF NOT EXISTS`は既存オブジェクトに対して何もしない。このためスキーマ変更前に作成された`normalized.sqlite`は古い定義のまま残り、カラム追加であれば以降のマージが存在しないカラムを指定して失敗し、UNIQUEキーの変更であれば旧キーのインデックスが新キーで分離したはずの行を黙って潰す。したがって各マージは書き込み前に現行スキーマとの一致を確認し、不一致であればテーブルを再作成する。
 
-- パターンA: `records`を正準カラム順で再構築し、既存行を引き継ぐ（他Runnerの`_source`行が同居しうるため）。UNIQUEインデックスはキーが変わっていれば張り直す。改名・追加したカラムは、引き継いだ行では`NULL`になり、旧名のカラムの値は落ちる（`details`の生値は残る）。引き継がれた行のRunnerが版違いのまま再実行されていない間、ストアは新しいカラムを持つため`E_QUERY_STORE_OUTDATED`にならない（`event_timeline`の例はADR-0267）
+- パターンA: `records`を正準カラム順で再構築し、既存行を引き継ぐ（他Runnerの`_source`行が同居しうるため）。UNIQUEインデックスはキーが変わっていれば張り直す。改名・追加したカラムは、引き継いだ行では`NULL`になり、旧名のカラムの値は落ちる（`details`の生値は残る）。引き継がれた行のRunnerが版違いのまま再実行されていない間、ストアは新しいカラムを持つため`E_QUERY_STORE_OUTDATED`にならない（`event_timeline`の例はADR-0267）。行の出所のカラム（`_host_id`・`_artifact_id`・`_source`）を欠く`records`は、出所の分からない行として引き継ぐことになるので、何も変えずに`E_NORMALIZED_WRITE_FAILED`で失敗する
 - パターンB: 親テーブルと`records`を、他の`_source`の行を引き継いで再構築する（ADR-0162）。判定には`sqlite_master`が保持する実DDLを用い、`_ensure_tables()`をスクラッチDBへ適用して得た現行DDLと照合する。カラム追加・UNIQUEキーの変更のいずれもこの1つの比較で検出できる。照合の結果が一致しなければ、次の順で再構築する。すべて、マージのトランザクション（`BEGIN IMMEDIATE`）の中で行う
   1. 2つのテーブルのインデックスをすべて外す（インデックス名はデータベース全体で一意で、名前の変更では移らない。残すと、同じ名前の`CREATE INDEX IF NOT EXISTS`が何もせず、新しいテーブルにインデックスが付かない）
   2. 親テーブルを`<親テーブル>_rebuild_src`、`records`を`records_rebuild_src`へ名前を変更し、`_ensure_tables()`で新しい定義のテーブルとインデックスを作る

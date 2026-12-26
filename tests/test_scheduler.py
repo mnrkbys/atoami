@@ -785,58 +785,6 @@ def test_scheduler_updates_top_level_started_at_only_on_force(tmp_path: Path, mo
 
 
 @pytest.mark.usefixtures("task_workers_run_in_this_process")
-def test_scheduler_force_recreates_legacy_normalized_db_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    case_id = "IR-SCH-007A"
-    case_dir = tmp_path / "cases" / case_id
-    case_dir.mkdir(parents=True)
-    _, manifest = _build_manifest(tmp_path=tmp_path, case_id=case_id, host_os="windows")
-
-    capability_dir = case_dir / "host-1" / "evtx-001" / "event_timeline"
-    capability_dir.mkdir(parents=True, exist_ok=True)
-    legacy_db_path = capability_dir / "normalized.sqlite"
-    with sqlite3.connect(legacy_db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE records (
-                host_id TEXT,
-                artifact_id TEXT,
-                source TEXT,
-                fingerprint TEXT,
-                record_json TEXT,
-                PRIMARY KEY (host_id, artifact_id, source, fingerprint)
-            )
-            """,
-        )
-        conn.commit()
-
-    def _fake_hayabusa_run(*, hayabusa_path: Path, evtx_dir: Path, output_path: Path) -> None:
-        _ = (hayabusa_path, evtx_dir)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        write_verbose(
-            output_path,
-            evtx_dir,
-            '{"Timestamp":"2026-03-31T23:13:04.893666Z","RuleTitle":"Rule A","Level":"info","Computer":"h1","Channel":"Security","EventID":1,"RuleID":"rid-1","Details":{},"AllFieldInfo":{}}\n',
-            encoding="utf-8",
-        )
-
-    monkeypatch.setattr("atoami.runners.evtx.hayabusa.run_hayabusa_on_evtx_dir", _fake_hayabusa_run)
-
-    run_case_schedule(
-        case_id=case_id,
-        case_dir=case_dir,
-        case_manifest=manifest,
-        tool_paths=HAYABUSA_TOOL_PATHS,
-        export_normalized_json=False,
-        force=True,
-    )
-
-    with sqlite3.connect(legacy_db_path) as conn:
-        columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(records)").fetchall()}
-    assert {"_host_id", "_artifact_id", "_source"}.issubset(columns)
-    assert "record_fingerprint" not in columns
-
-
-@pytest.mark.usefixtures("task_workers_run_in_this_process")
 def test_scheduler_removes_raw_output_before_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     case_id = "IR-SCH-007B"
     case_dir = tmp_path / "cases" / case_id

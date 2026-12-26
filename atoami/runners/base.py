@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from atoami.atomic_io import atomic_write_json_array
 from atoami.core.meta import NORMALIZED_DB_FILENAME
 from atoami.core.operation_control import raise_if_canceled
+from atoami.runners.capability_spec import PROVENANCE_FIELDS
 from atoami.runners.common import _to_unix_ms
 from atoami.runners.schema import (
     CAPABILITY_COLUMNS,
@@ -497,12 +498,11 @@ class BaseRunner:
             cls._create_records_table(cursor, capability)
             return
 
-        if not set(COMMON_COLUMNS).issubset(existing):
-            # Legacy or incompatible schema — drop and recreate so the runner
-            # can populate a clean table (replaces the old force=true cleanup).
-            cursor.execute("DROP TABLE IF EXISTS records")
-            cls._create_records_table(cursor, capability)
-            return
+        # Rows that cannot be told apart by where they came from must not be carried into the current layout.
+        missing = [column for column in PROVENANCE_FIELDS if column not in existing]
+        if missing:
+            msg = f"E_NORMALIZED_WRITE_FAILED: the records table has no {', '.join(missing)} column; the store was left as it is"
+            raise RuntimeError(msg)
 
         if existing != ("id", *cls._resolve_capability_schema(capability)):
             cls._rebuild_records_table(cursor=cursor, capability=capability, existing=existing)

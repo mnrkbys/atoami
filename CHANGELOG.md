@@ -31,6 +31,7 @@ When updating from 2026.12.0a3:
 - When a `run`, `reanalyze` or their background worker was killed, the process of the task
   that was running kept going, with its external tool, and could write the same files as the
   next run. It now ends with its parent, usually within a second.
+- The operation log record of an ad-hoc job's cancel request names the job's host and artifact.
 
 ## [2026.12.0a3] - 2026-12-25
 
