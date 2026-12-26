@@ -300,7 +300,7 @@ def _not_registered(case_id: str, *, host_id: str | None, artifact_id: str | Non
     )
 
 
-def _store_digest(store: Store, case_id: str) -> str:
+def store_digest(store: Store, case_id: str) -> str:
     """A short digest of everything that says this store's rows may have changed.
 
     The store's own generation counter is the row-level signal; ``_meta.json``'s ``updated_at`` and
@@ -340,7 +340,7 @@ def fingerprint(context: McpContext, case_id: str, capability: str, host_id: str
     The set of stores is part of it: a store that appeared or vanished during a read changes the
     keys, which is how a new artifact's analysis finishing mid-read is caught.
     """
-    return {store.key: _store_digest(store, case_id) for store in participating_stores(context, case_id, capability, host_id, artifact_id)}
+    return {store.key: store_digest(store, case_id) for store in participating_stores(context, case_id, capability, host_id, artifact_id)}
 
 
 def changed_stores(before: dict[str, str], after: dict[str, str], capability: str | None) -> list[dict[str, str]]:

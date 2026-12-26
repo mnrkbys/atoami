@@ -256,7 +256,7 @@ def test_a_batch_does_not_look_into_the_next_artifact_before_the_page_gets_there
     server = _two_artifacts(tmp_path, 3)
     listed: list[str] = []
     verified: list[str] = []
-    real_files, real_verifier = search_module._artifact_files, search_module._Verifier  # noqa: SLF001
+    real_files, real_verifier = search_module.artifact_files, search_module.FileVerifier  # noqa: SLF001
 
     def files(target: Any, arguments: Any, budget: Any) -> Any:  # noqa: ANN401 -- the module's own signature
         listed.append(target.artifact_id)
@@ -267,8 +267,8 @@ def test_a_batch_does_not_look_into_the_next_artifact_before_the_page_gets_there
             verified.append(target.artifact_id)
             super().__init__(target, budget)
 
-    monkeypatch.setattr(search_module, "_artifact_files", files)
-    monkeypatch.setattr(search_module, "_Verifier", Verifier)
+    monkeypatch.setattr(search_module, "artifact_files", files)
+    monkeypatch.setattr(search_module, "FileVerifier", Verifier)
 
     page = ok(server, "search_strings", {"case_id": CASE_ID, "host_id": HOST_ID, "pattern": "needle", "limit": 2})
 

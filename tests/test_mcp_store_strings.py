@@ -236,7 +236,7 @@ def test_a_bound_search_whose_store_row_is_gone_is_not_answered_with_nothing(cas
 @requires_rg
 def test_a_store_only_search_walks_no_evidence_files(cases: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _build(cases)
-    monkeypatch.setattr(search_module, "_artifact_files", lambda *_args: pytest.fail("no file is listed for the store alone"))
+    monkeypatch.setattr(search_module, "artifact_files", lambda *_args: pytest.fail("no file is listed for the store alone"))
 
     body = _search(_context(cases, tmp_path), pattern="needle", offset_space="compressed_store")
 
