@@ -226,7 +226,7 @@ MCPの`start_adhoc_analysis`・`start_adhoc_derivation`が受理するアドホ�
 3. ジョブ受付ロックを外し、削除・差し替えを行う
 4. ケース実行ロックを外す
 
-IOCの一括検索（`docs/mcp/06-evidence-access.md`「IOCの一括検索（`start_indicator_search`）」）も、同じ排他・状態を使うアドホックジョブである。対象はケース全体で、活動中はケースのどのアーティファクトの削除・差し替え・`extract`・`prune-extracted`も拒否する。受理する側は、ジョブ受付ロックの内側で見たケース実行ロックの保持者が削除・差し替えの操作か`prune-extracted`なら拒否する。解析と`extract`の実行中は受け付け、書き込み中のソースを飛ばす。終わった結果は、走査したアーティファクトのどれかを削除・差し替えする操作と、その定義を消す`extract`が削除する。
+IOCの一括検索（`docs/mcp/06-evidence-access.md`「IOCの一括検索（`start_indicator_search`）」）も、同じ排他・状態を使うアドホックジョブである。対象はケース全体で、活動中はケースのどのアーティファクトの削除・差し替え・`extract`・`prune-extracted`も拒否する。受理する側は、ジョブ受付ロックの内側で見たケース実行ロックの保持者が削除・差し替えの操作か`prune-extracted`なら拒否する。解析と`extract`の実行中は受け付け、書き込み中のソースを飛ばす。`extract`の実行中に受理した検索は抽出による派生（下流の`derived_files`を含む）を読まず、`job.json`の`skips_extraction`に残す。この検索は、`extract`の開始時の確認・公開直前の定義の削除と`prune-extracted`を妨げない。終わった結果は、走査したアーティファクトのどれかを削除・差し替えする操作と、その定義を消す`extract`が削除する。
 
 そのほかのジョブの対象は`job.json`の`artifact_id`である。派生アーティファクトのファイルを対象にするジョブ（`docs/mcp/06-evidence-access.md`「ファイルを対象にする解析」）は、その派生アーティファクトが対象になる。元のアーティファクトの削除・差し替えが派生アーティファクトを連鎖して消す場合（4.8節。`disk_image`の抽出による派生と、`derived_from`をたどった下流の`derived_files`すべて）、連鎖して消えるアーティファクトのジョブにも上の手順2を同じく適用する。`derived_files`を入力にする切り出しのジョブは、その`derived_files`が対象である。活動中のジョブが1つでもあれば全体を拒否し、無ければそれらのジョブディレクトリを削除する。
 

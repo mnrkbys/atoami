@@ -143,7 +143,7 @@ MCPの`start_adhoc_analysis`・`start_adhoc_derivation`が受理したジョブ�
 | `files/`       | Volatility・ワーカー | 派生のジョブの出力（Volatilityの`-o`、`carve.range`の切り出し）。昇格で`dumped/`へ移す。上限超過・失敗では削除する                                                               |
 | `rows.jsonl`・`dump_manifest.json` | ワーカー | 派生のジョブのツールの行と、それから作るマニフェスト（下記「`dumped/`」）。マニフェストは昇格で`dumped/`へ移す                 |
 
-IOCの一括検索（`operation`が`indicator_search`）の`job.json`は、`tool`が`indicator_search`、`host_id`・`artifact_id`が`null`で、`args`に値（正規化した値と元の入力）を、終了時に`sources`（ソースごとの観測。走査しなかったものは理由）と`coverage`を持つ。行は`result.jsonl`に置く。
+IOCの一括検索（`operation`が`indicator_search`）の`job.json`は、`tool`が`indicator_search`、`host_id`・`artifact_id`が`null`で、受理時に`skips_extraction`（`extract`の実行中に受理したか）を持ち、`args`に値（正規化した値と元の入力）を、終了時に`sources`（ソースごとの観測。走査しなかったものは理由）と`coverage`を持つ。行は`result.jsonl`に置く。
 
 `accept.lock`はケースのジョブ受付の排他に使う空のファイルで、削除しない。
 
