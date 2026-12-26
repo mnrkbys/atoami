@@ -18,7 +18,9 @@ On a two-host case (446 normalized stores, about 4 million rows), decoding every
 
 **A search is accepted while an analysis or an extraction runs.** It skips what is being written, names it in the result, and answers partial for every value it did not find.
 
-**Matching is by boundary, on decoded values, with ripgrep as the first filter.** All text columns of all tables are searched, and the extracted strings. Raw evidence files are not scanned, and the result says so.
+**Matching is by boundary, on decoded values, with ripgrep as the first filter.** The text columns that `query_records` returns are searched, and the extracted strings. Values are compared casefolded, as `query_records` compares them; folding the 44 million text cells of that case cost about 1.5 CPU seconds. Raw evidence files are not scanned, and the result says so.
+
+**The result is rows: every value first, then the sources searched and not searched, then the matches.** A cap on matches therefore never drops the status of a value, and the envelope stays small on a case with many sources.
 
 ## Alternatives Considered
 
