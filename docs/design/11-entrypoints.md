@@ -7,7 +7,7 @@
 - `reanalyze`（`--case-id <id>` / `--host-id` / `--artifact-id` / `--capability`（複数回指定可） / `--keep-orphan-sources <reason>` / `--secrets <path>` / `--background`）: 完了済みを含む対象タスクを強制再解析する。`--keep-orphan-sources`・`--secrets`は`run`と同じ。`--host-id`指定時は対象ホストに絞り、両方を指定時は当該アーティファクトに絞り込む。`--artifact-id`の単独指定はエラーとし、`--host-id`との併用が必須。`--capability`はこのスコープをさらにCapability名で絞り、`--host-id`・`--artifact-id`と独立に併用できる（例: ケース全体で`registry_entries`だけを作り直す）。未知のCapability名は`host_id`が見つからない場合と同じ`E_INPUT_NOT_FOUND`でどのタスクも始めずに失敗する（CLIには`query_records`のような専用コードが無く、未登録の識別子は既存の`host_id`/`artifact_id`と同じ`E_INPUT_NOT_FOUND`の系列を使う。MCPの`start_analysis`はMCP自身の既存の慣例に合わせて`E_QUERY_CAPABILITY_NOT_FOUND`を返し、両者の違いはそれぞれの面の既存の語彙に従った結果であって見落としではない）。省略時は従来どおり全Capabilityが対象（`rules_digest`の食い違いを示す警告からこのオプションを指す。7章「`rules_digest`の食い違い」）。`--background`時もhost/artifact/capabilityスコープと秘密ファイルのパスを保持して内部ワーカーを起動し、7章の実行・キャンセル規約に従う
 - `status`（`--case-id <id>` / `--table` / `--json` / `--config <path>`）: 処理進捗を表示する。既定は人間向けの整形テキストで、`--table`はその明示指定とする。`--json`は`CaseStatus`（3.5節）をJSONで出力し、最上位に`adhoc_jobs`（本節「`status`表示仕様」）を足す。`--table`と`--json`は排他とし、同時指定はエラーとする。表示内容は本節「`status`表示仕様」に従う
 - `version`: プロダクトversionを標準出力へプレーン文字列1行で表示する
-- `cancel`（`--case-id <id>` / `--operation-id <id>`）: 実行中ジョブをキャンセルする。中断要求の受理時点では成功とせず、対象ケースの実行中タスクがすべて停止し状態ファイルへの反映が完了した時点で成功を返す。`cancel`はロックを解除せず、7章のキャンセル要求を作成してワーカーの完了を待機する。待機は既定300秒で打ち切り、`E_STATE_CANCEL_TIMEOUT`と保持者情報を返す（7章「キャンセル完了条件」）。フォアグラウンド実行とバックグラウンド実行を区別せず、いずれも`run.lock`の保持者を対象とする。`--operation-id`を省くと保持者を止める。指定すると、その操作だけを対象にする。アドホックジョブ（受理記録の`details.operation`が`adhoc_analysis`・`adhoc_derivation`）はジョブを止め（7章「アドホックジョブのキャンセル」）、それ以外は`run.lock`の保持者がその操作であるときだけ止める。保持者が無ければ`E_STATE_NOT_RUNNING`、別の操作であれば何も止めずに`E_OPERATION_NOT_CURRENT`とする（`docs/mcp/07-tool-catalog.md`「`cancel_analysis`」と同じ）
+- `cancel`（`--case-id <id>` / `--operation-id <id>`）: 実行中ジョブをキャンセルする。`--operation-id`を省くと`run.lock`の保持者を止め、指定するとその操作だけを対象にする。アドホックジョブ（受理記録の`details.operation`が`adhoc_analysis`・`adhoc_derivation`）はジョブだけを止め、待機と結果の表示は7章「アドホックジョブのキャンセル」による。それ以外は`run.lock`の保持者がその操作であるときだけ止め、拒否のコードは`docs/mcp/07-tool-catalog.md`「`cancel_analysis`」と同じとする（保持者なしは`E_STATE_NOT_RUNNING`、別の操作は`E_OPERATION_NOT_CURRENT`、中断できない操作は`E_STATE_CONFLICT_RUNNING`）。`run.lock`の操作では、中断要求の受理時点では成功とせず、対象ケースの実行中タスクがすべて停止し状態ファイルへの反映が完了した時点で成功を返す。`cancel`はロックを解除せず、7章のキャンセル要求を作成してワーカーの完了を待機する。待機は既定300秒で打ち切り、`E_STATE_CANCEL_TIMEOUT`と保持者情報を返す（7章「キャンセル完了条件」）。フォアグラウンド実行とバックグラウンド実行を区別しない
 - `unlock`（`--case-id <id>` / `--confirm`）: 異常終了で残留した`run.lock`（7章「ケース実行ロック」）を解除する。保持者情報（`pid`・`hostname`・`operation`・`acquired_at`）を表示し、`--confirm`なしでは解除しない。稼働中プロセスのロックを奪うと同一ケースへの二重書き込みを招くため、保持者が停止済みであることの確認は利用者の責任とする。CLIのみで提供し、APIおよびMCPでは公開しない。ロックはプロセスとホストに紐づく事実であり、その生死の確認は当該マシン上の操作を要するためである
 - `add-host`（`--case-id <id>` / `--host-id <id>` / `--os <windows|linux>` / `--hostname <name>` / `--dry-run`）: 単一ホストを追加する。ホスト定義のみを`case.yaml`へ追記し、解析は開始しない
 - `add-host-batch`（`--case-id <id>` / `--file <hosts.yaml>` / `--dry-run`）: バッチ定義YAMLを読み込んで複数ホストを追加する
@@ -85,7 +85,7 @@
 - 「Not analyzed」は「解析されなかった」と「解析して結果が無かった」を区別するための表示であり、7章「タスク失敗時のケース実行継続」が要求する判別可能性に対応する
 - 所要時間は`TaskResult.started_at`と`completed_at`の差から算出する（3.4節）
 
-アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
+アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。状態は`get_operation_status`と揃え、操作ログに終了記録（`adhoc_analysis_finish`・`adhoc_derivation_finish`・`operation_aborted`）があるジョブは、ワーカーがジョブロックを外す前でも終わったものとする。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
 
 ```
 Active ad-hoc jobs (2)
@@ -97,12 +97,12 @@ Active ad-hoc jobs (2)
 
 `--json`の`adhoc_jobs`は同じジョブを同じ順に並べた配列で、要素は`operation_id`・`operation`・`tool`・`host_id`・`artifact_id`・`state`・`accepted_at`とする。活動中のジョブが無ければ空の配列にする。`CaseStatus`と`status.json`には含めない。
 
-`status`は読むだけの操作である。`adhoc/`か受付ロックのファイル（`adhoc/accept.lock`）が無いケースはジョブが無いものとして扱い、何も作らず、警告も出さない。状態の判定は7章と同じくジョブ受付ロックの内側で行う。
+`status`は読むだけの操作である。`adhoc/`か受付ロックのファイル（`adhoc/accept.lock`）が無いケースはジョブが無いものとして扱い、何も作らず、警告も出さない。状態の判定は7章と同じくジョブ受付ロックの内側で行う。受付ロックとジョブロックは、ディレクトリもファイルも作らずに、既にあるファイルだけを開く。確認の後、開く前にファイルが消えた場合（ケースの削除や作り直し）も作らず、そのジョブ（受付ロックなら全ジョブ）を無いものとする。
 
 判定できない場合は標準エラーへ警告を出し、終了コードは0とする。`--json`の空の配列だけでは「活動中のジョブが無い」と「確かめられない」を区別できないため、区別はこの警告による。
 
 - 受付ロックかジョブロックのファイルを開けない場合（読み取り専用のケース等）: 節を出さず（`--json`は空の配列）、`warning: active ad-hoc jobs could not be checked: <理由>`を1行出す
-- `job.json`が壊れていて読めないジョブ: その1件を一覧から除き、`warning: ad-hoc job <operation_id> could not be checked: <理由>`を出して、ほかのジョブは表示する。`job.json`の無いディレクトリ（削除の残り）は数えず、警告しない
+- `job.json`が壊れていて読めないジョブ（操作ログを読めず終了記録を確かめられない場合を含む）: その件を一覧から除き、`warning: ad-hoc job <operation_id> could not be checked: <理由>`を出して、ほかのジョブは表示する。`job.json`の無いディレクトリ（削除の残り）は数えず、警告しない
 
 ### `validate-config`仕様
 
