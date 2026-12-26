@@ -56,7 +56,8 @@ class _Held:
         if sys.platform == "win32":
             self._kernel32.TerminateProcess(self._handle, 1)
         else:
-            signal.pidfd_send_signal(self._handle, signal.SIGKILL)
+            with contextlib.suppress(ProcessLookupError):  # it ended, and was reaped, since the check above
+                signal.pidfd_send_signal(self._handle, signal.SIGKILL)
 
     def close(self) -> None:
         if sys.platform == "win32":
@@ -107,9 +108,10 @@ def _driver(scenario: str, directory: Path) -> Iterator[_Driver]:
             if process.poll() is None:
                 process.kill()
             process.wait()
-            for held in driver.held:
-                held.kill()
-                held.close()
+            with contextlib.ExitStack() as cleanup:  # every process is ended and every handle closed, whatever one of them raises
+                for held in driver.held:
+                    cleanup.callback(held.close)
+                    cleanup.callback(held.kill)
 
 
 @pytest.mark.parametrize("scenario", ["python", "sqlite", "gil"])
