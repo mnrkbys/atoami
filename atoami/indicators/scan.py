@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""Narrowing texts down with ripgrep, and collecting what each value hit (docs/mcp/06-evidence-access.md「走査」)."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from atoami.core.operation_control import raise_if_canceled
+from atoami.indicators.matching import Matcher, original_span
+from atoami.runners.tool_exec import run_tool
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from atoami.indicators.values import Indicator
+
+MAX_MATCH_COUNT = 10_000
+MAX_SAMPLES = 5
+EXCERPT_MARGIN = 200
+#: The characters of the strings put into one input of ripgrep.
+BATCH_CHARACTERS = 8 * 1024**2
+_REGEX_SIZE_LIMIT = "1G"
+_CONTROL_TO_UNIT_SEPARATOR = str.maketrans("\0\r\n", "\x1f\x1f\x1f")
+
+TIMEOUT = "E_ADHOC_TIMEOUT"
+
+
+class SearchTimeout(RuntimeError):  # noqa: N818 -- the deadline of the job, not a fault of a source
+    """The job's time is up."""
+
+
+class ScanFailed(Exception):  # noqa: N818 -- what one source ends as, not a failure of the job
+    """ripgrep did not answer for a source, so nothing may be said of it."""
+
+
+class Scanner:
+    """The values of a search, ripgrep, and the deadline: what every source is read with."""
+
+    def __init__(self, rg: Path, indicators: list[Indicator], workdir: Path, *, deadline: float) -> None:
+        self.rg = rg
+        self.indicators = indicators
+        self.matcher = Matcher(indicators)
+        self.workdir = workdir
+        self.deadline = deadline
+        workdir.mkdir(parents=True, exist_ok=True)
+        self._fixed = workdir / "fixed.txt"
+        self._expressions = workdir / "expressions.txt"
+        self._input = workdir / "input.txt"
+        self._fixed.write_text("".join(f"{literal}\n" for literal in self.matcher.fixed), encoding="utf-8")
+        self._expressions.write_text("".join(f"{expression}\n" for expression in self.matcher.expressions), encoding="utf-8")
+
+    def check(self) -> None:
+        raise_if_canceled("searching for indicators")
+        if time.time() >= self.deadline:
+            msg = f"{TIMEOUT}: the search did not finish in time"
+            raise SearchTimeout(msg)
+
+    def candidates(self, path: Path, *, ignore_case: bool = False) -> list[int]:
+        """The numbers (from 1) of the lines of ``path`` that may hold a value, ascending."""
+        found: set[int] = set()
+        passes = []
+        if self.matcher.fixed:
+            passes.append(["-F", "-f", str(self._fixed)])
+        if self.matcher.expressions:
+            passes.append([f"--regex-size-limit={_REGEX_SIZE_LIMIT}", f"--dfa-size-limit={_REGEX_SIZE_LIMIT}", "-f", str(self._expressions)])
+        for arguments in passes:
+            self.check()
+            command = [str(self.rg), "--no-config", "--text", "--line-number", "--no-filename", "--no-heading", "--color=never"]
+            command += ["--max-columns=1", "--encoding=none", *(["-i"] if ignore_case else []), *arguments, "--", str(path)]
+            try:
+                completed = run_tool(command, tool_name="rg", timeout_seconds=max(self.deadline - time.time(), 1.0), accepted_exit_codes=(0, 1))
+            except RuntimeError as exc:
+                self.check()  # a cancellation or the deadline is the job's end, not the source's
+                raise ScanFailed(str(exc)) from exc
+            for line in completed.stdout.split("\n"):
+                number, separator, _ = line.partition(":")
+                if separator:
+                    found.add(int(number))
+        return sorted(found)
+
+    def candidates_in(self, data: bytes) -> list[int]:
+        """:meth:`candidates` of the lines of ``data``."""
+        self._input.write_bytes(data)
+        return self.candidates(self._input)
+
+    def find(self, text: str) -> dict[int, tuple[int, int]]:
+        """``value index -> span in text`` of the values ``text`` holds, decided on its casefolded form."""
+        folded = text.casefold()
+        return {index: original_span(text, *span) for index, span in self.matcher.find(folded).items()}
+
+    def scan_strings(self, strings: list[str]) -> dict[int, dict[int, tuple[int, int]]]:
+        """``position in strings -> (value index -> span)`` for the strings that hold a value."""
+        if not strings:
+            return {}
+        lines = "\n".join(text.casefold().translate(_CONTROL_TO_UNIT_SEPARATOR) for text in strings) + "\n"
+        found = {}
+        for number in self.candidates_in(lines.encode("utf-8", errors="replace")):
+            hits = self.find(strings[number - 1])
+            if hits:
+                found[number - 1] = hits
+        return found
+
+
+def excerpt(text: str, start: int, end: int) -> str:
+    return text[max(0, start - EXCERPT_MARGIN) : end + EXCERPT_MARGIN]
+
+
+@dataclass(slots=True)
+class Tally:
+    """What one value hit in one source."""
+
+    count: int = 0
+    capped: bool = False
+    samples: list[dict[str, Any]] = field(default_factory=list)
+    columns: list[str] = field(default_factory=list)
+    #: The call that leads back to the rows, once one has been confirmed.
+    query: dict[str, Any] | None = None
+
+    def add_unit(self) -> bool:
+        """Count one more row or line; ``False`` once the count stopped."""
+        if self.count >= MAX_MATCH_COUNT:
+            self.capped = True
+            return False
+        self.count += 1
+        return True
