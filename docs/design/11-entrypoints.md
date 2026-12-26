@@ -85,7 +85,7 @@
 - 「Not analyzed」は「解析されなかった」と「解析して結果が無かった」を区別するための表示であり、7章「タスク失敗時のケース実行継続」が要求する判別可能性に対応する
 - 所要時間は`TaskResult.started_at`と`completed_at`の差から算出する（3.4節）
 
-アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。`job.json`に`finished_at`か`abandoned_at`があるジョブは、ワーカーがジョブロックを外す前でも終わったものとする。どちらも終了記録（`adhoc_analysis_finish`・`adhoc_derivation_finish`・`operation_aborted`）より先に書くため、`get_operation_status`が終わったと答えるジョブを活動中と表示しない。`status`は操作ログを開かない。SQLiteは読み取りでも`-wal`・`-shm`のファイルを作りうるためである。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
+アドホックジョブは、活動中（開始待ち・実行中。7章「アドホックジョブ」）のものだけを、受理の古い順に表示する。終わったジョブは出さない。`job.json`に`finished_at`か`abandoned_at`があるジョブは、ワーカーがジョブロックを外す前でも終わったものとする。判定に使うのは`job.json`とジョブロックだけである。通常はどちらの項目も終了記録（`adhoc_analysis_finish`・`adhoc_derivation_finish`・`operation_aborted`）より先に書くが、容量不足などで終了の項目を保存できなかったジョブは、ロックが外れるまで表示されうる（その間`get_operation_status`は終了を答えうる）。`status`は操作ログを開かない。SQLiteは読み取りでも`-wal`・`-shm`のファイルを作りうるためである。列は`OPERATION ID`（省略しない）・`STATE`（`get_operation_status`と同じ語の`accepted`・`running`）・`HOST`・`ARTIFACT`・`TOOL`・`ACCEPTED`・`ELAPSED`（受理からの経過時間）とする。
 
 ```
 Active ad-hoc jobs (2)
