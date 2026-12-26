@@ -116,8 +116,6 @@ notice-rgx = "SPDX-FileCopyrightText: \\d{4}(-\\d{4})? .+"
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
-# Hook scripts of a local Claude Code setup (not published) are standalone scripts, not importable modules.
-".claude/hooks/**" = ["INP001"]
 # The renderer and the paging-file plugin are plugin files Volatility loads from this directory with -p; an __init__.py would make it a package Volatility imports.
 "atoami/runners/memory/volatility_plugins/**" = ["INP001"]
 # Run in a tool's venv (the driver) or loaded by path from one (tool_shared); neither is imported as a package there.
