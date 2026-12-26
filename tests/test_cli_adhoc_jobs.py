@@ -264,8 +264,20 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
         from_mcp.artifact_id,
         from_mcp.details,
     )
+    assert (from_cli.host_id, from_cli.artifact_id) == ("mem01", "mem")
     assert run_lock.read_lock_holder(case_dir)["operation_id"] == "a-run"
     assert not is_cancel_requested(case_dir=case_dir, operation_id="a-run")
+
+
+def test_a_cancel_of_a_job_whose_target_cannot_be_read_records_none(tmp_path: Path) -> None:
+    """A value ``job.json`` does not give is left out of the record rather than made up."""
+    case_dir = _case(tmp_path)
+    with _running(case_dir, "damaged"):
+        adhoc_jobs.update_job(case_dir, "damaged", host_id=7, artifact_id=None)
+        CANCEL_ANALYSIS_TOOL.handler(make_context(case_dir.parent), {"case_id": CASE_ID, "operation_id": "damaged"})
+
+    (entry,) = _cancel_entries(case_dir, "damaged")
+    assert (entry.host_id, entry.artifact_id) == (None, None)
 
 
 @pytest.mark.parametrize("state", ["completed", "failed", "indeterminate"])
