@@ -14,21 +14,30 @@ The case run lock records the parent only. An operator who confirms that the par
 
 ## Decision
 
-**The pool's initializer starts a daemon thread in the task process that waits for the parent (`multiprocessing.parent_process().join()`) and then ends the process with `os._exit`.** A process whose parent is already gone when it initializes exits without taking a task.
+**The task process ties itself to the parent in the pool's initializer, so that the kernel ends it when the parent ends.**
 
-No cleanup runs: what is left is what a kill of the whole process tree leaves, which the next run already handles. The tools of the process end with it (ADR-0081).
+- Windows: the parent creates, for each task, a uniquely named job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. The task process opens the existing job, assigns itself to it and closes its own handle. The parent holds the only handle, not inheritable, and closes it after the task process has ended.
+- Linux: the task process sets `prctl(PR_SET_PDEATHSIG, SIGKILL)` and exits if its parent has already changed.
+- A task process whose parent is already gone exits without taking a task.
+- A tie that fails while the parent is alive is logged, and the task runs without it, as for a tool (ADR-0081).
 
-Measured with the test program: the child was gone 0.02 s after the kill on Linux and about 0.6 s on Windows (the figure includes the polling), both while running Python code and inside an SQLite query. A child inside one C call that holds the GIL ended when that call returned.
+No cleanup runs: what is left is what a kill of the whole process tree leaves, which the next run already handles. The mechanisms are the ones [ADR-0081](0081-tie-each-tool-s-lifetime-to-its-worker.md) uses for external tools, and the job definitions are shared with that code.
+
+Measured with a test program that starts children in the same way: after the parent was killed, the child was gone within 0.02 s on Linux and about 0.6 s on Windows (the figures include the polling), while running Python code, inside an SQLite query and inside a C call that holds the GIL. On Windows, a tool started by a process in such a job ended with the parent both while still suspended and after it was assigned to a job of its own, and that nested job kept its memory limit and could be terminated.
 
 ## Alternatives Considered
 
-### `PR_SET_PDEATHSIG` in the task process (Linux)
+### A thread in the task process that waits for the parent and calls `os._exit`
 
-The kernel kills the process whatever it is doing, including a call that holds the GIL. Rejected: Windows would still need another mechanism, and the signal follows the thread that created the process, which is chosen inside `ProcessPoolExecutor`; a change there could kill a task whose parent is alive.
+One standard-library mechanism for both platforms. Rejected: the thread cannot run while another holds the GIL, so a task process inside such a C call would write on after its parent.
 
-### A Windows job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+### Put the parent into a job object
 
-Also independent of the GIL. Rejected: assigning the task process needs its handle, which the executor gives only through private attributes, and assigning the parent instead puts everything it starts under the same rule. Linux would still need another mechanism.
+Rejected: everything the parent starts would fall under the same rule, including what is meant to outlive it.
+
+### Assign the task process from the parent
+
+Rejected: it needs the process handle, which the executor gives only through private attributes.
 
 ### Let `unlock` or the next run find and stop the children
 
@@ -36,14 +45,14 @@ Rejected: the lock records no child, process IDs are reused, and the children wo
 
 ## Consequences
 
-- The same code serves Linux and Windows, using public APIs only.
-- A task process inside a long C call that holds the GIL outlives its parent until the call returns.
-- Descendants that a tool starts on Linux are still not stopped (ADR-0081).
+- A task process is not ended at the instant its parent dies; it may write during the short time the kernel takes. What is promised is that a process left behind ends soon.
+- On Linux the signal follows the thread that created the task process. Today that is the thread that submits the task and waits for it; if `ProcessPoolExecutor` changes this, a task ends while its parent is alive, which the tests of a normal run detect.
+- Descendants that a tool starts on Linux, and a process whose tie failed, are not stopped.
 - A background worker and an ad-hoc job worker are started detached on purpose and are not affected.
 
 ## Revisit When
 
-A runner makes long calls that hold the GIL and write files.
+A change lets `run.lock` be reclaimed without the operator. That needs a way for the next operation to confirm that no task process is left (such as an OS lock that each of them holds).
 
 ## References
 
