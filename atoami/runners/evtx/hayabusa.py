@@ -148,7 +148,7 @@ def run_hayabusa_on_evtx_dir(*, hayabusa_path: Path, evtx_dir: Path, output_path
                 "-p",
                 PROFILE_NAME,
                 "-w",
-                # 4.6.0 leaves the rules that need file or registry auditing (SACL) off unless asked; every rule is used.
+                # 4.6.0 leaves the rules that need file or registry auditing (SACL) off unless asked.
                 "-L",
                 "-b",
             ],

@@ -6,7 +6,7 @@
 
 ## Context
 
-`HayabusaRunner` scans with every rule ([ADR-0037](0037-require-hayabusa-4-and-its-dfir-timeline-command.md) set the command and required 4.0 or later). Hayabusa 4.6.0 leaves the Sigma rules that need file or registry auditing (SACLs) off unless `-L` (`--enable-sacl-rules`) is given (291 rules in hayabusa-rules pull request 2004). Without it, a host that had such auditing on would lose detections and nothing would say so. Versions before 4.6.0 refuse `-L` (`unexpected argument '-L' found`).
+Hayabusa 4.6.0 leaves the Sigma rules that need file or registry auditing (SACLs) off unless `-L` (`--enable-sacl-rules`) is given ([Hayabusa pull request 2004](https://github.com/Yamato-Security/hayabusa/pull/2004)). Until then `HayabusaRunner` used them, with `-w` and the command that [ADR-0037](0037-require-hayabusa-4-and-its-dfir-timeline-command.md) set for Hayabusa 4.0 or later. Without `-L`, a host that had such auditing on would lose detections and nothing would say so. Versions before 4.6.0 refuse `-L` (`unexpected argument '-L' found`).
 
 ## Decision
 
@@ -34,3 +34,5 @@ Hayabusa changes which rules are on by default, or how they are turned on.
 ## References
 
 - [ADR-0037](0037-require-hayabusa-4-and-its-dfir-timeline-command.md)
+- [Hayabusa 4.6.0 release notes](https://github.com/Yamato-Security/hayabusa/releases/tag/v4.6.0)
+- [Hayabusa `dfir-timeline` options](https://github.com/Yamato-Security/hayabusa/blob/main/website/docs/commands/dfir-timeline.ja.md)
