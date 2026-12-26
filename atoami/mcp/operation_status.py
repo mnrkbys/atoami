@@ -16,9 +16,7 @@ between and no thread asleep. An operation that had already ended is returned wi
 from __future__ import annotations
 
 import json
-import sqlite3
 import time
-from contextlib import closing
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -27,7 +25,12 @@ import anyio
 from pydantic import BaseModel, ConfigDict
 
 from atoami.core import adhoc_jobs
-from atoami.core.operation_log import operation_log_path
+from atoami.core.operation_log import (
+    OperationEntry,
+    OperationLogUnreadableError,
+    accepted_operation_name,
+    read_operation_entries,
+)
 from atoami.core.run_lock import read_lock_holder
 from atoami.mcp.catalog import existing_case_dir
 from atoami.mcp.envelopes import ObjectEnvelope
@@ -62,10 +65,8 @@ _START_EVENT = {
 }
 _ABORTED_EVENT = "operation_aborted"
 #: The operations that are jobs: they take the job lock of ``adhoc/<operation_id>/``, not the case run lock (07-tool-catalog.md「状態の導出」).
-_JOB_OPERATIONS = ("adhoc_analysis", "adhoc_derivation")
 _CANCELED_PREFIX = "E_CANCELED_"
 
-_LOG_BUSY_TIMEOUT_MS = 5000
 
 #: The states after which waiting changes nothing (07-tool-catalog.md「終わるまでの待ち」); ``indeterminate`` stays one for good.
 _ENDED_STATES = frozenset({"completed", "failed", "canceled", "indeterminate"})
@@ -140,18 +141,6 @@ class OperationStatusResult(ObjectEnvelope):
 
 
 @dataclass(frozen=True, slots=True)
-class _Entry:
-    event_type: str
-    result_status: str
-    timestamp: str
-    host_id: str | None
-    artifact_id: str | None
-    error_code: str | None
-    message: str | None
-    details: str | None
-
-
-@dataclass(frozen=True, slots=True)
 class _Derived:
     state: OperationState
     is_current: bool
@@ -167,24 +156,14 @@ class _Derived:
     end_error_code: str | None = None
 
 
-def _read_entries(case_dir: Path, operation_id: str) -> list[_Entry]:
+def _read_entries(case_dir: Path, operation_id: str) -> list[OperationEntry]:
     """Every entry of ``operation_id``, oldest first. An absent log is an empty answer; one that will not open is not."""
-    path = operation_log_path(case_dir)
-    if not path.exists():
-        return []
     try:
-        with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)) as conn:
-            conn.execute(f"PRAGMA busy_timeout={_LOG_BUSY_TIMEOUT_MS}")
-            rows = conn.execute(
-                "SELECT event_type, result_status, timestamp, host_id, artifact_id, error_code, message, details "
-                "FROM operation_entries WHERE operation_id = ? ORDER BY id",
-                (operation_id,),
-            ).fetchall()
-    except sqlite3.Error as exc:
+        return read_operation_entries(case_dir, operation_id)
+    except OperationLogUnreadableError as exc:
         raise ToolFailure(
             error_code="E_INTERNAL", message="the operations log of this case could not be read", details={"case_id": case_dir.name}
         ) from exc
-    return [_Entry(*row) for row in rows]
 
 
 def read_accepted_at(case_dir: Path, operation_id: str) -> str | None:
@@ -193,7 +172,7 @@ def read_accepted_at(case_dir: Path, operation_id: str) -> str | None:
     return None if accepted is None else accepted.timestamp
 
 
-def _operation_name(accepted: _Entry) -> OperationName:
+def _operation_name(accepted: OperationEntry) -> OperationName:
     try:
         name = json.loads(accepted.details or "{}").get("operation")
     except (ValueError, AttributeError):
@@ -212,14 +191,14 @@ def _lock_state(case_dir: Path, operation_id: str) -> str | None:
     return state if state in {"reserved", "running"} else None
 
 
-def _derive(entries: list[_Entry], operation: str, lock: str | None) -> _Derived:
+def _derive(entries: list[OperationEntry], operation: str, lock: str | None) -> _Derived:
     """Apply the rows of the derivation table, top to bottom; the first that matches is the answer."""
     start = next((entry for entry in entries if entry.event_type == _START_EVENT[operation]), None)
     ends = [entry for entry in entries if entry.event_type == _END_EVENT[operation] or entry.event_type == _ABORTED_EVENT]
     started_at = None if start is None else start.timestamp
     is_current = lock is not None
 
-    def terminal(state: OperationState, end: _Entry, *, coded: bool) -> _Derived:
+    def terminal(state: OperationState, end: OperationEntry, *, coded: bool) -> _Derived:
         return _Derived(state, is_current, started_at, end.timestamp, end.error_code if coded else None, end.message)
 
     for end in ends:
@@ -268,7 +247,7 @@ def _derive_job(case_dir: Path, operation_id: str, operation: str, *, accept_loc
 def _memory_answer(case_dir: Path, operation_id: str, operation: str, *, is_current: bool) -> _Derived:
     """Derive the state from the log and job record given the job-lock observation made before the log read."""
     entries = _read_entries(case_dir, operation_id)
-    ends = [entry for entry in entries if entry.event_type == _END_EVENT[operation] or entry.event_type == _ABORTED_EVENT]
+    ends = [entry for entry in entries if adhoc_jobs.is_job_end(entry, operation)]
     started_at = next((entry.timestamp for entry in entries if entry.event_type == _START_EVENT[operation]), None)
     if ends:
         return _memory_terminal(ends, operation, started_at, is_current=is_current)
@@ -281,7 +260,7 @@ def _memory_answer(case_dir: Path, operation_id: str, operation: str, *, is_curr
     )  # the states adhoc_job_status returns
 
 
-def _extracted_artifact_ids(end: _Entry) -> list[str]:
+def _extracted_artifact_ids(end: OperationEntry) -> list[str]:
     """The derived artifacts an extraction created or added files to, from its finish record's ``details`` (07章, ADR-0178)."""
     try:
         value = json.loads(end.details or "{}").get("derived_artifact_ids")
@@ -290,7 +269,7 @@ def _extracted_artifact_ids(end: _Entry) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
-def _source_integrity(end: _Entry) -> dict[str, str] | None:
+def _source_integrity(end: OperationEntry) -> dict[str, str] | None:
     """How an extraction's source image was verified, from its finish record's ``details`` (ADR-0249); ``None`` for a record that has none."""
     try:
         details = json.loads(end.details or "{}")
@@ -303,7 +282,7 @@ def _source_integrity(end: _Entry) -> dict[str, str] | None:
     return None
 
 
-def _dump_artifact_ids(end: _Entry) -> list[str]:
+def _dump_artifact_ids(end: OperationEntry) -> list[str]:
     """The one ``derived_files`` a derivation job registered, from its finish record's ``details``; empty when it registered none (07章, ADR-0178)."""
     try:
         value = json.loads(end.details or "{}").get("dump_artifact_id")
@@ -316,12 +295,12 @@ def _dump_artifact_ids(end: _Entry) -> list[str]:
 _CODES_WITH_TARGETS = frozenset({"E_ADHOC_DUMP_NOTHING_WRITTEN", "E_ADHOC_INPUT_UNPARSEABLE", "E_ADHOC_PASSWORD_REQUIRED"})
 
 
-def _failed_dump_failures(end: _Entry) -> dict[str, Any] | None:
+def _failed_dump_failures(end: OperationEntry) -> dict[str, Any] | None:
     """A failed derivation's targets: when nothing was written, or the items ``sevenzip.extract`` could not read; other failures answer none (07章)."""
     return _dump_failures(end) if end.error_code in _CODES_WITH_TARGETS else None
 
 
-def _dump_failures(end: _Entry) -> dict[str, Any] | None:
+def _dump_failures(end: OperationEntry) -> dict[str, Any] | None:
     """The ``dump_failures`` a dump job's finish record kept, or ``None`` when it kept none or a shape this server does not know."""
     try:
         value = json.loads(end.details or "{}").get("dump_failures")
@@ -332,37 +311,28 @@ def _dump_failures(end: _Entry) -> dict[str, Any] | None:
     return {"count": value["count"], "targets": value["targets"], "tool_messages": value.get("tool_messages") or []}
 
 
-def _memory_terminal(ends: list[_Entry], operation: str, started_at: str | None, *, is_current: bool) -> _Derived:
+def _memory_terminal(ends: list[OperationEntry], operation: str, started_at: str | None, *, is_current: bool) -> _Derived:
     """Lines 1-3: the end record decides, and no lock state changes it."""
-    completed = next((entry for entry in ends if entry.event_type != _ABORTED_EVENT and entry.result_status == "success"), None)
-    if completed is not None:
-        ids = _dump_artifact_ids(completed) if operation == "adhoc_derivation" else None
-        return _Derived("completed", is_current, started_at, completed.timestamp, None, completed.message, ids, _dump_failures(completed))
-    canceled = next(
-        (
-            entry
-            for entry in ends
-            if entry.event_type != _ABORTED_EVENT and entry.result_status == "failed" and (entry.error_code or "").startswith(_CANCELED_PREFIX)
-        ),
-        None,
-    )
-    if canceled is not None:
-        return _Derived("canceled", is_current, started_at, canceled.timestamp, None, canceled.message, end_error_code=canceled.error_code)
-    last = ends[-1]
+    state, decided = adhoc_jobs.deciding_end(ends)
+    if state == "completed":
+        ids = _dump_artifact_ids(decided) if operation == "adhoc_derivation" else None
+        return _Derived("completed", is_current, started_at, decided.timestamp, None, decided.message, ids, _dump_failures(decided))
+    if state == "canceled":
+        return _Derived("canceled", is_current, started_at, decided.timestamp, None, decided.message, end_error_code=decided.error_code)
     return _Derived(
         "failed",
         is_current,
         started_at,
-        last.timestamp,
-        last.error_code,
-        last.message,
+        decided.timestamp,
+        decided.error_code,
+        decided.message,
         None,
-        _failed_dump_failures(last),
-        end_error_code=last.error_code,
+        _failed_dump_failures(decided),
+        end_error_code=decided.error_code,
     )
 
 
-def _observe(case_dir: Path, operation_id: str) -> tuple[_Entry, OperationName, _Derived] | None:
+def _observe(case_dir: Path, operation_id: str) -> tuple[OperationEntry, OperationName, _Derived] | None:
     """Read the lock and then the log: an operation records its end before it releases the lock, so a lock seen gone
     has its end record already in the log, and one seen held is running (or about to end). ``None`` when it was never accepted."""
     lock = _lock_state(case_dir, operation_id)
@@ -371,21 +341,14 @@ def _observe(case_dir: Path, operation_id: str) -> tuple[_Entry, OperationName, 
     if accepted is None:
         return None
     operation = _operation_name(accepted)
-    if operation in _JOB_OPERATIONS:
+    if operation in adhoc_jobs.JOB_OPERATIONS:
         return accepted, operation, _derive_job(case_dir, operation_id, operation)
     return accepted, operation, _derive(entries, operation, lock)
 
 
 def read_accepted_operation(case_dir: Path, operation_id: str) -> str | None:
     """The ``details.operation`` of the acceptance record, or ``None`` when the operation was never accepted."""
-    accepted = next((entry for entry in _read_entries(case_dir, operation_id) if entry.event_type == "operation_accepted"), None)
-    if accepted is None:
-        return None
-    try:
-        name = json.loads(accepted.details or "{}").get("operation")
-    except ValueError:
-        return None
-    return name if isinstance(name, str) else None
+    return accepted_operation_name(_read_entries(case_dir, operation_id))
 
 
 def status_handle(case_dir: Path, holder: dict[str, Any]) -> str | None:
@@ -404,19 +367,6 @@ def status_handle(case_dir: Path, holder: dict[str, Any]) -> str | None:
         # The hint is best effort: a log that will not open must not replace the error the caller was about to get.
         return None
     return operation_id if accepted is not None else None
-
-
-def job_state(case_dir: Path, operation_id: str) -> str:
-    """The derived state of a job (``adhoc_analysis`` or ``adhoc_derivation``); ``E_OPERATION_NOT_FOUND`` when it was never accepted."""
-    entries = _read_entries(case_dir, operation_id)
-    accepted = next((entry for entry in entries if entry.event_type == "operation_accepted"), None)
-    if accepted is None:
-        raise ToolFailure(
-            error_code="E_OPERATION_NOT_FOUND",
-            message=f"operation {operation_id!r} has no acceptance record in case {case_dir.name!r}",
-            details={"case_id": case_dir.name, "operation_id": operation_id},
-        )
-    return _derive_job(case_dir, operation_id, _operation_name(accepted)).state
 
 
 def job_state_and_error(case_dir: Path, operation_id: str, *, accept_locked: bool = False) -> tuple[str, str | None] | None:

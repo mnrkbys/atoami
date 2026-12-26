@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import json
 import logging
 import os
 import sys
@@ -28,21 +27,21 @@ from typing import TYPE_CHECKING, Any, Literal
 from mcp.types import ToolAnnotations
 from pydantic import ConfigDict
 
-from atoami.atomic_io import utc_now_z
 from atoami.cli._common import _extract_error_code, format_error_text
 from atoami.cli._parser import _build_parser
 from atoami.cli.background import BackgroundLaunch, launch_background_operation
 from atoami.cli.case_commands import file_cancel_request, is_cancelable_holder
 from atoami.cli.extract_command import preview_extraction
-from atoami.core.operation_control import cancel_request_path, clear_cancel_request, request_cancel
-from atoami.core.operation_log import record_case_operation
+from atoami.core.adhoc_cancel import JobNotRunningError, cancel_job
+from atoami.core.adhoc_jobs import JOB_OPERATIONS
+from atoami.core.operation_log import OperationLogUnreadableError
 from atoami.core.run_lock import read_lock_holder
 from atoami.core.spawn import new_operation_id
 from atoami.extract.request import ExtractRequest
 from atoami.mcp.catalog import CaseCatalog, load_catalog
 from atoami.mcp.envelopes import ObjectEnvelope
 from atoami.mcp.errors import ToolFailure
-from atoami.mcp.operation_status import job_state, read_accepted_at, read_accepted_operation, status_handle
+from atoami.mcp.operation_status import read_accepted_at, read_accepted_operation, status_handle
 from atoami.mcp.tools import CASE_ID_PROPERTY, ToolSpec
 from atoami.vocabulary import ArtifactType, Capability
 
@@ -457,17 +456,29 @@ def _cancel_analysis(context: McpContext, arguments: dict[str, Any]) -> CancelAn
     case_id, operation_id = arguments["case_id"], arguments["operation_id"]
     load_catalog(context.cases_dir, case_id)
     case_dir = context.cases_dir / case_id
-    if read_accepted_operation(case_dir, operation_id) in {"adhoc_analysis", "adhoc_derivation"}:
+    operation = read_accepted_operation(case_dir, operation_id)
+    if operation in JOB_OPERATIONS:
         # The job is addressed by its own operation_id and holds no case run lock, so this path never
         # reads the lock and never touches another operation (docs/mcp/07-tool-catalog.md「cancel_analysis」).
-        state = job_state(case_dir, operation_id)
-        if state != "running":
+        try:
+            requested_at = cancel_job(
+                case_dir,
+                case_id=case_id,
+                operation_id=operation_id,
+                operation=operation,
+                actor_username=context.actor_username,
+                actor_origin=context.actor_origin,
+            )
+        except JobNotRunningError as exc:
             raise ToolFailure(
                 error_code="E_STATE_NOT_RUNNING",
-                message=f"operation {operation_id!r} is not running; it is {state}",
-                details={"case_id": case_id, "operation_id": operation_id, "state": state},
-            )
-        requested_at = _file_memory_cancel_request(case_dir, case_id, operation_id, context)
+                message=f"operation {operation_id!r} is not running; it is {exc.state}",
+                details={"case_id": case_id, "operation_id": operation_id, "state": exc.state},
+            ) from exc
+        except OperationLogUnreadableError as exc:
+            raise ToolFailure(
+                error_code="E_INTERNAL", message="the operations log of this case could not be read", details={"case_id": case_id}
+            ) from exc
     else:
         _require_current_cancelable_holder(case_dir, case_id, operation_id)
         requested_at = file_cancel_request(
@@ -478,37 +489,6 @@ def _cancel_analysis(context: McpContext, arguments: dict[str, Any]) -> CancelAn
             actor_origin=context.actor_origin,
         )
     return CancelAnalysisResult(operation_id=operation_id, cancel_requested_at=requested_at, warnings=[])
-
-
-def _file_memory_cancel_request(case_dir: Path, case_id: str, operation_id: str, context: McpContext) -> str:
-    """File the job's own request and record it; asking twice keeps the first request's time.
-
-    ``file_cancel_request`` cannot serve here: it withdraws a request whose operation no longer holds
-    the case run lock, and a memory job never held it -- the job lock is its own (docs/mcp/07-tool-catalog.md「cancel_analysis」).
-    A request must not outlive the job either, so the state is asked again after filing and a job
-    that ended meanwhile has its request withdrawn, the same way the run path withdraws from a lock
-    the operation no longer holds; a job that ends after this answer withdraws it on releasing its
-    own lock.
-    """
-    if request_cancel(case_dir=case_dir, operation_id=operation_id, actor_username=context.actor_username):
-        record_case_operation(
-            case_dir=case_dir,
-            case_id=case_id,
-            event_type="case_cancel",
-            result_status="success",
-            actor_username=context.actor_username,
-            actor_origin=context.actor_origin,
-            operation_id=operation_id,
-            message="memory job cancellation requested",
-        )
-        if job_state(case_dir, operation_id) != "running":
-            clear_cancel_request(case_dir, operation_id)
-    try:
-        payload = json.loads(cancel_request_path(case_dir, operation_id).read_text("utf-8"))
-    except (OSError, ValueError):
-        payload = {}
-    requested_at = payload.get("requested_at")
-    return requested_at if isinstance(requested_at, str) else utc_now_z()
 
 
 def _require_current_cancelable_holder(case_dir: Path, case_id: str, operation_id: str) -> None:

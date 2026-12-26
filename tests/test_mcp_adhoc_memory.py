@@ -29,7 +29,7 @@ from mcp.types import INVALID_PARAMS
 
 from atoami.cli import main
 from atoami.config import DEFAULT_TOOLS_CONFIG_PATH, load_tool_path
-from atoami.core import adhoc_jobs, adhoc_launch
+from atoami.core import adhoc_cancel, adhoc_jobs, adhoc_launch
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
 from atoami.core.operation_log import has_operation_entry, record_case_operation
 from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operations, server
@@ -1027,7 +1027,7 @@ def test_a_cancel_landing_after_the_job_ended_is_withdrawn(tmp_path: Path, monke
     with adhoc_jobs.accept_lock(case_dir):
         adhoc_jobs.update_job(case_dir, operation_id, started_at=datetime.now(UTC))
     monkeypatch.setattr(adhoc_jobs, "job_lock_held", lambda *_address: True)
-    original = operations.request_cancel
+    original = adhoc_cancel.request_cancel
 
     def finishing_cancel(*, case_dir: Path, operation_id: str, actor_username: str) -> bool:
         filed = original(case_dir=case_dir, operation_id=operation_id, actor_username=actor_username)
@@ -1035,7 +1035,7 @@ def test_a_cancel_landing_after_the_job_ended_is_withdrawn(tmp_path: Path, monke
         _finish(context, case_dir, operation_id, rows=[{"pid": 4}])
         return filed
 
-    monkeypatch.setattr(operations, "request_cancel", finishing_cancel)
+    monkeypatch.setattr(adhoc_cancel, "request_cancel", finishing_cancel)
     result = operations.CANCEL_ANALYSIS_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": operation_id})
     assert result.operation_id == operation_id
     assert not cancel_request_path(case_dir, operation_id).exists()

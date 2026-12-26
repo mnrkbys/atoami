@@ -24,13 +24,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from atoami.atomic_io import atomic_write_json, read_text_with_retry, utc_now
 from atoami.core.case import load_case_manifest
 from atoami.core.operation_control import is_safe_operation_id
 from atoami.core.operation_log import (
     ACTOR_ORIGIN_CLI,
+    OperationEntry,
     OperationLogUnreadableError,
     append_operation_entry,
     has_operation_entry,
@@ -39,7 +40,7 @@ from atoami.core.operation_log import (
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator
+    from collections.abc import Callable, Collection, Iterator, Sequence
     from pathlib import Path
 
 ADHOC_DIRNAME = "adhoc"
@@ -71,6 +72,9 @@ class JobState(StrEnum):
 #: Active means the job is started or about to be: operations deleting what the job reads refuse
 #: a target with one of these (docs/design/07-job-scheduler.md「削除する操作との排他」).
 ACTIVE_STATES = frozenset({JobState.PENDING, JobState.RUNNING})
+
+#: The acceptance record's ``details.operation`` of a job.
+JOB_OPERATIONS = ("adhoc_analysis", "adhoc_derivation")
 
 
 class WorkerStart(StrEnum):
@@ -303,6 +307,24 @@ def adhoc_job_status(case_dir: Path, operation_id: str, *, now: datetime | None 
     if state is JobState.PENDING:
         return MemoryPluginStatus("accepted", None)
     return MemoryPluginStatus("failed", E_OPERATION_WORKER_EXITED_BEFORE_START)
+
+
+def is_job_end(entry: OperationEntry, operation: str) -> bool:
+    """Whether ``entry`` is an end record of a job whose acceptance names ``operation``."""
+    return entry.event_type in {f"{operation}_finish", "operation_aborted"}
+
+
+def deciding_end(ends: Sequence[OperationEntry]) -> tuple[Literal["completed", "canceled", "failed"], OperationEntry]:
+    """Lines 1-3 of docs/mcp/07-tool-catalog.md「状態の導出」: the state the end records give, and the record that decided it.
+
+    ``ends`` is not empty and is in the log's order.
+    """
+    finished = [entry for entry in ends if entry.event_type != "operation_aborted"]
+    completed = next((entry for entry in finished if entry.result_status == "success"), None)
+    if completed is not None:
+        return "completed", completed
+    canceled = next((entry for entry in finished if entry.result_status == "failed" and (entry.error_code or "").startswith("E_CANCELED_")), None)
+    return ("canceled", canceled) if canceled is not None else ("failed", ends[-1])
 
 
 def abandon_job(  # noqa: PLR0913 -- the fields one abandonment needs and the three words its record carries
