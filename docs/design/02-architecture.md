@@ -81,6 +81,7 @@ atoami/
 │   │   ├── host_values.py           # ホスト共通の値の構築と`_host_values.json`の書き込み（SOFTWAREハイブをyarpで読む。7章「ホスト共通の値の構築」）
 │   │   ├── orphan_cleanup.py        # 設定から外れたSourceの行の削除（8章「Runner構成変更時のクリーンアップ規約」）
 │   │   ├── adhoc_jobs.py            # アドホックジョブのディレクトリ・ロック・状態・削除（7章「アドホックジョブ」）
+│   │   ├── adhoc_cancel.py          # 実行中のアドホックジョブへの中断要求（`cancel_analysis`とCLIの`cancel --operation-id`で共有。7章「アドホックジョブのキャンセル」）
 │   │   ├── adhoc_launch.py          # アドホックジョブのワーカーの起動と開始の監視、開始しなかったジョブの放棄（`docs/mcp/06-evidence-access.md`「受理の条件」）
 │   │   ├── spawn.py                 # バックグラウンドのワーカーを起動する側の共通部: 操作IDの採番と、コンソールからの切り離し（7章「ワーカーの生存境界」）
 │   │   ├── secrets_file.py          # `run --secrets`・`reanalyze --secrets`の秘密ファイルの読み込み（ADR-0120）

@@ -305,8 +305,12 @@ def _add_run_parser(subparsers: argparse._SubParsersAction) -> None:
 
 
 def _add_cancel_parser(subparsers: argparse._SubParsersAction) -> None:
-    cancel_cmd = subparsers.add_parser("cancel", help="Cancel a running case operation and wait for cleanup.")
+    cancel_cmd = subparsers.add_parser("cancel", help="Cancel a running case operation or ad-hoc job and wait for cleanup.")
     _add_case_target(cancel_cmd)
+    cancel_cmd.add_argument(
+        "--operation-id",
+        help="Operation ID to stop: an ad-hoc job (listed by 'status'), or the operation that holds the case. The latter when omitted.",
+    )
 
 
 def _add_reanalyze_parser(subparsers: argparse._SubParsersAction) -> None:

@@ -1866,7 +1866,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 どちらの経路で判定するかは、当該`operation_id`の受理記録の`details.operation`で決める。`adhoc_analysis` / `adhoc_derivation`の
 ジョブはケース実行ロックを持たないため、`started_at`とジョブロックの保持で判定し、キャンセル要求は解析と同じ要求ファイル
 （`cancel.<operation_id>.request.json`）で伝える。ジョブの宛先は`operation_id`そのものであり、別のジョブや
-実行中の解析を止めることはない。受理記録が無ければ`E_OPERATION_NOT_FOUND`とする。
+実行中の解析を止めることはない。受理記録が無い`operation_id`は、ケース実行ロックの保持者と照合する（保持者が無ければ`E_STATE_NOT_RUNNING`、別の操作なら`E_OPERATION_NOT_CURRENT`）。CLIの`run`のように受理記録を残さない操作も中断できるためである。
 
 不一致のハンドルを受け取った場合、**現在の操作には一切触れない**。要求ファイルも作らない。
 「止めたつもりが止まっていない」ことは`get_operation_status`で観測できるが、

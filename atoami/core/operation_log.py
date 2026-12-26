@@ -9,6 +9,7 @@ import json
 import logging
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -251,6 +252,52 @@ class OperationLogUnreadableError(RuntimeError):
     recovery that asks whether a completion is already recorded may not treat "the log
     would not open" as "the entry is not there" (4.7節).
     """
+
+
+@dataclass(frozen=True, slots=True)
+class OperationEntry:
+    """What a reader deriving an operation's state takes from one row of the log."""
+
+    event_type: str
+    result_status: str
+    timestamp: str
+    host_id: str | None
+    artifact_id: str | None
+    error_code: str | None
+    message: str | None
+    details: str | None
+
+
+def read_operation_entries(case_dir: Path, operation_id: str) -> list[OperationEntry]:
+    """Every entry of ``operation_id``, oldest first. An absent log is an empty answer; one that will not open is not."""
+    path = operation_log_path(case_dir)
+    if not path.exists():
+        return []
+    try:
+        with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)) as conn:
+            conn.execute(f"PRAGMA busy_timeout={OPERATION_LOG_BUSY_TIMEOUT_MS}")
+            rows = conn.execute(
+                "SELECT event_type, result_status, timestamp, host_id, artifact_id, error_code, message, details "
+                "FROM operation_entries WHERE operation_id = ? ORDER BY id",
+                (operation_id,),
+            ).fetchall()
+    except sqlite3.Error as exc:
+        detail = str(exc) if exc.args else "unknown error"
+        msg = f"{path} could not be read: {detail}"
+        raise OperationLogUnreadableError(msg) from exc
+    return [OperationEntry(*row) for row in rows]
+
+
+def accepted_operation_name(entries: list[OperationEntry]) -> str | None:
+    """The ``details.operation`` of the acceptance record among ``entries``, or ``None`` when the operation was never accepted."""
+    accepted = next((entry for entry in entries if entry.event_type == "operation_accepted"), None)
+    if accepted is None:
+        return None
+    try:
+        name = json.loads(accepted.details or "{}").get("operation")
+    except (ValueError, AttributeError):
+        return None
+    return name if isinstance(name, str) else None
 
 
 def has_operation_entry(*, case_dir: Path, event_type: str, result_status: str, operation_id: str) -> bool:

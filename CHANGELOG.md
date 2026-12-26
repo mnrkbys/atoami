@@ -10,6 +10,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Added
+
+- `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
+  `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
+  its conversation no longer needs an MCP client to be stopped.
+
 ## [2026.12.0a3] - 2026-12-25
 
 When updating from 2026.12.0a2:

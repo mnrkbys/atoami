@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from atoami.atomic_io import utc_now, utc_now_z
@@ -35,6 +36,8 @@ from atoami.cli._common import (
 )
 from atoami.cli.status_view import render_case_status
 from atoami.config import load_runtime_config
+from atoami.core.adhoc_cancel import JobNotRunningError, cancel_job, ended_job_state
+from atoami.core.adhoc_jobs import JOB_OPERATIONS, job_worker_alive, list_active_jobs
 from atoami.core.case import (
     STAGING_DIR_PREFIX,
     WITHDRAWN_DIR_PREFIX,
@@ -48,9 +51,11 @@ from atoami.core.operation_control import cancel_request_path, clear_cancel_requ
 from atoami.core.operation_log import (
     ACTOR_ORIGIN_CLI,
     OperationLogUnreadableError,
+    accepted_operation_name,
     append_operation_entry,
     current_actor_username,
     has_operation_entry,
+    read_operation_entries,
     record_case_operation,
 )
 from atoami.core.run_lock import case_run_lock, describe_lock_holder, read_lock_holder, release_run_lock
@@ -1083,14 +1088,26 @@ def unlock_case(args: argparse.Namespace) -> int:
 
 
 def cancel_case(args: argparse.Namespace) -> int:
-    """Request cancellation and wait until the owning worker releases its lock."""
+    """Request cancellation and wait until the owning worker releases its lock.
+
+    ``--operation-id`` names what to stop: an ad-hoc job, or the operation that holds the case run lock.
+    """
     case_dir = _case_dir(args.cases_dir, args.case_id)
     if not case_dir.exists():
         msg = f"E_INPUT_NOT_FOUND: case_id not found: {args.case_id}"
         raise FileNotFoundError(msg)
+    named: str | None = args.operation_id
+    # The ID is checked before it can become part of a path; one that cannot names no job and only ever fails to match the holder.
+    if named is not None and named not in {".", ".."} and is_safe_operation_id(named):
+        operation = _accepted_operation(case_dir, named)
+        if operation in JOB_OPERATIONS:
+            return _cancel_adhoc_job(case_dir=case_dir, case_id=args.case_id, operation_id=named, operation=operation)
     holder = read_lock_holder(case_dir)
     if holder is None:
         msg = f"E_STATE_NOT_RUNNING: case {args.case_id} has no running operation"
+        raise RuntimeError(msg)
+    if named is not None and holder.get("operation_id") != named:
+        msg = f"E_OPERATION_NOT_CURRENT: operation {named!r} is not the operation that holds case {args.case_id}"
         raise RuntimeError(msg)
     # The ID also has to be one a request can be addressed to. A lock carrying an ID
     # that cannot become a file name is as uncancelable as one naming an operation
@@ -1108,8 +1125,55 @@ def cancel_case(args: argparse.Namespace) -> int:
         actor_username=current_actor_username(),
         actor_origin=ACTOR_ORIGIN_CLI,
     )
-    _wait_for_lock_release(case_dir=case_dir, case_id=args.case_id)
+    _wait_for_lock_release(case_dir=case_dir, case_id=args.case_id, operation_id=named)
     print(f"Canceled operation {operation_id} for case '{args.case_id}'.")
+    return 0
+
+
+def _accepted_operation(case_dir: Path, operation_id: str) -> str | None:
+    try:
+        return accepted_operation_name(read_operation_entries(case_dir, operation_id))
+    except OperationLogUnreadableError as exc:
+        msg = f"E_INTERNAL: the operations log of this case could not be read: {exc}"
+        raise RuntimeError(msg) from exc
+
+
+def _cancel_adhoc_job(*, case_dir: Path, case_id: str, operation_id: str, operation: str) -> int:
+    """Stop one ad-hoc job and wait for its worker, then say how the job ended (7章「アドホックジョブのキャンセル」)."""
+    try:
+        cancel_job(
+            case_dir,
+            case_id=case_id,
+            operation_id=operation_id,
+            operation=operation,
+            actor_username=current_actor_username(),
+            actor_origin=ACTOR_ORIGIN_CLI,
+        )
+    except JobNotRunningError as exc:
+        msg = f"E_STATE_NOT_RUNNING: operation {operation_id!r} is not running; it is {exc.state}"
+        raise RuntimeError(msg) from exc
+    except OperationLogUnreadableError as exc:
+        msg = f"E_INTERNAL: the operations log of this case could not be read: {exc}"
+        raise RuntimeError(msg) from exc
+    deadline = time.monotonic() + CANCEL_WAIT_SECONDS
+    while job_worker_alive(case_dir, operation_id):
+        if time.monotonic() >= deadline:
+            # No `unlock` here: a job holds no run lock.
+            msg = (
+                f"E_STATE_CANCEL_TIMEOUT: operation {operation_id} of case {case_id} did not end within {CANCEL_WAIT_SECONDS:.0f} seconds. "
+                f"The cancellation request stays in effect; check it with 'atoami status --case-id {case_id}'"
+            )
+            raise RuntimeError(msg)
+        time.sleep(_CANCEL_POLL_SECONDS)
+    try:
+        state = ended_job_state(case_dir, operation_id, operation=operation)
+    except (OSError, OperationLogUnreadableError):
+        state = "indeterminate"
+    if state == "canceled":
+        print(f"Canceled operation {operation_id} for case '{case_id}'.")
+        return 0
+    # The request came too late, or the job ignores it from here on (a derivation that began to promote its output).
+    print(f"Operation {operation_id} for case '{case_id}' ended before the cancellation took effect: {state}.")
     return 0
 
 
@@ -1161,15 +1225,17 @@ def _still_held_by(*, case_dir: Path, operation_id: str) -> bool:
     return holder is not None and holder.get("operation_id") == operation_id
 
 
-def _wait_for_lock_release(*, case_dir: Path, case_id: str) -> None:
+def _wait_for_lock_release(*, case_dir: Path, case_id: str, operation_id: str | None) -> None:
     """Wait for the worker to finish cancelling, but never indefinitely.
 
     A lock left behind by a crashed worker is not reclaimed automatically
     (docs/design/07-job-scheduler.md), so waiting on one would never return. The
-    cancellation request itself stays in effect after this gives up.
+    cancellation request itself stays in effect after this gives up. With ``operation_id`` the wait ends as soon as
+    that operation no longer holds the lock; a lock that cannot be read, or that names no usable ``operation_id``,
+    names nobody and is waited on.
     """
     deadline = time.monotonic() + CANCEL_WAIT_SECONDS
-    while (holder := read_lock_holder(case_dir)) is not None:
+    while (holder := read_lock_holder(case_dir)) is not None and not _handed_over(holder, operation_id):
         if time.monotonic() >= deadline:
             msg = (
                 f"E_STATE_CANCEL_TIMEOUT: case {case_id} did not release its lock within {CANCEL_WAIT_SECONDS:.0f} seconds "
@@ -1178,6 +1244,12 @@ def _wait_for_lock_release(*, case_dir: Path, case_id: str) -> None:
             )
             raise RuntimeError(msg)
         time.sleep(_CANCEL_POLL_SECONDS)
+
+
+def _handed_over(holder: dict[str, Any], operation_id: str | None) -> bool:
+    """Whether the lock names another operation than the one waited for; never when the wait is not for one operation."""
+    current = holder.get("operation_id")
+    return operation_id is not None and isinstance(current, str) and is_safe_operation_id(current) and current != operation_id
 
 
 def _log_case_delete_failure(*, case_dir: Path, case_id: str, actor_username: str, operation_id: str, error_text: str) -> None:
@@ -1208,12 +1280,18 @@ def status_case(args: argparse.Namespace) -> int:
         raise FileNotFoundError(msg)
 
     state = load_case_status(case_dir, case_id)
+    listing = list_active_jobs(case_dir)
+    if listing.failure is not None:
+        print(f"warning: active ad-hoc jobs could not be checked: {listing.failure}", file=sys.stderr)
+    for operation_id, reason in listing.unchecked.items():
+        print(f"warning: ad-hoc job {operation_id} could not be checked: {reason}", file=sys.stderr)
     if args.output_format == "json":
-        print_json(state.model_dump(mode="json"))
+        # Not part of CaseStatus: the jobs are what is running now, and status.json never holds them.
+        print_json({**state.model_dump(mode="json"), "adhoc_jobs": [asdict(job) for job in listing.jobs]})
         return 0
 
     manifest = load_case_manifest(case_manifest_path)
-    print(render_case_status(state, manifest, load_runtime_config(args.config)))
+    print(render_case_status(state, manifest, load_runtime_config(args.config), adhoc_jobs=listing.jobs, now=utc_now()))
     return 0
 
 

@@ -20,7 +20,8 @@ from atoami.core import file_stamp, integrity
 from atoami.core.case import ArtifactEntry, Verification, load_case_manifest, verify_artifact_integrity
 from atoami.core.file_stamp import utc_text
 from atoami.core.integrity import integrity_table_path
-from atoami.mcp.operation_status import _Entry, _source_integrity  # noqa: PLC2701 -- the derivation of one field from a record
+from atoami.core.operation_log import OperationEntry
+from atoami.mcp.operation_status import _source_integrity  # noqa: PLC2701 -- the derivation of one field from a record
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
@@ -128,8 +129,8 @@ def test_the_record_is_the_two_fields_every_surface_reports() -> None:
 def test_the_status_of_an_extraction_reads_the_integrity_fields_from_its_finish_record() -> None:
     details = json.dumps({"integrity_status": "reused", "integrity_verified_at": "2026-12-11T09:00:00.000000Z", "derived_artifact_ids": []})
 
-    def entry(text: str | None) -> _Entry:
-        return _Entry("artifact_extract", "success", "2026-12-11T09:30:00Z", HOST, "disk_image-001", None, None, text)
+    def entry(text: str | None) -> OperationEntry:
+        return OperationEntry("artifact_extract", "success", "2026-12-11T09:30:00Z", HOST, "disk_image-001", None, None, text)
 
     assert _source_integrity(entry(details)) == {"integrity_status": "reused", "integrity_verified_at": "2026-12-11T09:00:00.000000Z"}
     assert _source_integrity(entry(None)) is None
