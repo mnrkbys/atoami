@@ -1231,7 +1231,7 @@ def _wait_for_lock_release(*, case_dir: Path, case_id: str, operation_id: str | 
     A lock left behind by a crashed worker is not reclaimed automatically
     (docs/design/07-job-scheduler.md), so waiting on one would never return. The
     cancellation request itself stays in effect after this gives up. With ``operation_id`` the wait ends as soon as
-    that operation no longer holds the lock; a lock that cannot be read, or whose ``operation_id`` is not text,
+    that operation no longer holds the lock; a lock that cannot be read, or that names no usable ``operation_id``,
     names nobody and is waited on.
     """
     deadline = time.monotonic() + CANCEL_WAIT_SECONDS
@@ -1249,7 +1249,7 @@ def _wait_for_lock_release(*, case_dir: Path, case_id: str, operation_id: str | 
 def _handed_over(holder: dict[str, Any], operation_id: str | None) -> bool:
     """Whether the lock names another operation than the one waited for; never when the wait is not for one operation."""
     current = holder.get("operation_id")
-    return operation_id is not None and isinstance(current, str) and current != operation_id
+    return operation_id is not None and isinstance(current, str) and is_safe_operation_id(current) and current != operation_id
 
 
 def _log_case_delete_failure(*, case_dir: Path, case_id: str, actor_username: str, operation_id: str, error_text: str) -> None:

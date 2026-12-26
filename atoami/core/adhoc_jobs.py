@@ -328,14 +328,14 @@ def deciding_end(ends: Sequence[OperationEntry]) -> tuple[Literal["completed", "
 
 
 def job_worker_alive(case_dir: Path, operation_id: str) -> bool:
-    """Whether a worker may still hold the lock of a started job; never waits and creates nothing.
+    """Whether the worker of a job already seen started still holds its lock; never waits and creates nothing.
 
-    True as well while somebody else holds the accept lock: the job cannot be judged then, and a caller with a
-    deadline asks again. A job or a case that is gone has no worker to wait for.
+    Only for waiting on such a job: its lock is taken once and never again, so no accept lock is needed to read it,
+    and somebody else holding the accept lock cannot keep an ended job looking alive. A job or a case that is gone
+    has no worker to wait for.
     """
     try:
-        with file_lock.try_hold_exclusive(accept_lock_path(case_dir), create=False) as held:
-            return not held or not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
+        return not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
     except FileNotFoundError:
         return False
 

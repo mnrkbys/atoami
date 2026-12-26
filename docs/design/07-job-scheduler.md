@@ -550,7 +550,7 @@ Schedulerは、実行の状態を書けない、またはタスクが`E_DISK_FUL
 2. 解析と同じ要求ファイルを作り、操作ログへ`case_cancel`を1件記録する。要求が既にあれば何も足さずに受け付ける
 3. 状態をもう一度確かめ、`running`でなくなっていれば要求を取り下げる（要求はジョブより長く残さない）
 
-`cancel_analysis`はここで応答する。CLIの`cancel`は、ジョブロックが外れるまで待つ。外れた後の状態が`canceled`なら`Canceled operation <operation_id> for case '<case_id>'.`、それ以外（派生のジョブが昇格を始めていて要求が無視された場合等）は`Operation <operation_id> for case '<case_id>' ended before the cancellation took effect: <状態>.`（`completed`・`failed`・`indeterminate`）を表示し、どちらも終了コードは0とする。ロックは外れたが最終状態を読めない場合も`indeterminate`とする。待ちの上限は`run.lock`の解放を待つ場合と同じ300秒で、超えた場合は`E_STATE_CANCEL_TIMEOUT`で終了する。要求は有効なまま残る。ジョブは`run.lock`を持たないため`unlock`は案内せず、`status`で確かめるよう案内する。
+`cancel_analysis`はここで応答する。CLIの`cancel`は、ジョブロックが外れるまで待つ。待つ間は、開始を確認済みのそのジョブのジョブロックだけを、待たずに作らずに確かめる（ロックのファイルが消えていれば終わったものとする）。開始したジョブのジョブロックは取り直されないため受付ロックは要らず、ほかの処理が受付ロックを持っていても、待ちの上限と終了の検出は変わらない。外れた後の状態が`canceled`なら`Canceled operation <operation_id> for case '<case_id>'.`、それ以外（派生のジョブが昇格を始めていて要求が無視された場合等）は`Operation <operation_id> for case '<case_id>' ended before the cancellation took effect: <状態>.`（`completed`・`failed`・`indeterminate`）を表示し、どちらも終了コードは0とする。ロックは外れたが最終状態を読めない場合も`indeterminate`とする。待ちの上限は`run.lock`の解放を待つ場合と同じ300秒で、超えた場合は`E_STATE_CANCEL_TIMEOUT`で終了する。要求は有効なまま残る。ジョブは`run.lock`を持たないため`unlock`は案内せず、`status`で確かめるよう案内する。
 
 ### 部分出力の扱い
 

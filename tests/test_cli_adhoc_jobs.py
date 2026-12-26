@@ -307,28 +307,40 @@ def test_a_job_that_does_not_end_times_out_with_the_request_standing(
     assert cancel_request_path(case_dir, "a-job").is_file()
 
 
-def test_the_wait_keeps_its_deadline_while_another_holds_the_accept_lock(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("ends", [False, True])
+def test_the_wait_is_not_held_up_by_another_holding_the_accept_lock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, ends: bool
 ) -> None:
-    """ACL-006."""
+    """ACL-006: an ended job is seen to have ended, and one that has not still times out."""
     case_dir = _case(tmp_path)
     monkeypatch.setattr(case_commands, "CANCEL_WAIT_SECONDS", 0.05)
+    _job(case_dir, "a-job", started_at=datetime.now(UTC))
+    worker = file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "a-job"))
+    worker.__enter__()
     other = file_lock.exclusive(adhoc_jobs.accept_lock_path(case_dir))
     filed = case_commands.cancel_job
 
     def file_then_contend(*args: object, **kwargs: object) -> str:
         requested_at = filed(*args, **kwargs)
         other.__enter__()
+        if ends:
+            _finish(case_dir, "a-job", result_status="failed", error_code="E_CANCELED_BY_USER")
+            worker.__exit__(None, None, None)
         return requested_at
 
     monkeypatch.setattr(case_commands, "cancel_job", file_then_contend)
-    with _running(case_dir, "a-job"):
-        capsys.readouterr()
-        try:
-            assert _cli(case_dir, "cancel", "--operation-id", "a-job") == 1
-        finally:
-            other.__exit__(None, None, None)
-    assert "E_STATE_CANCEL_TIMEOUT" in capsys.readouterr().err
+    capsys.readouterr()
+    try:
+        assert _cli(case_dir, "cancel", "--operation-id", "a-job") == (0 if ends else 1)
+    finally:
+        other.__exit__(None, None, None)
+        if not ends:
+            worker.__exit__(None, None, None)
+    out, err = capsys.readouterr()
+    if ends:
+        assert out == f"Canceled operation a-job for case '{CASE_ID}'.\n"
+    else:
+        assert "E_STATE_CANCEL_TIMEOUT" in err
 
 
 @pytest.mark.parametrize(
@@ -386,8 +398,9 @@ def test_cancel_by_id_of_the_holder_waits_for_that_operation_only(
     assert capsys.readouterr().out == f"Canceled operation a-run for case '{CASE_ID}'.\n"
 
 
-def test_a_holder_whose_operation_id_is_not_text_is_waited_on(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("damaged", [["a-run"], "", "  ", None])
+def test_a_holder_that_names_no_usable_operation_is_waited_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, damaged: object
 ) -> None:
     """ACL-007: a damaged lock names nobody, so it does not count as handed over."""
     case_dir = _case(tmp_path)
@@ -396,7 +409,7 @@ def test_a_holder_whose_operation_id_is_not_text_is_waited_on(
     lock = run_lock.run_lock_path(case_dir)
 
     def damage() -> None:
-        lock.write_text(json.dumps({"operation_id": ["a-run"]}), encoding="utf-8")
+        lock.write_text(json.dumps({"operation_id": damaged}), encoding="utf-8")
 
     _when_waiting(monkeypatch, damage)
     capsys.readouterr()
