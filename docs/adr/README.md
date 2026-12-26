@@ -287,6 +287,7 @@
 | 0277 | [Keep the Unreadable Value Name Handling After the Upstream Fix](0277-keep-the-unreadable-value-name-handling-after-the-upstream-fix.md)（ADR-0044を補う） |
 | 0278 | [Support Python 3.13 Only](0278-support-python-3-13-only.md)                                                                                          |
 | 0279 | [Run MemProcFS with UTC as Local Time](0279-run-memprocfs-with-utc-as-local-time.md) |
+| 0280 | [End a Task Process When Its Parent Process Dies](0280-end-a-task-process-when-its-parent-dies.md) |
 | 0281 | [Require Hayabusa 4.6 and Keep Its SACL Rules Enabled](0281-require-hayabusa-4-6-and-keep-its-sacl-rules-enabled.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

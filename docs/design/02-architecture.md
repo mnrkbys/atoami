@@ -83,6 +83,7 @@ atoami/
 │   │   ├── adhoc_jobs.py            # アドホックジョブのディレクトリ・ロック・状態・削除（7章「アドホックジョブ」）
 │   │   ├── adhoc_cancel.py          # 実行中のアドホックジョブへの中断要求（`cancel_analysis`とCLIの`cancel --operation-id`で共有。7章「アドホックジョブのキャンセル」）
 │   │   ├── adhoc_launch.py          # アドホックジョブのワーカーの起動と開始の監視、開始しなかったジョブの放棄（`docs/mcp/06-evidence-access.md`「受理の条件」）
+│   │   ├── child_lifetime.py        # タスクの子プロセスを親の寿命に結び付ける。ジョブオブジェクトの定義は`runners/tool_exec.py`と共有する（7章「並列化の方針」、ADR-0280）
 │   │   ├── spawn.py                 # バックグラウンドのワーカーを起動する側の共通部: 操作IDの採番と、コンソールからの切り離し（7章「ワーカーの生存境界」）
 │   │   ├── secrets_file.py          # `run --secrets`・`reanalyze --secrets`の秘密ファイルの読み込み（ADR-0120）
 │   │   ├── browser_decryption.py    # ブラウザ復号素材の構築（7章「ブラウザ復号素材の構築」）

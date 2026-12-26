@@ -27,6 +27,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
+from atoami.core.child_lifetime import PR_SET_PDEATHSIG
 from atoami.core.operation_control import current_operation_canceled
 
 if TYPE_CHECKING:
@@ -39,6 +40,12 @@ _IS_LINUX = sys.platform.startswith("linux")
 
 if _IS_WINDOWS:
     from ctypes import wintypes
+
+    from atoami.core.child_lifetime import (
+        JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JobObjectExtendedLimitInformation,
+    )
 
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
 
@@ -69,51 +76,7 @@ if _IS_WINDOWS:
             ("dwFlags", wintypes.DWORD),
         )
 
-    class _JobObjectBasicLimitInformation(ctypes.Structure):
-        """``JOBOBJECT_BASIC_LIMIT_INFORMATION``; only ``LimitFlags`` is set."""
-
-        _fields_ = (
-            ("PerProcessUserTimeLimit", ctypes.c_int64),
-            ("PerJobUserTimeLimit", ctypes.c_int64),
-            ("LimitFlags", wintypes.DWORD),
-            ("MinimumWorkingSetSize", ctypes.c_size_t),
-            ("MaximumWorkingSetSize", ctypes.c_size_t),
-            ("ActiveProcessLimit", wintypes.DWORD),
-            ("Affinity", ctypes.c_size_t),
-            ("PriorityClass", wintypes.DWORD),
-            ("SchedulingClass", wintypes.DWORD),
-        )
-
-    class _IoCounters(ctypes.Structure):
-        """``IO_COUNTERS``; a member of the extended limit structure, never read."""
-
-        _fields_ = tuple(
-            (name, ctypes.c_uint64)
-            for name in (
-                "ReadOperationCount",
-                "WriteOperationCount",
-                "OtherOperationCount",
-                "ReadTransferCount",
-                "WriteTransferCount",
-                "OtherTransferCount",
-            )
-        )
-
-    class _JobObjectExtendedLimitInformation(ctypes.Structure):
-        """``JOBOBJECT_EXTENDED_LIMIT_INFORMATION``."""
-
-        _fields_ = (
-            ("BasicLimitInformation", _JobObjectBasicLimitInformation),
-            ("IoInfo", _IoCounters),
-            ("ProcessMemoryLimit", ctypes.c_size_t),
-            ("JobMemoryLimit", ctypes.c_size_t),
-            ("PeakProcessMemoryUsed", ctypes.c_size_t),
-            ("PeakJobMemoryUsed", ctypes.c_size_t),
-        )
-
     _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
-    _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
-    _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
     _JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
     _CREATE_SUSPENDED = 0x00000004
     _TH32CS_SNAPTHREAD = 0x00000004
@@ -170,7 +133,6 @@ _STOP_CONFIRM_SECONDS = 5.0
 
 #: Linux: ``prctl(PR_SET_PDEATHSIG, ...)``, resolved here because the child that uses it
 #: runs between ``fork`` and ``exec``, where loading a library is not safe.
-_PR_SET_PDEATHSIG = 1
 _PRCTL: Any = ctypes.CDLL(None, use_errno=True).prctl if _IS_LINUX else None
 
 #: Linux: the ``resource`` module, imported here for the same reason (the forked child sets ``RLIMIT_DATA`` with it).
@@ -225,7 +187,7 @@ def _die_with_parent(parent_pid: int, memory_limit_bytes: int | None = None) -> 
     rlimit_data = _RESOURCE.RLIMIT_DATA if memory_limit_bytes is not None else None
 
     def _bind() -> None:
-        prctl(_PR_SET_PDEATHSIG, sigkill)
+        prctl(PR_SET_PDEATHSIG, sigkill)
         if os.getppid() != parent_pid:
             os._exit(1)
         if setrlimit is not None:
@@ -1300,12 +1262,12 @@ def _kill_on_close(job: int, memory_limit_bytes: int | None = None) -> bool:
     job -- and the tool in it -- ends with the worker.  A refusal is not fatal for the tie to the worker: the job
     still bounds and counts the tree, and only the tie is lost; for a memory limit the caller decides, from the result.
     """
-    limits = _JobObjectExtendedLimitInformation()
-    limits.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    limits = JobObjectExtendedLimitInformation()
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     if memory_limit_bytes is not None:
         limits.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_PROCESS_MEMORY
         limits.ProcessMemoryLimit = memory_limit_bytes
-    return bool(_kernel32.SetInformationJobObject(job, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits)))
+    return bool(_kernel32.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits)))
 
 
 def _release_suspended_tool(process: subprocess.Popen[bytes] | subprocess.Popen[str], tool_name: str) -> None:

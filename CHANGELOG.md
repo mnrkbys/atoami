@@ -15,16 +15,22 @@ When updating from 2026.12.0a3:
 - Run `uv run atoami setup-tools install --tool hayabusa`. AtoAmi now needs Hayabusa 4.6 or
   later, and `event_timeline` analysis fails with an older one.
 
-### Changed
-
-- Hayabusa is pinned to 4.6.0. It is run with `-L`, so the Sigma rules that need file or
-  registry auditing (SACLs), which 4.6.0 leaves off by default, are still used.
-
 ### Added
 
 - `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
   `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
   its conversation no longer needs an MCP client to be stopped.
+
+### Changed
+
+- Hayabusa is pinned to 4.6.0. It is run with `-L`, so the Sigma rules that need file or
+  registry auditing (SACLs), which 4.6.0 leaves off by default, are still used.
+
+### Fixed
+
+- When a `run`, `reanalyze` or their background worker was killed, the process of the task
+  that was running kept going, with its external tool, and could write the same files as the
+  next run. It now ends with its parent, usually within a second.
 
 ## [2026.12.0a3] - 2026-12-25
 
