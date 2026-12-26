@@ -8,6 +8,7 @@ The jobs are written the way acceptance and the worker write them, and a live wo
 from __future__ import annotations
 
 import json
+import shutil
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from atoami.cli import case_commands, main
-from atoami.core import adhoc_jobs, run_lock
+from atoami.core import adhoc_cancel, adhoc_jobs, run_lock
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
 from atoami.core.operation_log import append_operation_accepted, append_operation_entry, read_operation_entries
 from atoami.mcp.errors import ToolFailure
@@ -102,6 +103,19 @@ def _when_waiting(monkeypatch: pytest.MonkeyPatch, action: Callable[[], None]) -
     """Run ``action`` once, at the CLI's first poll of its wait."""
     pending = [action]
     monkeypatch.setattr(case_commands.time, "sleep", lambda _seconds: pending.pop()() if pending else None)
+
+
+def _accepted(case_dir: Path, operation_id: str) -> None:
+    """The record acceptance leaves for a job."""
+    append_operation_accepted(
+        case_dir=case_dir,
+        case_id=CASE_ID,
+        operation_id=operation_id,
+        operation=OPERATION,
+        actor_username="alice",
+        host_id="mem01",
+        artifact_id="mem",
+    )
 
 
 def _cancel_entries(case_dir: Path, operation_id: str) -> list[object]:
@@ -242,6 +256,7 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
     with _running(case_dir, "by-mcp"):
         CANCEL_ANALYSIS_TOOL.handler(context, {"case_id": CASE_ID, "operation_id": "by-mcp"})
     _job(case_dir, "by-cli", age_seconds=120, started_at=datetime.now(UTC))
+    _accepted(case_dir, "by-cli")
     worker = file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "by-cli"))
     worker.__enter__()
 
@@ -269,15 +284,24 @@ def test_cancel_stops_a_running_job_and_leaves_the_run_alone(
     assert not is_cancel_requested(case_dir=case_dir, operation_id="a-run")
 
 
-def test_a_cancel_of_a_job_whose_target_cannot_be_read_records_none(tmp_path: Path) -> None:
-    """A value ``job.json`` does not give is left out of the record rather than made up."""
+def test_a_job_deleted_right_after_the_cancel_request_is_still_recorded_with_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     case_dir = _case(tmp_path)
-    with _running(case_dir, "damaged"):
-        adhoc_jobs.update_job(case_dir, "damaged", host_id=7, artifact_id=None)
-        CANCEL_ANALYSIS_TOOL.handler(make_context(case_dir.parent), {"case_id": CASE_ID, "operation_id": "damaged"})
+    real = adhoc_cancel.request_cancel
 
-    (entry,) = _cancel_entries(case_dir, "damaged")
-    assert (entry.host_id, entry.artifact_id) == (None, None)
+    def request_then_delete(**kwargs: object) -> bool:
+        filed = real(**kwargs)  # type: ignore[arg-type]
+        with adhoc_jobs.accept_lock(case_dir):
+            shutil.rmtree(adhoc_jobs.job_dir(case_dir, "deleted"), ignore_errors=True)
+        return filed
+
+    monkeypatch.setattr(adhoc_cancel, "request_cancel", request_then_delete)
+    _job(case_dir, "deleted", started_at=datetime.now(UTC))
+    _accepted(case_dir, "deleted")
+    with file_lock.exclusive(adhoc_jobs.job_lock_path(case_dir, "deleted")):
+        adhoc_cancel.cancel_job(case_dir, case_id=CASE_ID, operation_id="deleted", operation=OPERATION, actor_username="alice", actor_origin="cli")
+
+    (entry,) = _cancel_entries(case_dir, "deleted")
+    assert (entry.host_id, entry.artifact_id) == ("mem01", "mem")
 
 
 @pytest.mark.parametrize("state", ["completed", "failed", "indeterminate"])

@@ -431,7 +431,7 @@ DBはケース作成時（`create-case` / `POST /case`）にケースディレ�
 
 - **`adhoc_analysis_start` / `adhoc_analysis_finish`は、Volatilityのアドホックジョブの開始と終了を表す。** `host_id`・`artifact_id`を必須とし、記録する者はワーカーである。開始はジョブロックを取った後、終了はジョブロックを外す前に書く（ケース実行ロックに対する`case_run_start`・`case_run_complete`と同じ順序）。終了の`result_status`は完了が`success`、それ以外が`failed`で、キャンセルは`E_CANCELED_BY_USER`（外部ツールの実行中なら`E_CANCELED_DURING_TOOL_RUN`）、タイムアウトは`E_ADHOC_TIMEOUT`を`error_code`とする。`details`に`tool`・`tool_version`・`input_sha256`・`result_count`・`truncated`を記録する。いずれもbest-effortとし、ジョブの受理前の失敗は`operation_aborted`で記録する（受理した側がワーカーの生成失敗・ロック取得前の終了を観測した場合）
 - **`adhoc_derivation_start` / `adhoc_derivation_finish`は、ダンプのジョブの開始と終了を表す。** `adhoc_analysis_start` / `adhoc_analysis_finish`と同じ規則による。上限超過は`E_ADHOC_DUMP_TOO_LARGE`、出力の形の不正は`E_ADHOC_DUMP_OUTPUT_INVALID`、1つも書き出せなかった場合は`E_ADHOC_DUMP_NOTHING_WRITTEN`を`error_code`とする。一部を書き出せずに登録した場合は`result_status=success`のまま`details.dump_failures`を記録し、`get_operation_status`がそこから`W_ADHOC_DUMP_PARTIAL`を導出する。`details`に`tool`・`tool_version`・`input_sha256`・`dump_artifact_id`（登録しなければnull）・`file_count`・`total_bytes`・`dump_failures`（書き出せなかった対象。`docs/mcp/06-evidence-access.md`「書き出せなかった対象」。無ければnull）と、13.1節の採番の記録（採番値・衝突回数・最終決定値）を記録する。`host_id`・`artifact_id`は抽出元の`memory_dir`とする
-- ジョブのキャンセル要求は`case_cancel`で記録する。`host_id`・`artifact_id`はジョブのものとする。`job.json`から読めない値（ファイルが読めない、値が文字列でない）はnullとする
+- ジョブのキャンセル要求は`case_cancel`で記録する。`host_id`・`artifact_id`はジョブのもので、受理記録（`operation_accepted`）の値とする。`job.json`はジョブの終了と削除で、要求の直後にも消えうるためである
 
 ### スキーマ追随規約
 

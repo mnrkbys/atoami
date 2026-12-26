@@ -67,9 +67,8 @@ def cancel_job(  # noqa: PLR0913 -- the job's address and the actor the request 
     if state != "running":
         raise JobNotRunningError(state)
     if request_cancel(case_dir=case_dir, operation_id=operation_id, actor_username=actor_username):
-        job = adhoc_jobs.read_job(case_dir, operation_id)
-        fields = job if isinstance(job, dict) else {}
-        host_id, artifact_id = (value if isinstance(value := fields.get(name), str) else None for name in ("host_id", "artifact_id"))
+        # The target comes from the acceptance record, not job.json: the job can end and be deleted at any moment.
+        accepted = next((e for e in read_operation_entries(case_dir, operation_id) if e.event_type == "operation_accepted"), None)
         record_case_operation(
             case_dir=case_dir,
             case_id=case_id,
@@ -78,8 +77,8 @@ def cancel_job(  # noqa: PLR0913 -- the job's address and the actor the request 
             actor_username=actor_username,
             actor_origin=actor_origin,
             operation_id=operation_id,
-            host_id=host_id,
-            artifact_id=artifact_id,
+            host_id=None if accepted is None else accepted.host_id,
+            artifact_id=None if accepted is None else accepted.artifact_id,
             message="memory job cancellation requested",
         )
         if recorded_job_state(case_dir, operation_id, operation=operation) != "running":

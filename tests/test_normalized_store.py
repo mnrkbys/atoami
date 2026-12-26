@@ -241,3 +241,15 @@ def test_the_flat_merge_holds_one_batch_of_rows_at_the_production_batch_size(tmp
             assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == count
 
     assert peaks[18_000] < peaks[6_000] * 1.5, f"the peak followed the rows: {peaks}"
+
+
+def test_a_pattern_a_store_without_a_provenance_column_fails_and_is_left_as_it_is(tmp_path) -> None:
+    with closing(sqlite3.connect(tmp_path / "normalized.sqlite")) as conn:
+        conn.execute("CREATE TABLE records (id INTEGER PRIMARY KEY, _host_id TEXT, _source TEXT, action TEXT)")
+        conn.execute("INSERT INTO records (_host_id, _source, action) VALUES ('h', 's', 'logon')")
+
+        with pytest.raises(RuntimeError, match=r"^E_NORMALIZED_WRITE_FAILED: .*_artifact_id"):
+            BaseRunner._ensure_records_table(conn.cursor(), "event_timeline")
+
+        assert [str(row[1]) for row in conn.execute("PRAGMA table_info(records)")] == ["id", "_host_id", "_source", "action"]
+        assert conn.execute("SELECT _host_id, _source, action FROM records").fetchall() == [("h", "s", "logon")]
