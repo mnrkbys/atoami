@@ -2220,7 +2220,7 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 - 文字列では`offset`・`text`で、物理アドレスか圧縮ストアの位置には`offset_space`が、圧縮ストアには`store_id`も付く。`offset`で読み直すときは（`search_strings`の`offset_from`・`offset_to`）、圧縮ストアではこの2つも渡す
 - テキストのファイルでは`line`（1始まりの行番号）・`offset`（行の先頭）・`text`である
 - `text`は一致の前後を200文字まで
-- `query`は、ストアの一致では`query_records`の`where`（カラムの`contains`）、文字列の一致では`search_strings`（`path`・`pattern`・`ignore_case: true`と、圧縮ストアでは`offset_space`・`store_id`）、テキストのファイルの一致では`search_strings`（`path`・`pattern`・`ignore_case: true`・その行だけの`offset_from`・`offset_to`）である。圧縮したファイルは`search_strings`が展開して読まないので、`query`を持たない。条件の文字列は、値ではなく`samples`の行で実際に一致した資料の側の文字列を使う（値`Straße`が資料の`Strasse`に当たった場合は`Strasse`。`search_strings`の`-i`はこの2つを同じと扱わない）。その行に呼んだ先の比較で当たり、呼んだ先が受け付ける長さ（3文字以上）だとサーバが確かめられるときだけ付ける。JSONのキーだけの一致や、`contains`を受け付けないカラムの一致は`query`を持たず、`_ref`で行を指す。`query`は境界を見ず、1つのカラムと表記を使うので、返る行は`match_count`より多いことも少ないこともある
+- `query`は、ストアの一致では`query_records`の`where`（カラムの`contains`。`source: all`を付ける）、文字列の一致では`search_strings`（`path`・`pattern`・`ignore_case: true`と、圧縮ストアでは`offset_space`・`store_id`）、テキストのファイルの一致では`search_strings`（`path`・`pattern`・`ignore_case: true`・その行だけの`offset_from`・`offset_to`）である。圧縮したファイルは`search_strings`が展開して読まないので、`query`を持たない。条件の文字列は、値ではなく`samples`の行で実際に一致した資料の側の文字列を使う（値`Straße`が資料の`Strasse`に当たった場合は`Strasse`。`search_strings`の`-i`はこの2つを同じと扱わない）。その行に呼んだ先の比較で当たり、呼んだ先が受け付ける長さ（3文字以上）だとサーバが確かめられるときだけ付ける。JSONのキーだけの一致や、`contains`を受け付けないカラムの一致は`query`を持たず、`_ref`で行を指す。`query`は境界を見ず、1つのカラムと表記を使うので、返る行は`match_count`より多いことも少ないこともある
 
 **上限。** 値の行とソースの行は数を絞らず、すべて返す（値は1,000まで、ソースの行はケースのアーティファクト数と理由の数で決まる）。上限は一致だけに掛ける。一致の数は（値, ソース）ごとに10,000、一致の行は値ごとに500、一致の行の全体で50,000である。全体の上限に当たるときは、値に均等に割り当てる（各値の1件目、2件目の順。値は1,000までなので、各値の最初の一致は必ず残る）。省いた行があれば`truncated: true`とし、値の行の`sources_omitted`に数を示す。
 
