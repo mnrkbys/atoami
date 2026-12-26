@@ -17,7 +17,7 @@ The case run lock records the parent only. An operator who confirms that the par
 **The task process ties itself to the parent in the pool's initializer, so that the kernel ends it when the parent ends.**
 
 - Windows: the parent creates, for each task, a uniquely named job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. The task process opens the existing job, assigns itself to it and closes its own handle. The parent holds the only handle, not inheritable, and closes it after the task process has ended.
-- Linux: the task process sets `prctl(PR_SET_PDEATHSIG, SIGKILL)` and exits if its parent has already changed.
+- Linux: the task process sets `prctl(PR_SET_PDEATHSIG, SIGKILL)` and exits if its parent has already changed or has closed the pipe that reports its end (a dying process closes it a moment before its children are handed to another).
 - A task process whose parent is already gone exits without taking a task.
 - A tie that fails while the parent is alive is logged, and the task runs without it, as for a tool (ADR-0081).
 

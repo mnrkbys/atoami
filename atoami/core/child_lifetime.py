@@ -138,8 +138,9 @@ def _tie_to_parent(job_name: str | None = None) -> None:
         return
     if _IS_LINUX:
         tied = _PRCTL(PR_SET_PDEATHSIG, signal.SIGKILL) == 0
-        # The PID the parent had when it spawned this process: if it ended before the prctl, no signal will ever come.
-        if os.getppid() != parent.pid:
+        # If the parent ended before the prctl, no signal will come. The PID is the one it had when it spawned this process, and a
+        # dying parent closes its pipes a moment before this process is handed to another, so both are asked.
+        if os.getppid() != parent.pid or not parent.is_alive():
             os._exit(1)
     else:
         tied = _join_job(job_name)
