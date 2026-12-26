@@ -327,6 +327,93 @@ def deciding_end(ends: Sequence[OperationEntry]) -> tuple[Literal["completed", "
     return ("canceled", canceled) if canceled is not None else ("failed", ends[-1])
 
 
+def job_worker_alive(case_dir: Path, operation_id: str) -> bool:
+    """Whether a worker still holds the lock of a started job; takes the accept lock and creates nothing.
+
+    A job or a case that is gone has no worker to wait for.
+    """
+    try:
+        with file_lock.exclusive(accept_lock_path(case_dir), create=False):
+            return not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
+    except FileNotFoundError:
+        return False
+
+
+@dataclass(frozen=True)
+class ActiveJob:
+    """One accepted or running job, as ``status`` shows it."""
+
+    operation_id: str
+    operation: str
+    tool: str
+    host_id: str
+    artifact_id: str
+    state: Literal["accepted", "running"]
+    accepted_at: str
+
+
+@dataclass(frozen=True)
+class ActiveJobListing:
+    """What :func:`list_active_jobs` found, and what it could not judge: a whole-case ``failure``, or single ``unchecked`` jobs."""
+
+    jobs: list[ActiveJob] = field(default_factory=list)
+    unchecked: dict[str, str] = field(default_factory=dict)
+    failure: str | None = None
+
+
+def list_active_jobs(case_dir: Path, *, now: datetime | None = None) -> ActiveJobListing:
+    """The active jobs of the case, oldest acceptance first, without creating or writing anything (docs/design/11-entrypoints.md「`status`表示仕様」).
+
+    Judged from ``job.json`` and the job lock only, inside the accept lock. The operation log is not opened, because SQLite
+    may create files beside it even to read it. A case without an accept lock file has never held a job.
+    """
+    found: list[tuple[datetime, ActiveJob]] = []
+    unchecked: dict[str, str] = {}
+    try:
+        with file_lock.exclusive(accept_lock_path(case_dir), create=False):
+            now = utc_now() if now is None else now
+            for name in _job_directories(case_dir):
+                try:
+                    active = _active_job(case_dir, name, now=now)
+                except (KeyError, TypeError, ValueError) as exc:
+                    unchecked[name] = f"job.json is not usable ({type(exc).__name__}: {exc})"
+                    continue
+                if active is not None:
+                    found.append(active)
+    except FileNotFoundError:
+        return ActiveJobListing()
+    except OSError as exc:
+        return ActiveJobListing(failure=str(exc))
+    found.sort(key=lambda item: (item[0], item[1].operation_id))
+    return ActiveJobListing(jobs=[job for _, job in found], unchecked=unchecked)
+
+
+def _active_job(case_dir: Path, operation_id: str, *, now: datetime) -> tuple[datetime, ActiveJob] | None:
+    """One job directory's entry in the listing, or None when it holds no active job. Caller holds the accept lock."""
+    try:
+        job = json.loads(read_text_with_retry(job_json_path(case_dir, operation_id), missing_waits=()))
+    except FileNotFoundError:
+        return None  # what is left of a removal
+    if not isinstance(job, dict):
+        msg = "not an object"
+        raise TypeError(msg)
+    if job.get("finished_at") is not None or job.get("abandoned_at") is not None:
+        return None
+    held = False
+    if job.get("started_at") is not None:
+        with contextlib.suppress(FileNotFoundError):
+            held = not file_lock.try_exclusive(job_lock_path(case_dir, operation_id), create=False)
+    state = job_state(case_dir, operation_id, job, now=now, lock_held=held)
+    if state not in ACTIVE_STATES:
+        return None
+    fields = {name: job[name] for name in ("operation", "tool", "host_id", "artifact_id", "accepted_at")}
+    if not all(isinstance(value, str) for value in fields.values()):
+        msg = "a field is not text"
+        raise TypeError(msg)
+    accepted = ActiveJob(operation_id=operation_id, state="running" if state is JobState.RUNNING else "accepted", **fields)
+    return _parse(accepted.accepted_at), accepted
+
+
 def abandon_job(  # noqa: PLR0913 -- the fields one abandonment needs and the three words its record carries
     case_dir: Path,
     *,

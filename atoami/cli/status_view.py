@@ -12,15 +12,16 @@ Output is deliberately ASCII-only so it survives a cp932 Windows console.
 from __future__ import annotations
 
 import unicodedata
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from atoami.core.store import TaskStatus
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from collections.abc import Sequence
 
     from atoami.config import CapabilityMappingConfig
+    from atoami.core.adhoc_jobs import ActiveJob
     from atoami.core.case import CaseManifest
     from atoami.core.store import CaseStatus, TaskResult
 
@@ -31,6 +32,8 @@ ORPHAN_LEGEND = f"{ORPHAN_MARK} capability is not in the current config.yaml map
 _HEADERS = ("ARTIFACT", "CAPABILITY", "RUNNER", "STATUS", "RECORDS", "TIME")
 #: Columns whose values read better flush right (counts and durations).
 _RIGHT_ALIGNED = frozenset({4, 5})
+_JOB_HEADERS = ("OPERATION ID", "STATE", "HOST", "ARTIFACT", "TOOL", "ACCEPTED", "ELAPSED")
+_JOB_RIGHT_ALIGNED = frozenset({6})
 
 _SECONDS_PER_MINUTE = 60
 _MINUTES_PER_HOUR = 60
@@ -79,11 +82,28 @@ def _format_count(value: int | None) -> str:
     return "-" if value is None else f"{value:,}"
 
 
-def _render_table(rows: list[list[str]]) -> list[str]:
+def _render_table(rows: list[list[str]], headers: tuple[str, ...] = _HEADERS, right_aligned: frozenset[int] = _RIGHT_ALIGNED) -> list[str]:
     """Render header + rows as a two-space separated, column-aligned block."""
-    grid = [list(_HEADERS), *rows]
-    widths = [max(_display_width(row[column]) for row in grid) for column in range(len(_HEADERS))]
-    return ["  " + "  ".join(_pad(cell, widths[column], right=column in _RIGHT_ALIGNED) for column, cell in enumerate(row)).rstrip() for row in grid]
+    grid = [list(headers), *rows]
+    widths = [max(_display_width(row[column]) for row in grid) for column in range(len(headers))]
+    return ["  " + "  ".join(_pad(cell, widths[column], right=column in right_aligned) for column, cell in enumerate(row)).rstrip() for row in grid]
+
+
+def _adhoc_job_section(jobs: Sequence[ActiveJob], case_id: str, now: datetime) -> list[str]:
+    if not jobs:
+        return []
+    rows = []
+    for job in jobs:
+        accepted = datetime.fromisoformat(job.accepted_at)
+        rows.append(
+            [job.operation_id, job.state, job.host_id, job.artifact_id, job.tool, _format_timestamp(accepted), _format_duration(accepted, now)]
+        )
+    return [
+        "",
+        f"Active ad-hoc jobs ({len(jobs)})",
+        *_render_table(rows, _JOB_HEADERS, _JOB_RIGHT_ALIGNED),
+        f"  Stop one with: atoami cancel --case-id {case_id} --operation-id <OPERATION ID>",
+    ]
 
 
 def _host_label(manifest: CaseManifest, host_id: str) -> str:
@@ -229,11 +249,15 @@ def render_case_status(
     status: CaseStatus,
     manifest: CaseManifest,
     mapping: CapabilityMappingConfig,
+    *,
+    adhoc_jobs: Sequence[ActiveJob] = (),
+    now: datetime | None = None,
 ) -> str:
     """Render one case's status as the operator-facing report (docs/design/11-entrypoints.md 11.1)."""
     tables, has_orphan = _progress_tables(status, manifest, mapping)
     lines = [
         *_case_header(status),
+        *(_adhoc_job_section(adhoc_jobs, status.case_id, now or datetime.now(UTC))),
         *tables,
         *(["", ORPHAN_LEGEND] if has_orphan else []),
         *_failure_section(status),

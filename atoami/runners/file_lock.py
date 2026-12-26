@@ -56,9 +56,12 @@ def _release(handle: IO[bytes]) -> None:
 
 
 @contextmanager
-def exclusive(path: Path) -> Iterator[None]:
-    """Hold the lock on ``path`` (created if absent, never removed) for the block; wait for another holder to let go."""
-    with path.open("ab") as handle:
+def exclusive(path: Path, *, create: bool = True) -> Iterator[None]:
+    """Hold the lock on ``path`` (never removed) for the block; wait for another holder to let go.
+
+    ``path`` is created if absent, unless ``create`` is False: then an absent file is ``FileNotFoundError``, for a reader that may leave nothing behind.
+    """
+    with path.open("ab" if create else "r+b") as handle:
         _acquire(handle)
         try:
             yield
@@ -66,8 +69,8 @@ def exclusive(path: Path) -> Iterator[None]:
             _release(handle)
 
 
-def try_exclusive(path: Path) -> bool:
-    """Take the lock on ``path`` (created if absent) without waiting, then release it and close the handle; report whether it was free.
+def try_exclusive(path: Path, *, create: bool = True) -> bool:
+    """Take the lock on ``path`` (created if absent, unless ``create`` is False) without waiting, then release it and close the handle; report whether it was free.
 
     The OS drops this lock the moment its holder dies, however it dies, so one no-wait attempt
     answers "is somebody holding this" and nothing stays behind -- which is how ad-hoc job
@@ -75,7 +78,7 @@ def try_exclusive(path: Path) -> bool:
     The handle closes before returning, so on Windows, where a locked file cannot be deleted,
     a free lock leaves no open handle that would block a later removal.
     """
-    with path.open("ab") as handle:
+    with path.open("ab" if create else "r+b") as handle:
         if not _try_acquire(handle):
             return False
         _release(handle)
