@@ -25,7 +25,28 @@ def test_an_older_release_is_refused_outside_windows(
     assert "5.19.8 or later is required" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(("platform", "version"), [("linux", "5.19.8"), ("linux", "5.20.0"), ("win32", "5.19.4")])
+@pytest.mark.parametrize("version", ["5.19.8rc1", "5.19.8.dev1", "5.19.7+local", "5.19", "unknown"])
+def test_a_version_below_the_minimum_is_refused_however_it_is_written(monkeypatch: pytest.MonkeyPatch, version: str) -> None:
+    """MTZ-001."""
+    _as(monkeypatch, "linux", version)
+
+    refusal = driver.refusal_of_shifted_times()
+
+    assert refusal is not None
+    assert "setup-tools install --tool memprocfs" in refusal
+
+
+@pytest.mark.parametrize(
+    ("platform", "version"),
+    [
+        ("linux", "5.19.8"),
+        ("linux", "5.19.8+local"),
+        ("linux", "5.19.8.post1"),
+        ("linux", "5.19.9rc1"),
+        ("linux", "5.20"),
+        ("win32", "5.19.4"),
+    ],
+)
 def test_a_release_whose_times_are_right_is_not_refused(monkeypatch: pytest.MonkeyPatch, platform: str, version: str) -> None:
     """MTZ-002."""
     _as(monkeypatch, platform, version)
