@@ -72,6 +72,9 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
+#: The first release whose builds for other than Windows convert times as UTC (ADR-0283).
+POSIX_MINIMUM_VERSION = (5, 19, 8)
+
 #: How much of a CSV one ``vfs.read`` asks for. MemProcFS 5.19.4 failed with 16 MiB reads of a 20 MB file (``Vfs.read(): Failed.``).
 CHUNK_BYTES = 1 << 20
 POLL_SECONDS = 1.0
@@ -972,24 +975,31 @@ SUBCOMMANDS = {
 }
 
 
-def use_utc_as_local_time() -> None:
-    """Make the C library's local time UTC, before MemProcFS is loaded (docs/design/08-runner-contract.md「起動」, ADR-0279).
+def refusal_of_shifted_times() -> str | None:
+    """Why this ``memprocfs`` must not analyze here, or ``None`` (docs/design/08-runner-contract.md「起動」, ADR-0283).
 
-    MemProcFS's POSIX ``SystemTimeToFileTime`` converts a UTC time with ``mktime``, which shifts it by the host's time zone. On Windows it
-    uses the Win32 API, and nothing is changed there.
+    Outside Windows, releases before :data:`POSIX_MINIMUM_VERSION` convert times as local ones, so that the host's time zone
+    shifts some of them without any sign in the output (ufrisk/MemProcFS#443).
     """
-    if sys.platform != "win32":
-        os.environ["TZ"] = "UTC0"  # POSIX form: no time zone database is needed
-        time.tzset()
+    found = version("memprocfs")
+    if sys.platform == "win32" or tuple(int(part) for part in found.split(".")[:3]) >= POSIX_MINIMUM_VERSION:
+        return None
+    minimum = ".".join(map(str, POSIX_MINIMUM_VERSION))
+    return (
+        f"MemProcFS {found} shifts times by the host's time zone on this platform; {minimum} or later is required: "
+        "run setup-tools install --tool memprocfs"
+    )
 
 
 def main(argv: list[str]) -> int:
-    use_utc_as_local_time()
     if argv == ["--version"]:
         # The first line is the version, which is how a runner reads it; the second says whether the YARA library is there.
         print(version("memprocfs"))
         print(f"{YARA_LIBRARY_KEY}: {'present' if yara_library_present() else 'absent'}")
         return 0
+    if (refusal := refusal_of_shifted_times()) is not None:
+        print(refusal, file=sys.stderr)
+        return 1
     subcommand = SUBCOMMANDS.get(argv[0]) if argv else None
     if subcommand is not None:
         return subcommand(argv[1:])
