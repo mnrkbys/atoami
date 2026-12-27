@@ -766,12 +766,12 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 
 - 循環で上書きされたログ、自動で退避したログ（`Archive-<チャネル>-<日時>.evtx`）、消去の後の番号がどうなるかには、列の定義は依存しない。退避したファイルは、同じチャネルの別のファイルとして1行になる
 
-読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`status`・`record_count`・`time_min`・`time_max`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`time_reversal_count`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
+読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`time_min`・`time_max`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`time_reversal_count`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
 
 #### 呼び出し側の読み方
 
-1. `query_records`で`event_log_files`を読み、`host_id`と`channel`で絞る（`source`の指定は要らない）。同じチャネルのファイルが複数あれば行が並ぶ
-2. 行が無いとき、空と読まない。`list_evidence_files`の`.evtx`の一覧と`source_file`を突き合わせ、解析の`incomplete_sources`（失敗・キャンセル・未解析）を見る。一覧にあって行が無ければ、未解析か対応不明である
+1. 重要な否定や初回の判断の前に、資料（`artifact_id`）の単位で一度、`event_log_files`を**`channel`の条件を付けずに**`source_file`・`channel`・`channel_from`・`status`の射影で全ページ読み、以後はそれを使い回す。`channel`で絞った結果だけを読むと、複数のチャネルを持つ行（`channel`がnull）と、空・読めない退避ファイルでファイル名から作った名前が`Archive-…`になる行を落とす。同じチャネルの通常のファイルが1件当たると、落としたことに気付けない。対応に疑問があるときだけ`list_evidence_files`の相対パスと突き合わせる（`vss`は除く）。一覧にあって行が無ければ、未解析か対応不明である。`channel`がnullの行の中身は`event_timeline`で確かめる
+2. 解析が完了しているかは、行の有無にかかわらず、`event_log_files`と`event_timeline`（`source`に`EvtxDumpRunner`を明示）の`incomplete_sources`を別々に確かめる。2つは独立に実行されるので、本Capabilityが`read`でも`event_timeline`は未解析になりうる。`incomplete_sources`は失敗とキャンセル等を示すもので、一度も実行していないソースは何も返さない（`docs/mcp/02-query-contract.md`「最後の実行が完了していないソース」）。失敗した実行は、以前の行を残したまま警告になりうる。**空と確定できる根拠は、対象ファイルの行の`status=empty`だけである。** `partial`で出力0件、集計に行が無いこと、警告が無いことは、代わりにならない
 3. 対象期間の件数と直前・直後の時刻は、`event_timeline`を`source`に`EvtxDumpRunner`を明示して`summarize_records`で`channel`ごとに集約する（期間内・`to`までの最大・`from`からの最小の最大3回）。件数0のチャネルは集計に出ないので、本Capabilityの行と突き合わせる
 4. 原行へは`query_records`の`event_timeline`で`source_file`と`record_id`を指定する。`query_records`の既定のソースはHayabusa、集計の既定はEvtxDumpRunner（`config/mcp.yaml`）なので、`source`を明示する
 
