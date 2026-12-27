@@ -297,7 +297,7 @@ EZ Toolsの`<Tool>.zip`は、lockのSHA-256ではなく、展開した実行フ�
 - `tools.dotnet`は、runnableに展開されたrunnerのツールのパスに`.dll`が1つでもある場合に必須とする。欠落は`E_CONFIG_TOOL_DOTNET_REQUIRED`とする（本章「EZ ToolsのLinuxでの実行」）
 - 解決可能なartifactが1件もない場合は`E_NO_SUPPORTED_ARTIFACT`で失敗する
 
-例として、`evtx_dir`を含むcaseで`event_timeline`が`HayabusaRunner`と`EvtxDumpRunner`の両方にrunnable展開された場合、`tools.hayabusa`と`tools.evtx_dump`の両方が必須となる。同じ`evtx_dir`でも`EvtxDumpRunner`が`enabled: false`であれば`tools.evtx_dump`は必須にならない。
+例として、`evtx_dir`を含むcaseで`event_timeline`が`HayabusaRunner`と`EvtxDumpRunner`の両方にrunnable展開された場合、`tools.hayabusa`と`tools.evtx_dump`の両方が必須となる。同じ`evtx_dir`でも、`tools.evtx_dump`を使う`EvtxDumpRunner`と`EvtxLogFilesRunner`（`event_log_files`）がどちらも`enabled: false`であれば、`tools.evtx_dump`は必須にならない。
 
 実装では、CLIがresolverの`runnable`タスクからrunner集合を抽出し、Scheduler dispatch tableの`required_tool_key`を基準に`tool_paths`（`tool key -> path`）を構築して`run_case_schedule()`へ一括で渡す。新規ツール追加時にScheduler APIの引数を増やさず拡張できる。
 

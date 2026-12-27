@@ -32,12 +32,14 @@ Left out. On IR04, channels with 50 or more rows had 47 and 36 quiet periods of 
 
 ### Collect the channel settings (maximum size, retention)
 
-Left out. They would explain why old records are gone, not whether they are.
+Left out. They may help investigate why old records are gone, but do not show whether they are.
 
 ## Consequences
 
 - Each analysis reads the event logs one more time: 1.7 seconds for 101 MB and 126,259 records on IR04.
 - A missing record number is not by itself a gap in time, and the descriptions say so.
+- Record numbers are compared per channel of a file, not per computer name: a renamed computer leaves several names in one log and the numbers continue. Files where two computers share a number are not compared.
+- A first record number above 1 does not tell a cleared log from a wrapped one: `EventRecordID` continued after both kinds of clearing and after wrapping on a `windows-2025` runner. The descriptions and the investigation guide say so.
 
 ## Revisit When
 
