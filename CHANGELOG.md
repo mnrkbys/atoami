@@ -33,6 +33,8 @@ When updating from 2026.12.0a3:
 
 ### Fixed
 
+- When a file the setup lock pins answers HTTP 404, because upstream replaced or removed the
+  release, `setup-tools` now says what to do next.
 - When a `run`, `reanalyze` or their background worker was killed, the process of the task
   that was running kept going, with its external tool, and could write the same files as the
   next run. It now ends with its parent, usually within a second.

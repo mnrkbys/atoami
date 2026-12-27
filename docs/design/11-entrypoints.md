@@ -138,6 +138,7 @@ Active ad-hoc jobs (2)
 - 版はlockで固定されるが、Runnerが前提とする版の下限は変わらない。`HayabusaRunner`はHayabusa 4.6以上を前提とする（8章「Hayabusaの起動（HayabusaRunner）」）。`tools.hayabusa`に4.6より前の版を記録した環境は、lockが4.6以上を指していれば`update --tool hayabusa`で更新できる
 - 固定しないものが3つある。Hayabusaのルールは`update-rules`が常に最新を入れる。RECmdの`--sync`が取得するバッチファイルも固定せず上流に従う（下記「EZ Toolsの導入」）。YARA Forgeの規則は常に最新のリリースを入れる（下記「YARA Forgeの導入」）
 - **取得の失敗は`E_SETUP_DOWNLOAD_FAILED`とする。** `pin`・`install`・`update`・`update-rules`（`yara_forge`）が配布物やメタデータ（GitHubのリリースのAPI、配布物、.NETの`releases.json`）を取得するときの、HTTPのエラー応答・接続の失敗・タイムアウトが対象である。メッセージには取得先のURLと、HTTPの応答であればそのステータスを含め、スタックトレースは出さない。取得したものを書き込む先の容量不足は`E_DISK_FULL`のまま（14.2節「容量不足の判定」）。どちらも下記「冪等性と安全性」のコミット境界の内側で起きるため、lock・配置・`config/tools.yaml`は変わらない
+- **lockが固定した配布物がHTTP 404のときは、次にすることを添える。** 配布元はリリースのファイルを差し替えることがある。AtoAmiを更新してやり直し、直らなければ`setup-tools pin --tool <ツール>`で最新のリリースを固定して入れ直すよう案内する。`pin`で固定する版はAtoAmiが試していない版でありうることと、lockを書き換えるので後でAtoAmiを更新する前にlockを元へ戻すことも示す。`pin`自身の取得と、lockに無い取得（YARA Forge）には添えない
 - **GitHubのAPIの回数制限。** GitHubのAPIを呼ぶのは`pin`と、`yara_forge`の`install`・`update`・`update-rules`だけである。ほかの`install`・`update`はlockのURLから直接取得する。認証のない呼び出しは、IPアドレスごとに1時間あたり60回に制限される。応答が回数制限による拒否（403または429で、`X-RateLimit-Remaining`が`0`）であれば、メッセージに制限が解ける時刻（`X-RateLimit-Reset`をUTCで）と、下記のトークンを設定するよう案内を加える
 - **GitHubのトークン。** 環境変数`ATOAMI_GITHUB_TOKEN`が空でなければ、GitHubのAPIを呼ぶコマンドは`https://api.github.com/`への要求にだけ`Authorization: Bearer <トークン>`を付ける。認証した呼び出しの上限は1時間あたり5,000回である。無ければ認証なしで呼ぶ
   - 配布物の取得と、ほかのホストへの要求には付けない。転送（リダイレクト）で`api.github.com`以外へ向かう場合も付けない
