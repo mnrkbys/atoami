@@ -111,13 +111,13 @@ tools:
       sha256: 9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
   memprocfs:
     windows-x64:
-      version: 5.19.7
-      url: https://github.com/ufrisk/MemProcFS/releases/download/v5.19/MemProcFS_files_and_binaries_v5.19.7-win_x64-20261219.zip
-      sha256: 6009b1d5efba8546ede96c510d3910604541a9b172705015b67cb42b0d176913
+      version: 5.19.8
+      url: https://github.com/ufrisk/MemProcFS/releases/download/v5.19/MemProcFS_files_and_binaries_v5.19.8-win_x64-20261226.zip
+      sha256: e01c165146d4e6f79d83638e06b5090b64255f3b85e938dc158a0b23ff1128f3
     linux-x86_64:
-      version: 5.19.7
-      url: https://github.com/ufrisk/MemProcFS/releases/download/v5.19/MemProcFS_files_and_binaries_v5.19.7-linux_x64-20261219.tar.gz
-      sha256: 4e1c45fd0fe84d445c548849f15bedc947dd39c70c788fd0c7bd28edfd283571
+      version: 5.19.8
+      url: https://github.com/ufrisk/MemProcFS/releases/download/v5.19/MemProcFS_files_and_binaries_v5.19.8-linux_x64-20261226.tar.gz
+      sha256: 6456c4f5bfce391ef26a70228c86a31f7c4892cedf12ed60f8cff873e423c6b4
   eztools:
     RECmd:
       url: https://download.ericzimmermanstools.com/net/RECmd.zip
