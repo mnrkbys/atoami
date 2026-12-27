@@ -271,7 +271,7 @@ class EZToolsSetupHandler(ToolSetupHandler):
             if is_runtime and artifact.sha256 is not None:
                 download_verified(artifact.url, target, expected_sha256=artifact.sha256, tool="eztools")
             else:
-                _download.download_file(artifact.url, target)
+                _download.download_pinned(artifact.url, target, tool="eztools")
                 digests[key] = _download.sha256_of_file(target)
             archives[key] = target
         return archives, digests
