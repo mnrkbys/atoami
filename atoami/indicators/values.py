@@ -157,18 +157,17 @@ def _is_domain(text: str) -> bool:
 
 
 def _is_url(text: str) -> bool:
-    scheme, separator, rest = text.partition("://")
+    scheme, separator, _ = text.partition("://")
     if not separator or _SCHEME.fullmatch(scheme) is None:
         return False
-    if scheme.lower() == "file":
-        return bool(rest.strip("/"))  # a local file has no host
     try:
         parts = urlsplit(text)  # refuses brackets that hold no IPv6 address
         host, _ = parts.hostname, parts.port
     except ValueError:
         return False
     if host is None:
-        return False
+        # A local file has no host, but then it names a path.
+        return scheme.lower() == "file" and not parts.netloc and bool(parts.path.strip("/"))
     return "[" in parts.netloc or _URL_HOST.fullmatch(host) is not None
 
 

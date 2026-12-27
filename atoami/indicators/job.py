@@ -182,8 +182,11 @@ def _search(case_dir: Path, job: dict[str, Any], rg: Path, *, deadline: float, o
                 item.reason = ANALYSIS_RUNNING
         # A file of evidence is also looked at again, from when it was planned: it can be replaced with no record changing.
         replaced = unit.source.kind != "store" and observe(case_dir, unit) != observed
-        if item.reason is None and (replaced or current.get(unit.source.key()) != fingerprint(unit)):
+        # A source read only in part is looked at too: what it did give must still be what is there.
+        if item.reason != ANALYSIS_RUNNING and (replaced or current.get(unit.source.key()) != fingerprint(unit)):
             item.hits.clear()
+            item.hashes.clear()
+            item.rows = 0
             item.reason = CHANGED
         record: dict[str, Any] = {"source": source.to_json(), "file": unit.file, "read": item.read, "reason": item.reason}
         if item.read:

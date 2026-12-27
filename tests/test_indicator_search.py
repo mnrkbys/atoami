@@ -407,7 +407,7 @@ def test_a_host_with_only_archives_has_no_source_that_was_searched(tmp_path: Pat
     assert result["coverage"]["hosts_without_sources"] == 1
 
 
-@pytest.mark.parametrize("content", ["{", '{"pid": 123}'], ids=["damaged", "names-no-operation"])
+@pytest.mark.parametrize("content", ["{", '{"pid": 123}', '{"operation": " "}'], ids=["damaged", "no-operation", "blank-operation"])
 def test_a_run_lock_that_cannot_be_read_refuses_the_search(case: tuple[Any, Path, Path], content: str) -> None:
     context, case_dir, _ = case
     (case_dir / "run.lock").write_text(content, encoding="utf-8")
@@ -500,3 +500,24 @@ def test_a_strings_file_replaced_with_its_size_kept_is_changed(tmp_path: Path, m
     replace_one()
     again = ok(context, "get_adhoc_result", {"case_id": case_dir.name, "operation_id": result["operation_id"]})
     assert again["stale"]["changed"]["count"] == 1
+
+
+def test_a_file_read_in_part_and_then_replaced_gives_no_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    damaged = gzip.compress(b"from 10.0.0.5\n" * 50_000)[:-20]
+    context, case_dir, root = evidence_case(tmp_path, {"a.log.gz": damaged})
+    context = with_rg(context, tmp_path)
+
+    def scan_then_replace(scanner: scan.Scanner, units: list[Unit]) -> list[Scanned]:
+        scanned = _scan_here(scanner, units)
+        assert any(item.hits for item in scanned)
+        (root / "new").write_bytes(damaged)
+        (root / "new").replace(root / "a.log.gz")
+        return scanned
+
+    monkeypatch.setattr(job, "_scan_all", scan_then_replace)
+
+    result = _run_here(context, case_dir, monkeypatch, "10.0.0.5")
+
+    assert _rows(result, "match") == []
+    assert [row["status"] for row in _rows(result, "value")] == ["partial"]
+    assert [row["reason"] for row in _rows(result, "source")] == ["changed"]

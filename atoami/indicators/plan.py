@@ -279,7 +279,7 @@ def _verified(target: EvidenceTarget, files: dict[str, Path], skip: Callable[...
 
 def holder_unknown(holder: dict[str, Any] | None) -> bool:
     """Whether the case is locked by an operation that cannot be told, which may be one that changes what a search reads."""
-    return holder is not None and not isinstance(holder.get("operation"), str)
+    return holder is not None and not (isinstance(operation := holder.get("operation"), str) and operation.strip())
 
 
 def fingerprint(unit: Unit) -> tuple[str, str | None, int]:

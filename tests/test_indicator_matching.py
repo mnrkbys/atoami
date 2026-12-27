@@ -108,13 +108,27 @@ def test_a_domain_is_found_in_its_other_idna_form(value: str, text: str) -> None
     assert _matcher(value, "domain").find(f"get {text} now".casefold())
 
 
-@pytest.mark.parametrize("value", ["http://", "http:///path", "https://user@:80/a", "://evil.example", "http://[", "http://[evil]/", "http://a b/"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://",
+        "http:///path",
+        "https://user@:80/a",
+        "://evil.example",
+        "http://[",
+        "http://[evil]/",
+        "http://a b/",
+        "file://?query",
+        "file://#part",
+        "file:///",
+    ],
+)
 def test_a_url_without_a_scheme_or_a_host_is_refused(value: str) -> None:
     with pytest.raises(IndicatorError):
         interpret([{"value": value, "type": "url"}])
 
 
-@pytest.mark.parametrize("value", ["http://localhost/a", "http://[2001:db8::1]:8080/", "https://u:p@例え.jp/x"])
+@pytest.mark.parametrize("value", ["http://localhost/a", "http://[2001:db8::1]:8080/", "https://u:p@例え.jp/x", "file://server/share/a"])
 def test_a_url_with_a_host_is_accepted(value: str) -> None:
     assert interpret([{"value": value}])[0].type == "url"
 
