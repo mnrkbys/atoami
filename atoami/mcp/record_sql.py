@@ -111,6 +111,12 @@ def _values_contain(cell: Any, needles: tuple[str, ...]) -> int | None:  # noqa:
     return int(any(needle in text for text in _value_texts(str(cell)) for needle in needles))
 
 
+def contains_holds(column: str, cell: str, needle: str) -> bool:
+    """Whether ``where``'s ``contains`` of ``needle`` on ``column`` returns a row whose cell is ``cell``."""
+    matched = _values_contain if column == "details" else _contains
+    return bool(matched(cell, (needle.casefold(),)))
+
+
 @lru_cache(maxsize=8)
 def _unpacked(packed: str) -> tuple[str, ...]:
     """The strings of a text match, which SQL carries as one JSON parameter: one per string would run out of SQLite's parameters."""

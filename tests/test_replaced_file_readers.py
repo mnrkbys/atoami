@@ -89,7 +89,7 @@ def _extract_record(tmp_path: Path) -> tuple[str, Callable[[], object], object]:
     derived = {"artifact_id": "unallocated_strings-001", "sha256": "0" * 64, "files": []}
     _json(tmp_path / "h1" / "extracted" / "disk_image-001" / "extract_manifest.json", {"volumes": [{"derived_artifacts": [derived]}]})
     target = SimpleNamespace(derived_from={"artifact_id": "disk_image-001"}, case_dir=tmp_path, host_id="h1", artifact_id="unallocated_strings-001")
-    return "extract_manifest.json", lambda: search_strings._extract_record(target) is not None, True  # type: ignore[arg-type]
+    return "extract_manifest.json", lambda: search_strings.extract_record(target) is not None, True  # type: ignore[arg-type]
 
 
 _READERS = [_catalog, _coverage, _identity, _status, _job, _meta, _profile, _extract_record]

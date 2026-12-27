@@ -18,6 +18,8 @@ from atoami.cli._common import (
     print_json,
     refuse_unremovable_adhoc_jobs,
     require_confirm,
+    search_results_impact,
+    search_results_note,
 )
 from atoami.core.case import CaseManifest, HostEntry, _next_host_id, require_path_within
 from atoami.core.integrity import delete_host_integrity_tables
@@ -128,7 +130,7 @@ def delete_host(args: argparse.Namespace) -> int:
         # 7章「削除する操作との排他」step 2: an active job under the host refuses the request
         # before the preview, and nothing of a job goes until the confirmation requirement is passed.
         if args.dry_run:
-            refuse_unremovable_adhoc_jobs(
+            searches = refuse_unremovable_adhoc_jobs(
                 case_dir,
                 case_id=args.case_id,
                 actor_username=actor_username,
@@ -143,12 +145,17 @@ def delete_host(args: argparse.Namespace) -> int:
                     "would_delete_count": 1,
                     "would_delete_artifact_count": len(target_host.artifacts),
                     "would_delete_bytes": _directory_size_bytes(case_dir / args.host_id),
+                    **search_results_impact(searches),
                 },
             )
             print_json(preview)
             return 0
 
-        require_confirm(args, operation="deletion")
+        if not args.confirm:
+            searches = refuse_unremovable_adhoc_jobs(
+                case_dir, case_id=args.case_id, actor_username=actor_username, host_id=args.host_id, dry_run=True
+            )
+            require_confirm(args, operation="deletion", note=search_results_note(searches))
 
         refuse_unremovable_adhoc_jobs(
             case_dir,

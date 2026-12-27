@@ -1060,7 +1060,7 @@ warm-upを要件とするのは、解析と同じシンボルとページファ�
   | `E_TOOL_EXEC_FAILED` | ツールの診断を`get_operation_status`で確かめる |
   | `E_CANCELED_BY_USER` | 中断された。要るなら同じ依頼を出し直す |
   | `E_RESOURCE_EXHAUSTED` | 証拠は変わっていない。他の処理が終わってから同じ依頼を出し直す |
-- 受理記録があって結果が削除済み（`delete-adhoc-job`、または対象の削除）なら`E_ADHOC_RESULT_DELETED`、受理記録が無ければ`E_OPERATION_NOT_FOUND`とする。受理記録が`adhoc_analysis`でない`operation_id`は`E_ADHOC_PARAM_INVALID`とする
+- 受理記録があって結果が削除済み（`delete-adhoc-job`、または対象の削除）なら`E_ADHOC_RESULT_DELETED`、受理記録が無ければ`E_OPERATION_NOT_FOUND`とする。受理記録が`adhoc_analysis`か`indicator_search`でない`operation_id`は`E_ADHOC_PARAM_INVALID`とする（`indicator_search`の結果の形は本章「IOCの一括検索」）
 - 結果は`PagedEnvelope`（`docs/mcp/07-tool-catalog.md`「ツール契約マトリクス」）で、`operation_id`・`provenance`・`tool`・`args`・`basis`・`input`・`columns`・`result_count`・`truncated`・`content_trust`をツール固有のトップレベルキーとして持つ。**各行は`_row`（結果全体の中の行の番号、0始まり）を持つ。** 列の名前は前後の`_`を除いて付けるため（10.1節「列の変換規則」。ファイルを対象にするツールの列も`_`で始まらない）、`_row`は列と重ならない。`basis`（本章「根拠の記録」）に渡す`row`はこの値である。`page`は`first_row`（このページの先頭の行の`_row`。項目が無いページでは`null`）を併せて持つ。行は保存した順に返す。`cursor`は結果の中の位置を表す不透明な文字列で（`result.jsonl`は完了後に変わらないため、位置から続きを直接読める）、別の`operation_id`のカーソルは`E_QUERY_CURSOR_INVALID`とする（下記「絞り込みと射影」のカーソルの束縛）
 - `limit`が上限を超える明示指定は`E_QUERY_INVALID_PARAM`
 
@@ -2084,6 +2084,158 @@ Windowsの実行ファイル（PE）とシェルコードを、WindowsのAPIを�
 ジョブで実行するツールは、ツールカタログ（本章「アドホックジョブのツールカタログ」）へ宣言を足して加える。MCPのツール定義は増やさない。足す宣言は本節の共通規約（`normalized.sqlite`へ書かない・`provenance`必須・argvリスト起動・access_log記録）と、対象・引数の許可リストを満たすものに限る。`tool`は列挙値であり、利用者の文字列を実行ファイルの選択や引数の名前に使わない。任意のコマンドを実行する口を作らないためである。
 
 同期の問い合わせ（`query_registry_adhoc`）はジョブへ移さない。数秒で終わる問い合わせを、開始・状態の確認・結果の取得の3回の呼び出しにしないためである（ADR-0164）。LECmd（単一`.lnk`）等の同期の問い合わせは実装していない。
+
+## IOCの一括検索（`start_indicator_search`）
+
+多数の値（IOC）を、ケースの全ホスト・全アーティファクトに対して一度に探し、値ごとに「見つかった」「探したが無かった」「探せる資料が無かった」「一部しか探せなかった」を区別した結果を残す。アドホックジョブの1つで、受理・ロック・状態・キャンセル・保持・結果の取得は、本章の他のジョブと同じ仕組みを使う。判断の経緯はADR-0282。
+
+含めないもの: CIDR等の範囲の指定、外部の脅威情報の取得、危険度の判定、CLIからの開始。
+
+### 値の解釈
+
+`indicators[]`は1〜1000件で、要素は`value`（1,024文字まで）と任意の`type`（`ip`・`domain`・`url`・`hash`・`filename`・`path`・`string`）である。
+
+1. 前後の空白を除く。`type`が`string`・`path`・`filename`でなければ、伏せ字の表記を戻す（`hxxp`→`http`、`[.]`・`(.)`・`{.}`・`[dot]`→`.`、`[:]`→`:`、`[://]`→`://`、`[@]`→`@`）
+2. `type`が無ければ、次の順に決める。`://`を含めば`url`、IPアドレスとして読めれば`ip`、16進の32・40・64文字なら`hash`、`\`か`/`を含めば`path`、末尾の区切りが固定の拡張子の一覧（`exe`・`dll`・`sys`・`ps1`・`zip`等）にあれば`filename`、ホスト名の形で末尾の区切りが英字（か`xn--`）なら`domain`、それ以外は`string`。拡張子と紛れるドメイン（`.zip`・`.sh`等）は`type`で指定する
+3. 正規化する。IPアドレスは標準の表記（IPv4射影アドレスはIPv4、ゾーンは除く）、ドメインは末尾の`.`を除く。`url`はスキームと、構文として読めるホストが要る（`file://`はホストが無くてもパスがあればよい）
+4. 正規化した値が3〜256文字で、タブ・改行・NULを含まないことを確かめる。外れる値、`type`に合わない値があれば、依頼全体を`E_ADHOC_PARAM_INVALID`とし、`details.index`にその位置を返す（値は繰り返さない）
+5. `(type, casefoldした値)`が同じものは1つにまとめ、元の入力を`inputs`に残す
+
+### 一致の規則
+
+大文字小文字は区別しない。比較は`query_records`の`contains`と同じく、値と資料の両方をcasefoldして行う（`Straße`は`STRASSE`に当たる）。Unicodeの正規化（NFC・NFD）はしない。1つの値は次の表記で探す。
+
+- `ip`（IPv4）: ドットで区切った10進の表記と、IPv4射影アドレスの表記（`::ffff:192.0.2.1`は前者に含まれる。`::ffff:c000:201`等の16進の書き方は下の正規表現の走査で拾う）。入力が射影アドレスでもIPv4に正規化するので、同じく両方を探す。先頭の0を持つ表記・10進や16進の整数の表記は探さない。ドット表記の一致がIPv6の表記の末尾にあるとき（直前の16進と`:`の並びを含めてIPv6アドレスとして読める）は、射影アドレスの場合だけ一致とする。`64:ff9b::192.0.2.1`は別のアドレスなので当てない。`192.0.2.1:443`や`src:192.0.2.1`はIPv6として読めないので当たる
+- `ip`（IPv6）: 16進8組のどの書き方も（組の先頭の0の有無、0の組の`::`への省略の位置、末尾2組のドット表記）。候補を正規表現で拾い、アドレスとして読んで同じかを確かめる
+- `domain`: 非ASCIIか`xn--`を含むなら、全部の区切りをUnicodeにした形と、全部をpunycodeにした形も（値の区切りは混在してよい）。変換はcasefoldの前の値を小文字にしてから区切りごとに行う（casefoldは`ß`を`ss`に変え、別の名前のpunycodeになる）
+- `path`: `\`と`/`の両方。ドライブ文字で始まれば、ドライブ文字を除いた`\…`の形も探す（`$MFT`のパスはドライブ文字を持たず、`\??\C:\`や`\Device\…`の表記もあるため）
+
+値の前後の文字で、別の値の一部を除く。ここで「英数字」はASCIIの`[A-Za-z0-9]`で、日本語等に隣り合う一致は除かない。
+
+| `type`     | 直前に許さない                         | 直後に許さない                                   | 例（当てない）                  |
+| ---------- | -------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| `ip`（v4） | 数字、数字と`.`                        | 数字、`.`と数字                                  | `10.0.0.5`と`10.0.0.50`         |
+| `ip`（v6） | 16進の文字、`:`                        | 16進の文字、`:`                                  | `fe80::1`と`fe80::1:2`          |
+| `domain`   | 英数字、`_`、`-`（`.`は許す＝サブドメイン） | 英数字、`_`、`-`、`.`と英数字                    | `example.com`と`notexample.com`・`example.com.evil.net` |
+| `url`      | 英数字                                 | 英数字、`_`、`-`、`~`、`%`、`.`と英数字（`/`・`?`は許す） | `http://a/b`と`http://a/bc`     |
+| `hash`     | 英数字                                 | 英数字                                           |                                 |
+| `filename` | 英数字、`_`、`-`、`.`                  | 英数字、`_`、`-`、`.`と英数字                    | `evil.exe`と`notevil.exe`・`evil.exe.config` |
+| `path`     | ドライブ文字で始まる形だけ英数字       | 英数字、`_`、`-`、`.`と英数字（`\`は許す）        | `C:\a\b`と`C:\a\bc`             |
+| `string`   | 無し（部分一致）                       | 無し                                             |                                 |
+
+`url`の値がホストまでで終わる（`://`の後に`/`・`?`・`#`が無い）場合は、一致の後ろの、次の`/`・`?`・`#`・空白・引用符までに`@`があれば当てない。`http://example.com@evil.example/`のホストは`evil.example`だからである。
+
+値の行の`matching`は、境界を見た（`boundary`）か部分一致（`substring`、`type`が`string`のとき）かを示す。
+
+### 探す範囲
+
+- **正規化ストア**: 全ホスト・全アーティファクト・全Capabilityの、`query_records`が返すカラムのうち数値型でないもの。`_`で始まるカラム（行の出所）は除く。`{`・`[`で始まりJSONとして読める値は、復号してキーと値を対象にする（文字列の中のJSONも繰り返し復号する）。保存されたJSONの文字列のままでは`\`が二重になり、パスを見落とすためである
+- **抽出済みの文字列**: `search_strings`が読む`binary_strings`のTSV（圧縮ストアのTSVを含む）と、`unallocated_strings`の`strings-ascii.tsv`・`strings-utf16le-ascii.tsv`の、文字列の欄
+- **テキストのファイル**: 全ホストの`file_collection`のアーティファクトのうち、テキストのファイルの行（圧縮した1ファイルを含む。下の「テキストのファイルの走査」）。Runnerの無いテキストのログ（IIS・Apache・プロキシ等）は、元のファイルを読むほかに探す方法が無い
+- **探さないもの**: `file_collection`のバイナリとアーカイブ、ほかの型のアーティファクトのファイル（`derived_files`、ダンプ・切り出し、解析の入力を含む）、他のアドホックジョブの結果、抽出していない未確保領域の文字列。整数やバイト列で保存された表記、Base64やURLエンコードの中の値は見つからない
+- **解析・抽出の実行中**: 依頼は受け付ける。解析の書き込みスコープ（`docs/mcp/02-query-contract.md`「書き込みスコープとの交差」）に入るストアとそのTSVは読まずに飛ばす。受理の時点でケース実行ロックを`extract`が持っていれば、その検索は終わりまで、抽出による派生アーティファクトと、それを起点とする連鎖の`derived_files`を読まない（抽出の対象のホストはロックから分からない）。`job.json`に`skips_extraction: true`を残す
+
+### テキストのファイルの走査
+
+対象のファイルの列挙とリンクの扱い、テキストかの判定と符号化、完全性の検証は、`search_strings`と同じものを使う（本章「`search_strings`」「テキストとバイナリの扱い」）。
+
+- **圧縮した1ファイル**: gzip・bzip2・xzは、展開しながら読む。形式は名前ではなく先頭のバイトで決め、外部のコマンドに頼らずPythonの標準ライブラリで展開する。連結したストリームは最後まで読む。詰め物のNULは読み飛ばす（gzipはメンバーの後ろの任意の数、xzはストリームの間と末尾の4の倍数個のStream Padding）。ほかの余り（xzの4の倍数でないNULを含む）は壊れたものとする。展開は1段だけである。テキストかの判定は展開後の先頭8 KiBで行い、判定のために読んだ出力は捨てずにそのまま照合する
+- **アーカイブ**: ZIP・tar・7z・RARは読まない。tarは`ustar`の文字だけでなく、ヘッダの検査和が合うものとする。展開後がtarのもの（`.tar.gz`等）も同じで、先頭のバイトで分ける。中を探すには、`sevenzip.extract`で展開して`search_strings`を使う
+- **上限と失敗**: 展開後の大きさは1ファイル8 GiB、xzの展開に使うメモリは512 MiBで、設定は無い。入力も出力も小分けにして展開し（`zlib.decompressobj`・`bz2.BZ2Decompressor`・`lzma.LZMADecompressor(memlimit=…)`の出力の長さの指定を使う）、上限は出力が膨らむ前に効かせる。上限を超えたもの（xzのメモリを含む）は`decompress_limit`、途中で切れた・壊れたものは`decompress_failed`とする。大きさの上限は、超えた出力のうち上限までは照合する。そこまでに読み終えた行の一致は証拠にある値なので残す。**途切れた最後の行は照合しない**（後ろが無いと、`evil.exe.config`の一部が`evil.exe`に当たるように、境界を決められない）。先頭8 KiBに届く前に失敗した場合は、得た出力がアーカイブの先頭なら`archive`、テキストなら読み終えた行を照合して`decompress_failed`、それ以外も`decompress_failed`とする
+- 判定した符号化で復号し（不正な並びはU+FFFD）、`\n`で区切る（直前の`\r`は行に含めない）。照合の単位は1行で、行は分けずに丸ごと確かめる（`url`の`@`の規則は行の後ろまで見るため）。復号前で64 MiBを超える行は照合せず、そのファイルを`line_too_long`とする（ほかの行は照合する）
+- 行の一致はストアの文字列と同じく扱う。casefoldして`ripgrep`に渡し、候補を復号した元の行で確かめる。非ASCIIの値も見つかる
+- **読み直すための位置**: 一致は`path`、行番号、行の先頭の元のファイルのバイト位置を持つ。圧縮したファイルは展開後の内容の位置で、`offset_space: "decompressed"`を付ける
+- **Runnerが読む型になったとき**: 解析結果で探すファイルは元のファイルでは探さない。同じログを2回数えないためで、いまはRunnerの無い型だけが対象である
+
+### 走査
+
+照合の単位は、ストアでは`query_records`の1行（パターンBでは親と子の組。子の無い親は1行）、TSVとテキストのファイルでは1行である。親のカラムの一致は、その親の全部の行の一致として数える。
+
+- 復号した文字列（セル、JSONのキーと値の1つずつ）を1行ずつ`ripgrep`（`tools.rg`、`--text`）に渡し、行がどの行・カラムのものかはサーバが持つ。1行が1つの文字列なので、セルをまたぐ一致はできない。渡す前に文字列の中のNUL・CR・LFをU+001Fに置き換える。値はNUL・CR・LFを含まないので、置き換えで一致が減ることはない。増えた候補（U+001Fを含む値）は、下の確認で落ちる
+- 走査は2本で、当たった行の和を候補にする。固定文字列（`-F`）はすべての値の表記を探す。正規表現は`ip`の値があるときだけで、IPv6の値ごとの書き方の式と、IPv4の値があれば射影アドレスの16進の形（`ffff:`と16進2組）の式1つである。拾った表記はアドレスとして読み、値と同じかを確かめる
+- ストアの文字列は、casefoldしてから渡し、`-i`は使わない。TSVはそのまま渡して`-i`を使う（ASCIIの文字列だけなので、casefoldした値との`-i`の比較と結果が同じになる）
+- 候補の行だけを、置き換える前の元の文字列（比較はcasefold）で、値と境界の規則により確かめる。一致の有無はこの確認で決まる。抜粋も元の文字列から取る
+- `ripgrep`の終了コードが0（一致あり）と1（一致なし）以外なら、そのソースは走査できなかったものとする（`scan_failed`）。0件とは扱わない
+- ストアとファイルはケース内で並列に読む（プロセス数はCPU数と6の小さい方）
+
+**世代の確認。** ソースごとに`search_strings`と同じ順で観測する。走査がすべて終わった後にソースの一覧と次の値を作り直し、走査の前に採った値と違うか、書き込みスコープに入ったソースは、一致を捨てて飛ばしたものにする（一部だけ読めたソースも同じ）。`_ref`と記録には走査の前に採った値を使うので、残る一致の参照は現在の行を指す。TSVとテキストのファイルは、走査の前に採った大きさ・時刻・inodeとも比べる。
+
+| ソース | 観測するもの |
+| --- | --- |
+| 正規化ストア | 参加ストアの世代指紋（`docs/mcp/02-query-contract.md`「参加ストアの世代指紋」） |
+| `binary_strings`のTSV | そのストアの世代指紋、行の`raw_size`との一致。圧縮ストアのTSVは`store_id`も。TSVの更新時刻・`ctime`・inode・デバイス |
+| `unallocated_strings`のTSV | `case.yaml`の登録の`sha256`と抽出マニフェストの`sha256`の一致（`extract`の途中でないこと）、マニフェストのファイルの`sha256`と大きさ。TSVの更新時刻・`ctime`・inode・デバイス |
+| `file_collection`のファイル | `case.yaml`の登録の`sha256`、ファイルごとの大きさ・更新時刻・`ctime`・inode・デバイス。内容は下記 |
+
+テキストのファイルは、読む前に`search_strings`の完全性の検証で確かめ、合わないファイルは読まない（`integrity_mismatch`）。さらに、照合のために読むバイト（圧縮したファイルは圧縮されたまま）のsha256を読みながら計算し、検証で得た値と違えば、そのファイルの一致を捨てて`changed`とする。検証の後の置換は、大きさと時刻が同じでもここで分かる。途中で展開をやめたファイルも、残りを読んでsha256を確かめる。
+
+### 値ごとの状態
+
+| `status`         | 条件（上から順に当てる）                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `found`          | 1件以上一致した                                                                          |
+| `partial`        | 探すはずの資料の一部を探せなかった                                                       |
+| `not_searchable` | その値を持ちうる資料が1つも無かった                                                      |
+| `not_found`      | それ以外                                                                                 |
+
+- **`not_searchable`**: 走査した行が1つも無い場合。`hash`はさらに、その長さのハッシュが入る場所に値が1つも無い場合も当てる。場所は、SHA-1が`amcache_file_entries.sha1`と`vol_windows_registry_amcache.sha1`、SHA-256が`amcache_file_entries.sha256`・`chromium_cache.body_sha256`・`chromium_cache_storage.body_sha256`・`firefox_cache.data_sha256`で、MD5のカラムは無い。イベントの`details`にある`SHA1=`・`SHA256=`・`MD5=`の形（Sysmon）も場所に数える。`vol_windows_mbrscan`のMD5は起動領域のもので、数えない。ほかの`type`の値はどの文章にも現れうるので、この規則を置かない
+- **`partial`**: 次の理由で探せなかったソースがある場合。`incomplete`（完了していないソース。`docs/mcp/02-query-contract.md`の`incomplete_sources`と同じ判定）、`not_analyzed`（下の「解析の予定」にあって、`_meta.json`の`runners[]`に記録の無いもの）、`analysis_running`・`extraction_running`・`changed`（上の実行中との重なりと世代の確認）、`unreadable`（ストアやTSVやファイルが読めない、TSVが記録と合わない、実行が完了した記録があるのにストアが無い）、`scan_failed`、`integrity_mismatch`、`not_materialized`（`file_collection`の実体が無い。`prune-extracted`した派生を含む）、`decompress_failed`・`decompress_limit`・`line_too_long`。抽出していない未確保領域の文字列と、探さないと決めたもの（`archive`・`binary`・`evidence_files`）は含めない
+- **解析の予定**は、アーティファクトごとに、範囲を絞らない`run`が作るタスク（アーティファクト・Capability・Runnerの組。スケジューラのタスクの組み立てと同じ判定で、いまの設定による）である。`reanalyze --capability`等で一部だけを解析したアーティファクトは、残りの組が`not_analyzed`になる。1つのCapabilityを複数のRunnerが書くストアは、記録のあるRunnerの行を走査し、記録の無いRunnerを`not_analyzed`とする。`file_collection`・`unallocated_strings`・`derived_files`のようにRunnerの無い型には予定が無く、それだけでは`partial`にしない。`unallocated_strings`が探すはずのソースはTSV、`file_collection`はテキストのファイルである
+- `complete`は、探すはずのソースをすべて走査したかである。`found`でも`complete: false`なら、一致は全部ではない。結果に載せる一致の行を省いたかどうか（`truncated`）とは別である
+- 値の行は`notes[]`で根拠の弱さを示す。`not_in_extracted_strings`（探す表記がすべて非ASCIIで、抽出済みの文字列では見つからない）、`sha1_prefix_only`（AmcacheのSHA-1は、大きいファイルでは先頭31,457,280バイトだけから計算される）
+- メモリと未確保領域の文字列はASCIIの文字列だけで切れ目もあるため、0件は弱い根拠である。結果の`coverage.notes[]`に常に示す
+
+### 結果
+
+`get_adhoc_result`で読む行は3種類で、`row_type`で分かる。並びは、値の行（値の入力の順。全件）、ソースの行（ホスト・アーティファクトの順）、一致の行（値の順、その中はホスト・アーティファクト・Capabilityかパス・`offset_space`の順）である。値の行を先に置くので、一致が多くても、どの値の`status`も省かれない。
+
+どの行も次の全部の列を持ち、当てはまらない列は`null`である。`where`と`fields`は他のジョブの結果と同じに使える。
+
+| カラム | 型 | 行 | 内容 |
+| --- | --- | --- | --- |
+| `row_type` | text | すべて | `value`・`source`・`match` |
+| `value`・`value_type` | text | value・match | 正規化した値と、解釈した`type` |
+| `inputs` | json | value | 元の入力（違うものを5件まで） |
+| `inputs_total` | integer | value | まとめた入力の件数 |
+| `matching` | text | value | `boundary`・`substring` |
+| `status` | text | value・source | 値の行は上の4つ。ソースの行は`searched`・`not_searched` |
+| `complete` | boolean | value | 上記 |
+| `notes` | json | value | 上記 |
+| `match_count` | integer | value・match | 一致した行の数。値の行は全ソースの合計（省いた行の分も含む） |
+| `count_capped` | boolean | value・match | 数えるのを打ち切ったか。`match_count`は下限になる |
+| `sources_omitted` | integer | value | 一致の行を省いたソースの数 |
+| `host_id`・`artifact_id` | text | source・match | |
+| `capability`・`path` | text | match | ストアの一致は`capability`、抽出済みの文字列とテキストのファイルの一致は証拠のファイルの`path` |
+| `offset_space` | text | match | `offset`がファイル上の位置でないとき。文字列は`search_strings`と同じ値、圧縮したファイルは`decompressed` |
+| `columns` | json | match | 一致したカラム |
+| `samples` | json | match | 最初の5件（下記） |
+| `query` | json | match | 当たった行へ進むための呼び出し（`tool`と`arguments`） |
+| `reason`・`count`・`names` | text・integer・json | source | 走査できなかった理由、走査した（しなかった）ストア・TSV・ファイルの数、その`capability`か`path`を5件まで |
+
+ソースの行は、アーティファクトごとに、走査したものを1行、走査できなかったものを理由ごとに1行持つ。アーティファクトの無いホストは、`artifact_id`が`null`で`reason`が`no_artifacts`の行を1つ持つ。`reason`は`partial`の理由のほか、`archive`・`binary`（`file_collection`のうち読まないと決めたもの）、`evidence_files`（ほかの型のアーティファクトのファイル）、`strings_not_extracted`である。
+
+**当たった行への戻り方。**
+
+- `samples`の要素は、ストアでは`_ref`・`column`・`text`である。`_ref`は`query_records`が返すものと同じ形（パターンBでは親と子の組。親のカラムの一致は最初の子）で、`input_ref`の`record`にそのまま渡せる
+- 文字列では`offset`・`text`で、物理アドレスか圧縮ストアの位置には`offset_space`が、圧縮ストアには`store_id`も付く。`offset`で読み直すときは（`search_strings`の`offset_from`・`offset_to`）、圧縮ストアではこの2つも渡す
+- テキストのファイルでは`line`（1始まりの行番号）・`offset`（行の先頭）・`text`である
+- `text`は一致の前後を200文字まで
+- `query`は、ストアの一致では`query_records`の`where`（カラムの`contains`。`source: all`を付ける）、文字列の一致では`search_strings`（`path`・`pattern`・`ignore_case: true`と、圧縮ストアでは`offset_space`・`store_id`）、テキストのファイルの一致では`search_strings`（`path`・`pattern`・`ignore_case: true`・その行だけの`offset_from`・`offset_to`）である。圧縮したファイルは`search_strings`が展開して読まないので、`query`を持たない。条件の文字列は、値ではなく`samples`の行で実際に一致した資料の側の文字列を使う（値`Straße`が資料の`Strasse`に当たった場合は`Strasse`。`search_strings`の`-i`はこの2つを同じと扱わない）。その行に呼んだ先の比較で当たり、呼んだ先が受け付ける長さ（3文字以上）だとサーバが確かめられるときだけ付ける。JSONのキーだけの一致や、`contains`を受け付けないカラムの一致は`query`を持たず、`_ref`で行を指す。呼んだ先の長さの上限（`mcp.evidence_access.search.max_pattern_length`）を超える場合も付けない。`query`は境界を見ず、1つのカラムと表記を使うので、返る行は`match_count`より多いことも少ないこともある
+
+**上限。** 値の行とソースの行は数を絞らず、すべて返す（値は1,000まで、ソースの行はケースのアーティファクト数と理由の数で決まる）。上限は一致だけに掛ける。一致の数は（値, ソース）ごとに10,000、一致の行は値ごとに500、一致の行の全体で50,000である。全体の上限に当たるときは、値に均等に割り当てる（各値の1件目、2件目の順。値は1,000までなので、各値の最初の一致は必ず残る）。省いた行があれば`truncated: true`とし、値の行の`sources_omitted`に数を示す。
+
+**結果の共通の形。** `PagedEnvelope`のツール固有のキーは他のジョブと同じで、次の値を持つ。`provenance`は`"adhoc"`、`tool`は`{id: "indicator_search", name: "ripgrep", version}`、`args`は`{indicator_count}`（値は行にあり、ページごとに繰り返さない）、`basis`は空の配列、`input`は`null`、`content_trust`は`"untrusted_evidence"`。`coverage`はケース全体の集計だけを持ち、ホスト数で大きくならない。`complete`、ホストの数、走査できた資料が1つも無いホストの数と`host_id`（20件まで）、走査した・しなかったソースの数、ハッシュの場所にあった値の数（`hash_sources`）、`notes[]`である。ホストごと・資料ごとの内訳はソースの行で読む（`where`の`row_type`と`host_id`で絞れる）。
+
+この結果の行は、`basis`と`input_ref`の`adhoc`には使えない（解析のジョブの結果だけを受け付ける）。抜粋と値は攻撃者が作成した可能性のある証拠のデータで、他の証拠由来の値と同じく扱う（`docs/mcp/07-tool-catalog.md`「証拠由来の値を返すツール」）。
+
+### 受理・実行・記録
+
+- **受理の条件**: `tools.rg`が設定され実行ファイルがある（`E_ADHOC_TOOL_UNAVAILABLE`）。ケース実行ロックがあるのに保持者が読めなければ拒否する（`E_QUERY_LOCK_UNREADABLE`。下の操作かどうかが分からない。受理の後、走査を始める前に読めなくなった場合はジョブが失敗する）。ジョブ受付ロックの内側で見たケース実行ロックの保持者が、`delete-artifact`・`replace-artifact`・`delete-host`・`delete-case`・`prune-extracted`でない（`E_STATE_CONFLICT_RUNNING`）。ケース内に活動中の一括検索が無い（`E_ADHOC_JOB_LIMIT`）。解析・`extract`の実行中でも受け付ける（上の「探す範囲」）
+- **排他**: 活動中の一括検索は、ケースの全アーティファクトを対象にするジョブとして扱う。`delete-artifact`・`replace-artifact`・`delete-host`・`delete-case`・`extract`・`prune-extracted`は、他のアドホックジョブと同じく`E_STATE_CONFLICT_RUNNING`で拒否する。受理する側と削除する側のどちらが先にジョブ受付ロックを取っても、一方が他方を観測する。例外は`skips_extraction`の検索で、`extract`と`prune-extracted`を妨げない（消えうる派生を読まないため）。これがないと、実行中の`extract`のもとで受理した検索が、その`extract`の開始時の確認や公開直前の定義の削除を失敗させる
+- **結果の削除**: 終わった一括検索の結果は、走査したアーティファクトのどれかを削除・差し替えする操作が削除する（`delete-case`はすべて）。抜粋が消した証拠の値を持つためである。`extract`が派生アーティファクトの定義を消す場合（下流の`derived_files`を含む）も同じである。削除の確認・`--dry-run`と`extract`の結果は、消える一括検索の結果の件数を示す。資料の追加と再解析、定義の残る`extract`と`prune-extracted`では削除しない
+- **期限と中断**: 上限時間は1800秒で、設定は無い。期限（`E_ADHOC_TIMEOUT`）と中断（`cancel_analysis`・CLIの`cancel`）は、走査の全ワーカーと`ripgrep`に届ける。子をすべて停止して回収し、一時の出力を消してから、ジョブロックを外す。走査のワーカーは、ソースが1つでも別のプロセスとし、10秒で止まらないものは強制終了する。結果の書き出し中と公開の直前にも確かめる。途中の結果は公開しない。親が死んだときは子も終わる（ADR-0280）
+- **記録**: `job.json`は`tool`を`indicator_search`とし、値（正規化した値と元の入力）と、ソースごとの観測（中身を読んだものは世代の確認の値、走査を終えられなかったものは理由。展開の失敗のように一部だけ読んで一致を残したソースは両方）を持つ。結果の削除と古さの確認は、中身を読んだソースをすべて数える。受理記録の`details.operation`は`indicator_search`で、開始・終了は`indicator_search_start`・`indicator_search_finish`である。参照ログは受理・拒否を`event_type=adhoc_query`（`tool=ripgrep`、`args`は`tool: indicator_search`・値の件数・値の一覧のsha256・受理時の`operation_id`）、結果の取得を`adhoc_result`で記録する。値の本文は`job.json`と結果にだけ残し、操作ログと参照ログに書かない
+- **結果の古さ**: `get_adhoc_result`は、記録と現在のソースを比べ、違いがあれば`W_ADHOC_SEARCH_STALE`と`stale`を返す。`stale`は`added`（記録に無いソース）・`changed`（走査したソースの観測が違う）・`removed`（走査したソースが無い）・`now_available`（飛ばしたソースが読めるようになった）で、それぞれ件数とソースを20件まで持つ。飛ばしたままのソースは数えない。テキストのファイルは内容を読み直さず、登録の`sha256`と上の表の`stat`の値を比べる。Windowsの`ctime`は作成時刻なので、大きさと更新時刻を保ったまま同じファイルを書き換えた場合は`stale`に現れない（その行へ戻る`search_strings`は完全性の検証で拒否する）
 
 ## 上限とタイムアウト
 

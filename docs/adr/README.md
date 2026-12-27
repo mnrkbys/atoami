@@ -289,6 +289,7 @@
 | 0279 | [Run MemProcFS with UTC as Local Time](0279-run-memprocfs-with-utc-as-local-time.md)（Superseded by ADR-0283） |
 | 0280 | [End a Task Process When Its Parent Process Dies](0280-end-a-task-process-when-its-parent-dies.md) |
 | 0281 | [Require Hayabusa 4.6 and Keep Its SACL Rules Enabled](0281-require-hayabusa-4-6-and-keep-its-sacl-rules-enabled.md) |
+| 0282 | [Search Indicators Across a Case as a Background Job](0282-search-indicators-across-a-case-as-a-background-job.md) |
 | 0283 | [Require MemProcFS 5.19.8 Outside Windows Instead of Running It in UTC](0283-require-memprocfs-5-19-8-outside-windows.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

@@ -23,6 +23,8 @@ from atoami.cli._common import (
     print_json,
     require_confirm,
     resolve_scope_refusing_adhoc_jobs,
+    search_results_impact,
+    search_results_note,
 )
 from atoami.core.case import (
     PATH_BASE_CASE_ROOT,
@@ -607,7 +609,7 @@ class _RemovalScope:
             _drop_dump_files(*self.dump_files)
 
 
-def _resolve_scope_refusing_jobs(args: argparse.Namespace, *, case_dir: Path, actor_username: str, dry_run: bool) -> _RemovalScope:
+def _resolve_scope_refusing_jobs(args: argparse.Namespace, *, case_dir: Path, actor_username: str, dry_run: bool) -> tuple[_RemovalScope, int]:
     """The scope of a delete or replace, read in the same job-acceptance interval as the sweep of its jobs (7章「削除する操作との排他」)."""
 
     def resolve() -> tuple[_RemovalScope, list[str]]:
@@ -647,20 +649,22 @@ def delete_artifact(args: argparse.Namespace) -> int:
         # 7章「削除する操作との排他」step 2: an active job refuses the request before the preview,
         # but nothing of a job is removed or abandoned until the confirmation requirement is passed.
         if args.dry_run:
-            scope = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
+            scope, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
             preview = dry_run_preview(
                 action="delete-artifact",
                 case_id=args.case_id,
                 host_id=args.host_id,
                 artifact_id=args.artifact_id,
-                impact=scope.impact("would_delete_count"),
+                impact={**scope.impact("would_delete_count"), **search_results_impact(searches)},
             )
             print_json(preview)
             return 0
 
-        require_confirm(args, operation="deletion")
+        if not args.confirm:
+            _, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
+            require_confirm(args, operation="deletion", note=search_results_note(searches))
 
-        scope = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
+        scope, _ = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
 
         # 4.6節: 解析結果の実削除が成功してから case.yaml を書き換える。定義だけ消して
         # 結果が残ると、同じ artifact_id の再登録時に旧結果が引き継がれる。
@@ -761,22 +765,24 @@ def replace_artifact(args: argparse.Namespace) -> int:
         # The jobs of the replaced artifact answer for the old input, not the new one: same step-2
         # refusal as delete-artifact, and the same rule that nothing goes before confirmation.
         if args.dry_run:
-            scope = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
+            scope, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
             preview = dry_run_preview(
                 action="replace-artifact",
                 case_id=args.case_id,
                 host_id=args.host_id,
                 artifact_id=args.artifact_id,
                 extra={"old_path": str(target_artifact.path), "new_path": str(args.path)},
-                impact=scope.impact("would_update_count"),
+                impact={**scope.impact("would_update_count"), **search_results_impact(searches)},
                 warnings=[link_warning] if (link_warning := _link_warning(new_path, new_image)) else None,
             )
             print_json(preview)
             return 0
 
-        require_confirm(args, operation="replacement")
+        if not args.confirm:
+            _, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
+            require_confirm(args, operation="replacement", note=search_results_note(searches))
 
-        scope = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
+        scope, _ = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
 
         # Update artifact entry with new path and sha256
         target_artifact.path = new_path

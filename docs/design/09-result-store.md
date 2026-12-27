@@ -143,6 +143,8 @@ MCPの`start_adhoc_analysis`・`start_adhoc_derivation`が受理したジョブ�
 | `files/`       | Volatility・ワーカー | 派生のジョブの出力（Volatilityの`-o`、`carve.range`の切り出し）。昇格で`dumped/`へ移す。上限超過・失敗では削除する                                                               |
 | `rows.jsonl`・`dump_manifest.json` | ワーカー | 派生のジョブのツールの行と、それから作るマニフェスト（下記「`dumped/`」）。マニフェストは昇格で`dumped/`へ移す                 |
 
+IOCの一括検索（`operation`が`indicator_search`）の`job.json`は、`tool`が`indicator_search`、`host_id`・`artifact_id`が`null`で、受理時に`skips_extraction`（`extract`の実行中に受理したか）を持ち、`args`に値（正規化した値と元の入力）を、終了時に`sources`（ソースごとの観測。走査しなかったものは理由）と`coverage`を持つ。行は`result.jsonl`に置く。
+
 `accept.lock`はケースのジョブ受付の排他に使う空のファイルで、削除しない。
 
 ## `dumped/`（派生のジョブが書き出した派生証拠）
@@ -410,6 +412,7 @@ DBはケース作成時（`create-case` / `POST /case`）にケースディレ�
   - `scheduler_reconcile`, `runner_cleanup_orphan_sources`
   - `adhoc_analysis_start`, `adhoc_analysis_finish`
   - `adhoc_derivation_start`, `adhoc_derivation_finish`
+  - `indicator_search_start`, `indicator_search_finish`
   - `adhoc_job_delete`
 - `result_status`: `success`, `failed`, `rejected`
 - `actor_origin`: `cli`, `api`, `mcp_stdio`, `mcp_http`（3.6節`ActorOrigin`）
@@ -420,7 +423,7 @@ DBはケース作成時（`create-case` / `POST /case`）にケースディレ�
 - `event_type`が`task_run_start`または`task_run_finish`の場合は`task_id`・`host_id`・`artifact_id`・`capability`・`runner`を必須とする
 - Runnerタスクの結末は`task_run_finish`1種で表し、`result_status`（完了は`success`、失敗は`failed`、実行対象外は`rejected`。実行して対象外と分かった`skipped`も`rejected`）と`error_code`で区別する。結末ごとに`event_type`を分けない（`case_run_complete`と同じ構成）。`_meta.json`により再実行を省略した場合も完了とみなし`success`とする
 - `event_type`が`host_*`の場合は`host_id`、`artifact_*`の場合は`host_id`・`artifact_id`を必須とする
-- **`operation_accepted`は、非同期実行を伴う操作（`run` / `reanalyze` / `extract` / `adhoc_analysis` / `adhoc_derivation`）が`operation_id`を呼び出し元へ返す前に必ず記録する。** `host_id`・`artifact_id`は受理時のスコープに従い、ケース全体なら双方null。この1件だけがbest-effort規約の例外であり、書き込めない場合は操作を受理しない（3.6節）。厳格に扱うのは`operation_id`をハンドルとして呼び出し元へ返す経路（`--background`・MCPの投入系）であり、`E_OPERATION_NOT_ACCEPTED`で失敗させてワーカーを起動しない。フォアグラウンド実行も同じ記録を残すが、ハンドルを返さないため他のイベントと同じくbest-effortとする（書けなければwarningを`case_warnings`へ集約して続行する）。操作の名前（`run` / `reanalyze` / `extract` / `adhoc_analysis` / `adhoc_derivation`）は`details.operation`へ記録する**この記録が`accepted_at`の永続的な出所である。** 受理時刻を`run.lock`だけに持たせると、ロックは完了時に消えるため、完了した操作の受理時刻を後から答えられない
+- **`operation_accepted`は、非同期実行を伴う操作（`run` / `reanalyze` / `extract` / `adhoc_analysis` / `adhoc_derivation` / `indicator_search`）が`operation_id`を呼び出し元へ返す前に必ず記録する。** `host_id`・`artifact_id`は受理時のスコープに従い、ケース全体なら双方null。この1件だけがbest-effort規約の例外であり、書き込めない場合は操作を受理しない（3.6節）。厳格に扱うのは`operation_id`をハンドルとして呼び出し元へ返す経路（`--background`・MCPの投入系）であり、`E_OPERATION_NOT_ACCEPTED`で失敗させてワーカーを起動しない。フォアグラウンド実行も同じ記録を残すが、ハンドルを返さないため他のイベントと同じくbest-effortとする（書けなければwarningを`case_warnings`へ集約して続行する）。操作の名前（`run` / `reanalyze` / `extract` / `adhoc_analysis` / `adhoc_derivation` / `indicator_search`）は`details.operation`へ記録する**この記録が`accepted_at`の永続的な出所である。** 受理時刻を`run.lock`だけに持たせると、ロックは完了時に消えるため、完了した操作の受理時刻を後から答えられない
 - **キャンセルによって終了した実行の`case_run_complete`は`result_status=failed`とし、`error_code`に`E_CANCELED_BY_USER`を記録する。** 終端の種別を`event_type`で分けないため（上記）、キャンセルと通常の失敗を区別できる場所は`error_code`しかない。この区別が無いと、MCPの`get_operation_status`（`docs/mcp/07-tool-catalog.md`）は「中断できたのか失敗したのか」を答えられず、呼び出し側は自分が出した中断要求が効いたことを確認できない
 - `artifact_extract`も同様に、キャンセルで終了した場合は`result_status=failed`と`E_CANCELED_BY_USER`を記録する
 - `artifact_extract`の`details.stages`は、段階名から所要秒（ミリ秒まで）への対応で、走った順に並ぶ。成功・失敗のどちらの終了記録にも付け、失敗では失敗した段階までを持つ。段階の名前と意味は`docs/design/15-disk-image-extraction.md`「抽出元の検証」に従う
@@ -431,6 +434,7 @@ DBはケース作成時（`create-case` / `POST /case`）にケースディレ�
 
 - **`adhoc_analysis_start` / `adhoc_analysis_finish`は、Volatilityのアドホックジョブの開始と終了を表す。** `host_id`・`artifact_id`を必須とし、記録する者はワーカーである。開始はジョブロックを取った後、終了はジョブロックを外す前に書く（ケース実行ロックに対する`case_run_start`・`case_run_complete`と同じ順序）。終了の`result_status`は完了が`success`、それ以外が`failed`で、キャンセルは`E_CANCELED_BY_USER`（外部ツールの実行中なら`E_CANCELED_DURING_TOOL_RUN`）、タイムアウトは`E_ADHOC_TIMEOUT`を`error_code`とする。`details`に`tool`・`tool_version`・`input_sha256`・`result_count`・`truncated`を記録する。いずれもbest-effortとし、ジョブの受理前の失敗は`operation_aborted`で記録する（受理した側がワーカーの生成失敗・ロック取得前の終了を観測した場合）
 - **`adhoc_derivation_start` / `adhoc_derivation_finish`は、ダンプのジョブの開始と終了を表す。** `adhoc_analysis_start` / `adhoc_analysis_finish`と同じ規則による。上限超過は`E_ADHOC_DUMP_TOO_LARGE`、出力の形の不正は`E_ADHOC_DUMP_OUTPUT_INVALID`、1つも書き出せなかった場合は`E_ADHOC_DUMP_NOTHING_WRITTEN`を`error_code`とする。一部を書き出せずに登録した場合は`result_status=success`のまま`details.dump_failures`を記録し、`get_operation_status`がそこから`W_ADHOC_DUMP_PARTIAL`を導出する。`details`に`tool`・`tool_version`・`input_sha256`・`dump_artifact_id`（登録しなければnull）・`file_count`・`total_bytes`・`dump_failures`（書き出せなかった対象。`docs/mcp/06-evidence-access.md`「書き出せなかった対象」。無ければnull）と、13.1節の採番の記録（採番値・衝突回数・最終決定値）を記録する。`host_id`・`artifact_id`は抽出元の`memory_dir`とする
+- **`indicator_search_start` / `indicator_search_finish`は、IOCの一括検索の開始と終了を表す。** `adhoc_analysis_start` / `adhoc_analysis_finish`と同じ規則によるが、`host_id`・`artifact_id`はnullである。`details`に`tool_version`・値の件数・`result_count`・`truncated`を記録し、値は記録しない
 - ジョブのキャンセル要求は`case_cancel`で記録する。`host_id`・`artifact_id`はジョブのもので、受理記録（`operation_accepted`）の値とする。取り消し要求を作る前の状態の確認で読む。`job.json`はジョブの終了と削除で、要求の直後にも消えうるためである
 
 ### スキーマ追随規約

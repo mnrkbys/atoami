@@ -25,6 +25,7 @@ from atoami.core.adhoc_jobs import (
     accept_lock,
     create_job,
     find_active_jobs,
+    is_search,
     job_dir,
     purge_expired_jobs,
     read_job,
@@ -612,7 +613,7 @@ def accept_job(context: McpContext, arguments: dict[str, Any], kind: JobKind) ->
                 accepted_extra = {**(accepted_extra or {}), "input_ref": stored_ref}
             operation_id = new_operation_id()
             kind.require_launchable(context, arguments, prepared, job_dir(case_dir, operation_id))
-            active = find_active_jobs(case_dir, include=lambda job: is_file_job(job) == (kind.unit is InputUnit.FILE))
+            active = find_active_jobs(case_dir, include=lambda job: not is_search(job) and is_file_job(job) == (kind.unit is InputUnit.FILE))
             if len(active) >= limits.max_concurrent:
                 raise ToolFailure(
                     error_code="E_ADHOC_JOB_LIMIT",

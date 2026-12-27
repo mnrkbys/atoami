@@ -19,6 +19,11 @@ When updating from 2026.12.0a3:
 
 ### Added
 
+- The MCP tool `start_indicator_search` looks for up to 1,000 indicators (IP addresses,
+  domains, URLs, hashes, file names, paths and other strings) across every host of a case: the
+  normalized results, the extracted strings and the text files of file collections, gzip,
+  bzip2 and xz ones included. Each value is answered as found, not found, not searchable or
+  partial, and the result says which sources were not searched and why.
 - `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
   `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
   its conversation no longer needs an MCP client to be stopped.

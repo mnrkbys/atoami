@@ -40,7 +40,7 @@ from atoami.core.operation_log import (
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from pathlib import Path
 
 ADHOC_DIRNAME = "adhoc"
@@ -74,7 +74,9 @@ class JobState(StrEnum):
 ACTIVE_STATES = frozenset({JobState.PENDING, JobState.RUNNING})
 
 #: The acceptance record's ``details.operation`` of a job.
-JOB_OPERATIONS = ("adhoc_analysis", "adhoc_derivation")
+#: A search of the whole case for indicators (docs/mcp/06「IOCの一括検索」): a job without a host or an artifact of its own.
+SEARCH_OPERATION = "indicator_search"
+JOB_OPERATIONS = ("adhoc_analysis", "adhoc_derivation", SEARCH_OPERATION)
 
 
 class WorkerStart(StrEnum):
@@ -96,10 +98,12 @@ class MemoryPluginStatus:
 @dataclass(frozen=True)
 class JobPurgeResult:
     """Why a target purge did not clear the field: ``active`` blocks the caller's operation,
-    ``undeleted`` is an expired or finished directory that would not go and stays for the next occasion."""
+    ``undeleted`` is an expired or finished directory that would not go and stays for the next occasion.
+    ``searches`` are the indicator searches with a result that the purge takes with it (or, on a dry run, would)."""
 
     active: list[str] = field(default_factory=list)
     undeleted: list[str] = field(default_factory=list)
+    searches: list[str] = field(default_factory=list)
 
 
 def adhoc_dir(case_dir: Path) -> Path:
@@ -170,8 +174,8 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
     case_dir: Path,
     *,
     operation_id: str,
-    host_id: str,
-    artifact_id: str,
+    host_id: str | None,
+    artifact_id: str | None,
     operation: str,
     tool: str,
     args: dict[str, Any],
@@ -186,6 +190,7 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
     max_output_files: int | None = None,
     emulation_seconds: int | None = None,
     max_report_bytes: int | None = None,
+    extra: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Create the job directory and ``job.json`` with the fields acceptance stores; caller holds the accept lock.
@@ -204,6 +209,7 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
     ``max_output_bytes``, ``max_memory_mb`` and ``max_output_files`` are given for a ``cyberchef.bake`` job only: the bounds of ``mcp.adhoc.cyberchef`` it runs
     under, which the detached worker cannot read from the server's configuration. A ``speakeasy.emulate`` job also gets ``max_memory_mb``
     and the two it alone has: ``emulation_seconds`` (the emulator's own limit) and ``max_report_bytes``.
+    ``extra`` is what only an indicator search keeps: the tasks expected of the case and ``skips_extraction``.
     """
     job: dict[str, Any] = {
         "operation_id": operation_id,
@@ -229,6 +235,7 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
         "max_report_bytes": max_report_bytes,
     }
     job.update({name: value for name, value in optional.items() if value is not None})
+    job.update(extra or {})
     job_dir(case_dir, operation_id).mkdir()
     atomic_write_json(job_json_path(case_dir, operation_id), job)
     return job
@@ -347,8 +354,9 @@ class ActiveJob:
     operation_id: str
     operation: str
     tool: str
-    host_id: str
-    artifact_id: str
+    #: Both ``None`` for an indicator search, which is of the whole case.
+    host_id: str | None
+    artifact_id: str | None
     state: Literal["accepted", "running"]
     accepted_at: str
 
@@ -412,7 +420,8 @@ def _active_job(case_dir: Path, operation_id: str, *, now: datetime) -> tuple[da
     if state not in ACTIVE_STATES:
         return None
     fields = {name: job[name] for name in ("operation", "tool", "host_id", "artifact_id", "accepted_at")}
-    if not all(isinstance(value, str) for value in fields.values()):
+    nameless = ("host_id", "artifact_id") if fields["operation"] == SEARCH_OPERATION else ()
+    if not all(value is None if name in nameless else isinstance(value, str) for name, value in fields.items()):
         msg = "a field is not text"
         raise TypeError(msg)
     accepted = ActiveJob(operation_id=operation_id, state="running" if state is JobState.RUNNING else "accepted", **fields)
@@ -492,7 +501,25 @@ def _job_directories(case_dir: Path) -> list[str]:
     return sorted(entry.name for entry in base.iterdir() if entry.is_dir() and is_safe_operation_id(entry.name))
 
 
+def is_search(job: Mapping[str, Any]) -> bool:
+    return job.get("operation") == SEARCH_OPERATION
+
+
+def _search_in_scope(job: dict[str, Any], host_id: str | None, artifact_ids: Collection[str] | None) -> bool:
+    """A search that may still run reads the whole case; one that ended is of the sources it read (06章「結果の削除」)."""
+    if (host_id is None and artifact_ids is None) or (job.get("finished_at") is None and job.get("abandoned_at") is None):
+        return True
+    return any(
+        record.get("read")
+        and (host_id is None or record["source"].get("host_id") == host_id)
+        and (artifact_ids is None or record["source"].get("artifact_id") in artifact_ids)
+        for record in job.get("sources") or []
+    )
+
+
 def _in_scope(job: dict[str, Any], host_id: str | None, artifact_ids: Collection[str] | None) -> bool:
+    if is_search(job):
+        return _search_in_scope(job, host_id, artifact_ids)
     if artifact_ids is not None:
         return job.get("artifact_id") in artifact_ids and (host_id is None or job.get("host_id") == host_id)
     return host_id is None or job.get("host_id") == host_id
@@ -559,6 +586,7 @@ def purge_target_jobs(  # noqa: PLR0913 -- the scope and dry-run switch the dele
     artifact_id: str | None = None,
     artifact_ids: Collection[str] | None = None,
     dry_run: bool = False,
+    extraction: bool = False,
     now: datetime | None = None,
 ) -> JobPurgeResult:
     """Step 2 of docs/design/07-job-scheduler.md「削除する操作との排他」for one target. Caller holds the accept lock.
@@ -570,12 +598,15 @@ def purge_target_jobs(  # noqa: PLR0913 -- the scope and dry-run switch the dele
     would not go is reported undeleted without failing the purge. ``dry_run`` only reports.
     ``artifact_id`` and ``artifact_ids`` together name the artifacts whose jobs are in scope: the target and the artifacts
     that go with it (the extractions of a deleted image, the dumps of a deleted memory image).
+    ``extraction`` says the caller is ``extract``: a search accepted while one was running (``skips_extraction``) reads nothing it can
+    remove, and does not stand in its way while active.
     A leftover directory without a readable ``job.json`` belongs to no host and no artifact, so
     a scoped purge leaves it to a whole-case one.
     """
     scoped = None if artifact_id is None and artifact_ids is None else {*([artifact_id] if artifact_id is not None else []), *(artifact_ids or ())}
     active: list[str] = []
     removable: list[str] = []
+    searches: list[str] = []
     for name in _job_directories(case_dir):
         job = read_job(case_dir, name)
         if job is None and (host_id is not None or scoped is not None):
@@ -583,15 +614,18 @@ def purge_target_jobs(  # noqa: PLR0913 -- the scope and dry-run switch the dele
         if job is not None and not _in_scope(job, host_id, scoped):
             continue
         if job is not None and job_state(case_dir, name, job, now=now) in ACTIVE_STATES:
-            active.append(name)
-        else:
-            removable.append(name)
+            if not (extraction and job.get("skips_extraction")):
+                active.append(name)
+            continue
+        removable.append(name)
+        if job is not None and is_search(job) and result_jsonl_path(case_dir, name).is_file():
+            searches.append(name)
     if active or dry_run:
-        return JobPurgeResult(active=active)
+        return JobPurgeResult(active=active, searches=[] if active else searches)
     undeleted = [
         name for name in removable if not delete_job_dir(case_dir, case_id=case_id, operation_id=name, actor_username=actor_username, now=now)
     ]
-    return JobPurgeResult(undeleted=undeleted)
+    return JobPurgeResult(undeleted=undeleted, searches=[name for name in searches if name not in undeleted])
 
 
 @dataclass(frozen=True)

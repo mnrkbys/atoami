@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from atoami.atomic_io import atomic_write_json, utc_now_z
-from atoami.core.adhoc_jobs import accept_lock, accept_lock_path, find_active_jobs, purge_target_jobs
+from atoami.core.adhoc_jobs import accept_lock, accept_lock_path, find_active_jobs, is_search, purge_target_jobs
 from atoami.core.case import (
     AUDIT_ARCHIVE_DIR_NAME,
     WITHDRAWN_DIR_PREFIX,
@@ -158,14 +158,14 @@ def dry_run_preview(  # noqa: PLR0913 -- one parameter per element the response 
     return preview
 
 
-def require_confirm(args: argparse.Namespace, *, operation: str) -> None:
+def require_confirm(args: argparse.Namespace, *, operation: str, note: str = "") -> None:
     """Refuse an irreversible change that was not confirmed (4.4〜4.6節).
 
     ``--dry-run`` returns before reaching this; running without it has to be
     acknowledged, because the results being replaced cannot be recovered.
     """
     if not args.confirm:
-        msg = f"E_INPUT_CONFIRM_REQUIRED: --confirm is required for actual {operation}"
+        msg = f"E_INPUT_CONFIRM_REQUIRED: --confirm is required for actual {operation}{note}"
         raise RuntimeError(msg)
 
 
@@ -183,7 +183,7 @@ def refuse_unremovable_adhoc_jobs(  # noqa: PLR0913 -- one parameter per element
     artifact_id: str | None = None,
     artifact_ids: Collection[str] | None = None,
     dry_run: bool = False,
-) -> None:
+) -> int:
     """Sweep the ad-hoc jobs the target leaves behind, or refuse the operation (docs/design/07-job-scheduler.md「削除する操作との排他」).
 
     The caller holds the case lock; this takes the job-acceptance lock only for the duration
@@ -198,6 +198,8 @@ def refuse_unremovable_adhoc_jobs(  # noqa: PLR0913 -- one parameter per element
     The real sweep (``dry_run=False``) is called only after the command's ``--confirm``
     requirement passed: a request refused for want of confirmation must neither lose a
     finished job's results nor write a job's abandonment.
+
+    Returns how many indicator search results go (or, on a dry run, would go) with the target.
     """
     with accept_lock(case_dir):
         result = purge_target_jobs(
@@ -213,6 +215,7 @@ def refuse_unremovable_adhoc_jobs(  # noqa: PLR0913 -- one parameter per element
         blocking = sorted(set(result.active + result.undeleted))
         msg = f"E_STATE_CONFLICT_RUNNING: case {case_id} has ad-hoc job(s) that cannot be removed: {', '.join(blocking)}"
         raise RuntimeError(msg)
+    return len(result.searches)
 
 
 def resolve_scope_refusing_adhoc_jobs[T](  # noqa: PLR0913 -- one parameter per element the step-2 sweep needs
@@ -224,21 +227,22 @@ def resolve_scope_refusing_adhoc_jobs[T](  # noqa: PLR0913 -- one parameter per 
     artifact_id: str,
     resolve: Callable[[], tuple[T, Collection[str]]],
     dry_run: bool = False,
-) -> T:
+) -> tuple[T, int]:
     """Resolve what a deletion takes down and sweep its jobs in the one job-acceptance interval, or refuse the operation.
 
     ``resolve`` reads ``case.yaml`` again and returns the scope with the ``artifact_id``s that go down with the target. An
     accepted job may still finish and promote a ``derived_files`` while the caller was working, so a scope read earlier can
     miss it. Here the jobs of the scope are judged first and the scope is read again afterwards; the scope is returned once a
-    read names the artifacts that were just judged. A job on an artifact of the scope that finished before the judgment has
+    read names the artifacts that were just judged. The second value is what :func:`refuse_unremovable_adhoc_jobs` returns. A job on an artifact of the scope that finished before the judgment has
     promoted before the read, and none can start or be accepted after it (the acceptance lock is held), so the returned scope is complete.
     """
     judged: frozenset[str] | None = None
+    searches: set[str] = set()
     with accept_lock(case_dir):
         while True:
             scope, artifact_ids = resolve()
             if judged is not None and judged == frozenset(artifact_ids):
-                return scope
+                return scope, len(searches)
             judged = frozenset(artifact_ids)
             result = purge_target_jobs(
                 case_dir,
@@ -253,6 +257,16 @@ def resolve_scope_refusing_adhoc_jobs[T](  # noqa: PLR0913 -- one parameter per 
                 blocking = sorted(set(result.active + result.undeleted))
                 msg = f"E_STATE_CONFLICT_RUNNING: case {case_id} has ad-hoc job(s) that cannot be removed: {', '.join(blocking)}"
                 raise RuntimeError(msg)
+            searches.update(result.searches)
+
+
+def search_results_note(count: int) -> str:
+    """What a confirmation says of the indicator search results that go with the target; nothing when none does."""
+    return f"; {count} indicator search result(s) that read it will be deleted" if count else ""
+
+
+def search_results_impact(count: int) -> dict[str, int]:
+    return {"would_delete_indicator_search_count": count} if count else {}
 
 
 def refuse_active_jobs_on_extracted(case_dir: Path, *, case_id: str, host: HostEntry | None) -> None:
@@ -268,7 +282,11 @@ def refuse_active_jobs_on_extracted(case_dir: Path, *, case_id: str, host: HostE
         return
     extracted = extraction_rooted_ids(host)
     with accept_lock(case_dir):
-        active = find_active_jobs(case_dir, host_id=host.host_id, include=lambda job: job.get("artifact_id") in extracted)
+        active = find_active_jobs(
+            case_dir,
+            host_id=host.host_id,
+            include=lambda job: not job.get("skips_extraction") if is_search(job) else job.get("artifact_id") in extracted,
+        )
     if active:
         msg = (
             f"E_STATE_CONFLICT_RUNNING: case {case_id} has ad-hoc job(s) reading extracted files of host {host.host_id}: {', '.join(sorted(active))}"
@@ -276,23 +294,37 @@ def refuse_active_jobs_on_extracted(case_dir: Path, *, case_id: str, host: HostE
         raise RuntimeError(msg)
 
 
-def drop_adhoc_jobs_of(case_dir: Path, *, case_id: str, actor_username: str, host_id: str, artifact_ids: Collection[str]) -> None:
+def count_search_results_of(case_dir: Path, *, case_id: str, actor_username: str, host_id: str, artifact_ids: Collection[str]) -> int:
+    """How many indicator search results :func:`drop_adhoc_jobs_of` would take with these artifacts."""
+    if not artifact_ids or not accept_lock_path(case_dir).exists():
+        return 0
+    with accept_lock(case_dir):
+        result = purge_target_jobs(
+            case_dir, case_id=case_id, actor_username=actor_username, host_id=host_id, artifact_ids=artifact_ids, dry_run=True, extraction=True
+        )
+    return len(result.searches)
+
+
+def drop_adhoc_jobs_of(case_dir: Path, *, case_id: str, actor_username: str, host_id: str, artifact_ids: Collection[str]) -> list[str]:
     """Delete the job directories of artifacts whose definitions an operation is about to remove, or refuse the operation.
 
     The sweep ``delete-artifact`` makes, for an operation that removes definitions as part of its run (``extract``). It runs
     before the removal is published, so a directory that will not go (Windows, a delayed worker's open job lock) refuses the
     operation with ``E_STATE_CONFLICT_RUNNING`` instead of leaving a result for an artifact that is gone. No job can be
     active: the operation holds the case lock, and acceptance refuses a target while it does. A case that never accepted a
-    job has no lock file and must not grow one just to be asked.
+    job has no lock file and must not grow one just to be asked. Returns the indicator searches whose results went with them.
     """
     if not artifact_ids or not accept_lock_path(case_dir).exists():
-        return
+        return []
     with accept_lock(case_dir):
-        result = purge_target_jobs(case_dir, case_id=case_id, actor_username=actor_username, host_id=host_id, artifact_ids=artifact_ids)
+        result = purge_target_jobs(
+            case_dir, case_id=case_id, actor_username=actor_username, host_id=host_id, artifact_ids=artifact_ids, extraction=True
+        )
     if result.active or result.undeleted:
         blocking = sorted(set(result.active + result.undeleted))
         msg = f"E_STATE_CONFLICT_RUNNING: case {case_id} has ad-hoc job(s) that cannot be removed: {', '.join(blocking)}"
         raise RuntimeError(msg)
+    return result.searches
 
 
 # ---------------------------------------------------------------------------

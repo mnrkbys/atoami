@@ -218,7 +218,7 @@ def test_the_callers_deadline_is_checked_for_a_stand_alone_file_that_is_not_read
 
 
 def test_the_search_verifier_keeps_the_pages_deadline_for_a_stand_alone_file_that_is_not_read(tmp_path: Path) -> None:
-    from atoami.mcp.search_strings import _Verifier  # noqa: PLC0415, PLC2701 -- the verifier is the thing under test
+    from atoami.mcp.search_strings import FileVerifier  # noqa: PLC0415, PLC2701 -- the verifier is the thing under test
 
     class _Expired(Exception):  # noqa: N818 -- stands for the search's own expiry, which is not an OSError either
         pass
@@ -233,7 +233,7 @@ def test_the_search_verifier_keeps_the_pages_deadline_for_a_stand_alone_file_tha
 
     target, hive = _single_file_case(tmp_path)
     budget = _Budget()
-    verifier = _Verifier(target, budget)  # type: ignore[arg-type]
+    verifier = FileVerifier(target, budget)  # type: ignore[arg-type]
     assert verifier.check(hive, "") == hashlib.sha256(hive.read_bytes()).hexdigest()
 
     budget.expired = True

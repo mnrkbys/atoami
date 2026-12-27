@@ -15,7 +15,7 @@ from atoami.core.failure import is_out_of_memory, is_retryable
 from atoami.core.integrity import UnreadableInputError, read_checked
 from atoami.mcp import evidence_target
 from atoami.mcp.errors import ToolFailure
-from atoami.runners.memory.adhoc_worker import E_INTERNAL, E_RESOURCE_EXHAUSTED, _classify_failure
+from atoami.runners.memory.adhoc_worker import E_INTERNAL, E_RESOURCE_EXHAUSTED, classify_failure
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, access_entries, evidence_case
 from tests.mcp_harness import error
 
@@ -100,9 +100,9 @@ def test_a_worker_finish_says_the_same_code_for_a_failure_that_names_it_and_for_
     from atoami.mcp.errors import memory_exhausted_failure  # noqa: PLC0415
 
     named = memory_exhausted_failure("memory_dir-001", "Cannot allocate memory")
-    wrapped = _classify_failure(named, tool="windows.vadinfo.VadInfo")
-    raw = _classify_failure(OSError(errno.ENOMEM, "Cannot allocate memory"), tool="windows.vadinfo.VadInfo")
-    unrelated = _classify_failure(OSError(errno.EIO, "Input/output error"), tool="windows.vadinfo.VadInfo")
+    wrapped = classify_failure(named, tool="windows.vadinfo.VadInfo")
+    raw = classify_failure(OSError(errno.ENOMEM, "Cannot allocate memory"), tool="windows.vadinfo.VadInfo")
+    unrelated = classify_failure(OSError(errno.EIO, "Input/output error"), tool="windows.vadinfo.VadInfo")
 
     assert wrapped[0] == raw[0] == E_RESOURCE_EXHAUSTED
     assert wrapped[1].count("E_RESOURCE_EXHAUSTED") == 1  # the evidence read's own message, not wrapped in another
@@ -172,8 +172,8 @@ def test_no_server_path_reaches_the_reason_of_an_out_of_memory_failure(tmp_path:
 
     wrapper = RuntimeError(f"E_TOOL_EXEC_FAILED: could not read {secret}")
     wrapper.__cause__ = OSError(errno.ENOMEM, "Cannot allocate memory", secret)
-    worker_code, worker_text = _classify_failure(wrapper, tool="windows.vadinfo.VadInfo")
-    raw_code, raw_text = _classify_failure(OSError(errno.ENOMEM, "Cannot allocate memory", secret), tool="windows.vadinfo.VadInfo")
+    worker_code, worker_text = classify_failure(wrapper, tool="windows.vadinfo.VadInfo")
+    raw_code, raw_text = classify_failure(OSError(errno.ENOMEM, "Cannot allocate memory", secret), tool="windows.vadinfo.VadInfo")
 
     assert "image.raw" not in mcp_text
     assert str(tmp_path) not in mcp_text
