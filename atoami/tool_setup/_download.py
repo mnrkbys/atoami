@@ -164,8 +164,9 @@ def download_pinned(url: str, target_path: Path, *, tool: str) -> None:
             f"{exc}. The file the lock pins is no longer served; upstream may have replaced or removed the release. "
             "Update AtoAmi and run this command again. If no update fixes it, "
             f"`atoami setup-tools pin --tool {tool}` pins the latest release, which AtoAmi may not have been tested with; "
-            "then install again. `pin` rewrites the lock file (config/setup-tools.lock.yaml), "
-            "so restore that file before updating AtoAmi later."
+            "then install again. If this command was given --setup-lock or --setup-config, give the same ones to both. "
+            "`pin` rewrites that lock file (config/setup-tools.lock.yaml unless --setup-lock names another), "
+            "so restore it before updating AtoAmi later."
         )
         raise RuntimeError(msg) from None
 

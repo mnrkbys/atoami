@@ -36,6 +36,7 @@ def test_a_pinned_file_that_is_gone_says_what_to_do(monkeypatch: pytest.MonkeyPa
     assert message.startswith(f"E_SETUP_DOWNLOAD_FAILED: {URL}: HTTP 404 refused. ")
     assert "Update AtoAmi" in message
     assert "`atoami setup-tools pin --tool memprocfs`" in message
+    assert "--setup-lock or --setup-config" in message
 
 
 @pytest.mark.parametrize("status", [403, 500])
