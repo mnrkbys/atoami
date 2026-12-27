@@ -14,6 +14,8 @@ When updating from 2026.12.0a3:
 
 - Run `uv run atoami setup-tools install --tool hayabusa`. AtoAmi now needs Hayabusa 4.6 or
   later, and `event_timeline` analysis fails with an older one.
+- Run `uv run atoami setup-tools install --tool memprocfs`. On Linux, MemProcFS analysis and
+  scans now need 5.19.8 or later and fail with an older one.
 
 ### Added
 
@@ -30,6 +32,9 @@ When updating from 2026.12.0a3:
 
 - Hayabusa is pinned to 4.6.0. It is run with `-L`, so the Sigma rules that need file or
   registry auditing (SACLs), which 4.6.0 leaves off by default, are still used.
+- MemProcFS is pinned to 5.19.8, which converts times correctly on Linux, so it is no longer
+  run with `TZ=UTC0`. Upstream replaced the 5.19.7 files, so 2026.12.0a3 and earlier can no
+  longer install MemProcFS.
 
 ### Fixed
 

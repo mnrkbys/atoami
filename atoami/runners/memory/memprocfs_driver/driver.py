@@ -60,6 +60,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import struct
 import sys
 import time
@@ -71,6 +72,18 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
+
+#: The first release whose builds for other than Windows convert times as UTC (ADR-0283).
+POSIX_MINIMUM_VERSION = (5, 19, 8)
+#: A whole version as PEP 440 writes it (the venv has no ``packaging``); a string that is not one says nothing about the release.
+VERSION_PATTERN = re.compile(
+    r"v?(?P<release>\d+(?:\.\d+)*)"
+    r"(?P<pre>[._-]?(?:alpha|beta|preview|pre|rc|a|b|c)[._-]?\d*)?"
+    r"(?P<post>-\d+|[._-]?(?:post|rev|r)[._-]?\d*)?"
+    r"(?P<dev>[._-]?dev[._-]?\d*)?"
+    r"(?:\+[a-z0-9]+(?:[._-][a-z0-9]+)*)?",
+    re.IGNORECASE,
+)
 
 #: How much of a CSV one ``vfs.read`` asks for. MemProcFS 5.19.4 failed with 16 MiB reads of a 20 MB file (``Vfs.read(): Failed.``).
 CHUNK_BYTES = 1 << 20
@@ -972,24 +985,44 @@ SUBCOMMANDS = {
 }
 
 
-def use_utc_as_local_time() -> None:
-    """Make the C library's local time UTC, before MemProcFS is loaded (docs/design/08-runner-contract.md「起動」, ADR-0279).
+def _is_at_least_the_minimum(found: str) -> bool:
+    """A pre-release or development release of the minimum itself comes before it."""
+    parts = VERSION_PATTERN.fullmatch(found)
+    if parts is None:
+        return False
+    release = tuple(int(number) for number in parts["release"].split("."))
+    while release and release[-1] == 0:
+        release = release[:-1]
+    if release != POSIX_MINIMUM_VERSION:
+        return release > POSIX_MINIMUM_VERSION
+    return parts["pre"] is None and (parts["dev"] is None or parts["post"] is not None)
 
-    MemProcFS's POSIX ``SystemTimeToFileTime`` converts a UTC time with ``mktime``, which shifts it by the host's time zone. On Windows it
-    uses the Win32 API, and nothing is changed there.
+
+def refusal_of_shifted_times() -> str | None:
+    """Why this ``memprocfs`` must not analyze here, or ``None`` (docs/design/08-runner-contract.md「起動」, ADR-0283).
+
+    Outside Windows, releases before :data:`POSIX_MINIMUM_VERSION` convert times as local ones, so that the host's time zone
+    shifts some of them without any sign in the output (ufrisk/MemProcFS#443).
     """
-    if sys.platform != "win32":
-        os.environ["TZ"] = "UTC0"  # POSIX form: no time zone database is needed
-        time.tzset()
+    found = version("memprocfs")
+    if sys.platform == "win32" or _is_at_least_the_minimum(found):
+        return None
+    minimum = ".".join(map(str, POSIX_MINIMUM_VERSION))
+    return (
+        f"MemProcFS {found} shifts times by the host's time zone on this platform; {minimum} or later is required: "
+        "run setup-tools install --tool memprocfs"
+    )
 
 
 def main(argv: list[str]) -> int:
-    use_utc_as_local_time()
     if argv == ["--version"]:
         # The first line is the version, which is how a runner reads it; the second says whether the YARA library is there.
         print(version("memprocfs"))
         print(f"{YARA_LIBRARY_KEY}: {'present' if yara_library_present() else 'absent'}")
         return 0
+    if (refusal := refusal_of_shifted_times()) is not None:
+        print(refusal, file=sys.stderr)
+        return 1
     subcommand = SUBCOMMANDS.get(argv[0]) if argv else None
     if subcommand is not None:
         return subcommand(argv[1:])
