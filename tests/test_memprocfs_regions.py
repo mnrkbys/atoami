@@ -457,6 +457,7 @@ def test_the_subcommands_are_dispatched_and_open_memprocfs_with_the_arguments_af
 ) -> None:
     opened: list[list[str]] = []
     vmm = _Vmm(_Process(7, "evil.exe", [(START, [_page(1)], "p-rw---", "File ")]))
+    monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.8")
     vmm.close = lambda: None  # type: ignore[attr-defined]
     monkeypatch.setattr(memprocfs_driver, "open_vmm", lambda arguments: opened.append(arguments) or vmm)
 

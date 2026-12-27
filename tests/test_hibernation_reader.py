@@ -51,6 +51,7 @@ _RUNNER = textwrap.dedent(
         LcClose = Function(lambda handle: print(f"close {handle}", file=sys.stderr))
 
     driver.load_leechcore = lambda: Library()
+    driver.version = lambda _name: "5.19.8"
     raise SystemExit(driver.main(["hibernation", *sys.argv[2:]]))
     """
 )

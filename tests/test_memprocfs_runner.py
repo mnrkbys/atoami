@@ -579,6 +579,7 @@ class _FakeVfs:
 def _leechcore_stub(monkeypatch: pytest.MonkeyPatch) -> None:
     """The driver loads LeechCore before it imports ``memprocfs`` (ADR-0210); neither exists outside the MemProcFS venv."""
     monkeypatch.setattr(memprocfs_driver, "load_leechcore", lambda: None)
+    monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.8")
 
 
 def _install_fake_module(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], *, progress: list[str] | None = None) -> list[Any]:
@@ -595,7 +596,6 @@ def _install_fake_module(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes
             self.closed = True
 
     monkeypatch.setitem(sys.modules, "memprocfs", types.SimpleNamespace(Vmm=Vmm))
-    monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.4")
     monkeypatch.setattr(memprocfs_driver, "POLL_SECONDS", 0)
     return created
 
@@ -616,7 +616,7 @@ def test_the_driver_waits_for_forensic_mode_copies_every_csv_in_chunks_and_repor
     assert (tmp_path / "out" / "big.csv").read_bytes() == big
     assert max(created[0].vfs.reads) == 1 << 20, "no read asks for more than 1 MiB"
     assert not (tmp_path / "out" / "sub").exists(), "a directory is not copied"
-    assert json.loads(capsys.readouterr().out) == {"memprocfs_version": "5.19.4", "csv": {"a.csv": 4, "big.csv": len(big)}}
+    assert json.loads(capsys.readouterr().out) == {"memprocfs_version": "5.19.8", "csv": {"a.csv": 4, "big.csv": len(big)}}
 
 
 def test_the_driver_fails_when_a_required_csv_is_missing_and_still_closes_memprocfs(
