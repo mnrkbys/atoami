@@ -75,8 +75,15 @@ if TYPE_CHECKING:
 
 #: The first release whose builds for other than Windows convert times as UTC (ADR-0283).
 POSIX_MINIMUM_VERSION = (5, 19, 8)
-#: The release numbers a version starts with, and the mark of a pre-release after them (PEP 440; the venv has no ``packaging``).
-VERSION_PARTS = re.compile(r"v?(\d+(?:\.\d+)*)([._-]?(?:a|b|c|rc|alpha|beta|pre|preview|dev))?", re.IGNORECASE)
+#: A whole version as PEP 440 writes it (the venv has no ``packaging``); a string that is not one says nothing about the release.
+VERSION_PATTERN = re.compile(
+    r"v?(?P<release>\d+(?:\.\d+)*)"
+    r"(?P<pre>[._-]?(?:alpha|beta|preview|pre|rc|a|b|c)[._-]?\d*)?"
+    r"(?P<post>-\d+|[._-]?(?:post|rev|r)[._-]?\d*)?"
+    r"(?P<dev>[._-]?dev[._-]?\d*)?"
+    r"(?:\+[a-z0-9]+(?:[._-][a-z0-9]+)*)?",
+    re.IGNORECASE,
+)
 
 #: How much of a CSV one ``vfs.read`` asks for. MemProcFS 5.19.4 failed with 16 MiB reads of a 20 MB file (``Vfs.read(): Failed.``).
 CHUNK_BYTES = 1 << 20
@@ -979,13 +986,16 @@ SUBCOMMANDS = {
 
 
 def _is_at_least_the_minimum(found: str) -> bool:
-    """A pre-release of the minimum itself comes before it; a version that does not start with a number is not accepted."""
-    parts = VERSION_PARTS.match(found)
+    """A pre-release or development release of the minimum itself comes before it."""
+    parts = VERSION_PATTERN.fullmatch(found)
     if parts is None:
         return False
-    release = tuple(int(number) for number in parts[1].split("."))[:3]
-    release += (0,) * (3 - len(release))
-    return release > POSIX_MINIMUM_VERSION or (release == POSIX_MINIMUM_VERSION and parts[2] is None)
+    release = tuple(int(number) for number in parts["release"].split("."))
+    while release and release[-1] == 0:
+        release = release[:-1]
+    if release != POSIX_MINIMUM_VERSION:
+        return release > POSIX_MINIMUM_VERSION
+    return parts["pre"] is None and (parts["dev"] is None or parts["post"] is not None)
 
 
 def refusal_of_shifted_times() -> str | None:
