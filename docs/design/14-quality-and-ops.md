@@ -525,9 +525,10 @@ Hayabusaが開けなかったEVTXを、エラーログから知らせる（8章�
 
 | コード                       | 記録する状況                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
-| `W_EVTX_RECORDS_UNREADABLE`  | `evtx_dump`が終了コード3で終わった。読めたレコードは格納し、読めなかったものがある。`event_log_files`では、`unreadable`か`partial`になったファイルがある  |
+| `W_EVTX_RECORDS_UNREADABLE`  | `EvtxDumpRunner`では`evtx_dump`が終了コード3で終わった（読めたレコードは格納し、読めなかったものがある）。`EvtxLogFilesRunner`ではファイルが`unreadable`か`partial`になった |
 
-- ファイルごとに1件記録する。形式は`capability=<capability> source=<Runner> exit_code=3 file=<アーティファクトの中のパス>`とする。ツールの標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`にある
+- ファイルごとに1件記録する。`EvtxDumpRunner`の形式は`capability=<capability> source=<Runner> exit_code=3 file=<アーティファクトの中のパス>`とする。ツールの標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`にある
+- `EvtxLogFilesRunner`の形式は`capability=<capability> source=<Runner> status=<partial|unreadable> exit_code=<終了コード|none> file=<アーティファクトの中のパス>`とする。`exit_code`は実際の値で、ヘッダーが無くツールを起動しないファイルは`none`とする。終了コードが0でないときの標準エラーは、そのCapabilityの`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`に残す。終了コード0と`none`のファイルの理由は、`event_log_files`の行の列（`damaged_chunk_count`・`zero_chunk_count`・`unreadable_record_count`等）で読む
 
 ### warning code定義（パターンBの再構築）
 

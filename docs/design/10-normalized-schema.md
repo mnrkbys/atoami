@@ -476,7 +476,7 @@ Hayabusaの出力を基準に定義する。行の同一性・`source_file`・`r
 
 1行の同一性は「どのEVTXレコードを、どの観点で観測したか」で決まる。`(source_file, record_id)`がEVTXレコード自身を指し、`rule_id`が同一レコードに対する複数の検知ルール一致を分離する。Hayabusaは検知ルール1件につき1行を出力するため、同一レコードが複数ルールに一致すると`rule_title`・`rule_id`・`level`のみが異なる複数行になる。
 
-レコードを`channel`ではなく`source_file`で区別するのは、同じチャネルのEVTXファイルが1つのアーティファクトに複数ありうるためである（`Security.evtx`とアーカイブの`Archive-Security-*.evtx`等）。ログを消去するとレコード番号は1から振り直されるため、消去前のアーカイブと現在のログで`record_id`が重なる。`channel`で区別すると、その一方が重複として失われる。検知ルールを`rule_title`ではなく`rule_id`で区別するのは、題名の同じ別のルールがありうるためである。
+レコードを`channel`ではなく`source_file`で区別するのは、同じチャネルのEVTXファイルが1つのアーティファクトに複数ありうるためである（`Security.evtx`とアーカイブの`Archive-Security-*.evtx`等）。`record_id`はファイルをまたいで一意とは限らない（同じログの写しや切り出し、別のPCから集めたログ）。`channel`で区別すると、番号が重なる一方が重複として失われる。ログを消去しても番号が1に戻らないことはwindows-2025の2つの消去方法で確かめた（`event_log_files`の節）が、ほかの版やログの作り直しは確かめていないので、番号がファイル間で重ならないことは前提にしない。検知ルールを`rule_title`ではなく`rule_id`で区別するのは、題名の同じ別のルールがありうるためである。
 
 `timestamp`・`event_id`・`computer`・`channel`はレコードの属性であって識別子ではないため、キーに含めない。Windowsは同一の100ns刻みに複数レコードを書き込むことがあり（例: `4624`と`4672`の対、連続する`4648`）、これらをキーとすると別レコードが誤って1行へ潰れる。
 
@@ -740,7 +740,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `computer_count` / `computers` | INTEGER / TEXT(JSON) | レコードの`Computer`の種類の数と、名前ごとの`{computer, count, first_record_id, last_record_id}`を100件まで |
 | `time_min` / `time_min_unix_ms` / `time_max` / `time_max_unix_ms` | TEXT / INTEGER | `TimeCreated`の最小と最大 |
 | `time_unknown_count` | INTEGER | 時刻の読めないレコードの数 |
-| `record_id_comparable` | INTEGER | 番号を比べられるか（真偽）。下の「番号を比べる単位」 |
+| `record_id_comparable` | INTEGER | 番号の比較を行ったか（真偽）。偽は、同じ番号を異なる`Computer`が持つので比べなかったことを示す。真はその衝突が無いので比べたことだけを示し、番号が1つの系列であることは確認していない。下の「番号を比べる単位」 |
 | `first_record_id` / `first_record_time` | INTEGER / TEXT | `EventRecordID`が最小の番号と、その番号の最も早い時刻 |
 | `last_record_id` / `last_record_time` | INTEGER / TEXT | 最大の番号と、その番号の最も遅い時刻。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
 | `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数 |
@@ -772,16 +772,17 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 
 - **比べる単位はファイルの中のチャネルである。** `Computer`では分けない。コンピューター名の変更（セットアップ時の名前、ドメイン参加の前後）で1つのログに複数の名前が並び、番号は変更をまたいで続くためである。参加の前後で2つの名前が交互に現れるログもある（IR04のApplication）
 - **同じチャネルで、`Computer`の異なるレコードが同じ番号を持つファイルは、番号を比べない**（`record_id_comparable`が偽）。複数のPCから集めたログの番号は、PCごとの系列である。番号順に由来する列（`first_record_id`から`time_reversals`まで。`record_id_unknown_count`を除く）はnullとする
-- 複数のPCの番号が重ならないログは、機械的には区別できない。両側の`Computer`が異なる抜けを別に数え（`cross_computer_gap_count`）、抜けと逆行の明細に`Computer`を持たせて、呼び出し側が読めるようにする
+- 複数のPCの番号が重ならないログは、機械的には区別できず、`record_id_comparable`は真になる。`computer_count`が2以上の行の抜けや逆行は、1つの系列のものとは限らない。両側の`Computer`が異なる抜けを別に数え（`cross_computer_gap_count`）、抜けと逆行の明細に`Computer`を持たせて、呼び出し側が読めるようにする
 - `channel_count`が2以上のファイルは、チャネルごとに比べて件数を足す。番号順の両端の4列はnullとする
 - 番号順の比較は次のとおりとする。番号の読めないレコードは比べない。時刻の読めないレコードは時刻の比較に使わず、時刻を持つ前後の番号を比べる。同じ番号のレコードは1つにまとめ、直前の番号の最も遅い時刻と、次の番号の最も早い時刻を比べる（同じ番号の中の順序は決めない）。時刻はミリ秒（`*_unix_ms`と同じ）にしてから差を取る
 
-読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`time_min`・`time_max`・`computer_count`・`record_id_comparable`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`cross_computer_gap_count`・`time_reversal_over_1s_count`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
+読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`・`time_min`・`time_max`・`computer_count`・`record_id_comparable`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`cross_computer_gap_count`・`time_reversal_over_1s_count`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
 
 #### 呼び出し側の読み方
 
-1. 重要な否定や初回の判断の前に、資料（`artifact_id`）の単位で一度、`event_log_files`を**`channel`の条件を付けずに**`source_file`・`channel`・`channel_from`・`status`の射影で全ページ読み、以後はそれを使い回す。`channel`で絞った結果だけを読むと、複数のチャネルを持つ行（`channel`がnull）と、空・読めない退避ファイルでファイル名から作った名前が`Archive-…`になる行を落とす。同じチャネルの通常のファイルが1件当たると、落としたことに気付けない。対応に疑問があるときだけ`list_evidence_files`の相対パスと突き合わせる（`vss`は除く）。一覧にあって行が無ければ、未解析か対応不明である。`channel`がnullの行の中身は`event_timeline`で確かめる
+1. 重要な否定や初回の判断の前に、資料（`artifact_id`）の単位で一度、`event_log_files`を**`channel`の条件を付けずに**`source_file`・`channel`・`channel_from`・`status`・`zero_chunk_count`・`time_unknown_count`の射影で全ページ読み、以後はそれを使い回す。`channel`で絞った結果だけを読むと、複数のチャネルを持つ行（`channel`がnull）と、空・読めない退避ファイルでファイル名から作った名前が`Archive-…`になる行を落とす。同じチャネルの通常のファイルが1件当たると、落としたことに気付けない。対応に疑問があるときだけ`list_evidence_files`の相対パスと突き合わせる（`vss`は除く）。一覧にあって行が無ければ、未解析か対応不明である。`channel`がnullの行の中身は`event_timeline`で確かめる
 2. 解析が完了しているかは、行の有無にかかわらず、`event_log_files`と`event_timeline`（`source`に`EvtxDumpRunner`を明示）の`incomplete_sources`を別々に確かめる。2つは独立に実行されるので、本Capabilityが`read`でも`event_timeline`は未解析になりうる。`incomplete_sources`は失敗とキャンセル等を示すもので、一度も実行していないソースは何も返さない（`docs/mcp/02-query-contract.md`「最後の実行が完了していないソース」）。失敗した実行は、以前の行を残したまま警告になりうる。**空と確定できる根拠は、対象ファイルの行の`status=empty`だけである。** `partial`で出力0件、集計に行が無いこと、警告が無いことは、代わりにならない
+   - **`status=read`でも、欠けが無いとは限らない。** 期間に無かったという判断の根拠を確かめるときは、対象ファイルの行の`zero_chunk_count`と`time_unknown_count`も読む。全部0の位置は、未使用か取り出せなかったページかを区別できず、`unreadable_record_count`が0でも欠けの下限にすぎない。時刻の読めないレコードは、期間の条件で数えられない。どちらかが1以上なら、言えるのは「読めて時刻の分かる記録の中には無かった」までで、その数を添える。未使用の位置は正常なログにもあるので、`status`は`partial`にしない
 3. 対象期間の件数と前後の時刻は、`event_timeline`を`source`に`EvtxDumpRunner`を明示して読む。ファイルごとの期間内の件数は、`query_records`の`count_only`に`host_id`・`artifact_id`・`source_file`の条件・期間を指定して1回で数える。チャネルごとには`summarize_records`で期間内の件数を集約する。対象の開始より前の`last_seen`と、対象の終了より後の`first_seen`は、開始ちょうど・終了ちょうどの行を含めない条件（開始の1ミリ秒前までを`to`、終了の1ミリ秒後からを`from`）で集約する。件数0のチャネルは集計に出ないので、本Capabilityの行と突き合わせる。1つのホストの資料に複数のPCの記録がありうるので、PCごとの判断には`computer`を`group_by`に加える
 4. 原行へは`query_records`の`event_timeline`で`source_file`と`record_id`を指定する。`query_records`の既定のソースはHayabusa、集計の既定はEvtxDumpRunner（`config/mcp.yaml`）なので、`source`を明示する
 
