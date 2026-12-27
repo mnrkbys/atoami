@@ -50,7 +50,14 @@ EZ Toolsは2026.10から、失敗したときに終了コード1を返す。失�
 - ad-hocのジョブは、3のファイルを失敗にせず、読めた行を格納する。読めなかった数はファイルのチャンクとの突き合わせ（`records.missing`）が示す（終了コードから作らない）。そのファイルは問題のあるファイルとして数え（`coverage.summary.with_problems`、`W_ADHOC_INPUT_INCOMPLETE`）、ファイルの`tool_exit_code`は`3`で、`tool_messages[]`の先頭が`evtx_dump exited with code 3: some records or chunks could not be read`、続けてツール自身の行になる
 - `EvtxDumpRunner.runner_version`は6である。6は`event_timeline`の送信元・宛先の列と`target_resource`である（ADR-0267）。5では、完全なログの行は変わらないが、壊れたログは0.15より多くのレコードを返す（切り詰めたSecurity.evtxで615→653）ので、再実行で揃える（ADR-0060）
 
-### 外部ツールの出力と空き容量
+### event_log_files（EvtxLogFilesRunner）
+
+`atoami.runners.evtx.log_files.EvtxLogFilesRunner`が、`evtx_dir`の`.evtx`（`EvtxDumpRunner`と同じ集め方）を1ファイルずつ読み、10.2節`event_log_files`の行を作る。外部ツールは`evtx_dump`で、`event_timeline`と同じ`tools.evtx_dump`を使う。
+
+- ファイルごとに、チャンクの走査と件数の突き合わせ（`runners/files/evtx.py`の`scan`・`RecordCounter`。ad-hocの`evtx_dump.records`と共有する）と、`evtx_dump -o jsonl`の出力の読み取りを行う。出力は逐次に読み、番号と時刻だけを保持する
+- 1つのファイルの失敗（終了コード1・2・その他、ヘッダーが無い）は、その行の`unreadable`とし、ほかのファイルを続ける。終了コード3は`partial`とする。`unreadable`と`partial`のファイルがあれば`W_EVTX_RECORDS_UNREADABLE`を記録する
+- `event_timeline`の行からは作らない。空のファイルと読めないファイルが行に現れず、Capabilityの間に順序の依存ができるためである。`evtx_dump`をもう1回走らせる費用は、IR04の266ファイル（101 MB、126,259件）で集計を含めて1.7秒である
+
 
 外部ツールは書き込めなくなっても終了コード0で終わることがある（MFTECmdで確認）。JSON Lines・CSV・TSVには終わりの印が無く、行の境目で切れた出力は書式からは完全な出力と区別できない。そこでWorkerは、Runnerが戻った後（成功・失敗とも）にCapabilityディレクトリのあるファイルシステムの空きを確かめ、16 MiB未満ならタスクを`E_DISK_FULL`で失敗させる（14.2節「容量不足の判定」、ADR-0089）。Runnerは分岐を持たない。
 

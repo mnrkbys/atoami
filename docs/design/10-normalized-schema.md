@@ -723,6 +723,60 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 
 `target_user`の大文字小文字を畳まないのは、Windowsのアカウント名照合は大文字小文字を区別しない一方、正規化して保存すると元の表記が失われ証拠性が落ちるためである。SQLiteの`COLLATE NOCASE`で照合できるため、保存側で畳む必要がない。
 
+### event_log_files
+
+`evtx_dir`の`.evtx` 1ファイルにつき1行。**そのホストのそのチャネルで、対象のUTCの区間を調べられるか**を呼び出し側が判断するための事実と、機械的な比較の結果だけを持つ。レコードが0件のファイルも、読めなかったファイルも1行にする。「古い記録が残っていない」「上書きされた」「監査が止まった」「連続している」「疑わしい」等の判断は持たない（ADR-0284）。パターンAで、時刻軸（`time_field`）は持たない。期間で絞ってから抜けを計算させないためである。
+
+| カラム名 | 型 | 備考 |
+| --- | --- | --- |
+| `source_file` | TEXT | アーティファクト内の相対パス。`event_timeline`の`source_file`と同じ値で、`query_records`の条件にそのまま使える |
+| `channel` | TEXT | レコードの`Channel`。レコードが無ければファイル名から作る（`.evtx`を除き`%4`を`/`に戻す）。複数のチャネルのレコードを持つファイルはnull |
+| `channel_from` | TEXT | `records` / `file_name` |
+| `channel_count` | INTEGER | レコードの`Channel`の種類の数 |
+| `status` | TEXT | `empty`・`read`・`partial`・`unreadable`（下の表） |
+| `file_size` | INTEGER | バイト数 |
+| `header_dirty` / `header_full` | INTEGER | ファイルヘッダーのフラグ（真偽）。ヘッダーの次のレコード番号は、閉じていないログでは実際より古いので持たない |
+| `record_count` | INTEGER | 出力できたレコードの数 |
+| `time_min` / `time_min_unix_ms` / `time_max` / `time_max_unix_ms` | TEXT / INTEGER | `TimeCreated`の最小と最大 |
+| `time_unknown_count` | INTEGER | 時刻の読めないレコードの数 |
+| `first_record_id` / `first_record_time` | INTEGER / TEXT | `EventRecordID`が最小のレコードの番号と時刻 |
+| `last_record_id` / `last_record_time` | INTEGER / TEXT | 同じく最大。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
+| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数 |
+| `duplicate_record_id_count` | INTEGER | 同じ番号の2件目以降の数 |
+| `missing_record_id_count` / `record_id_gap_count` | INTEGER | 番号順の両端の間で、無い番号の数と、その範囲の数 |
+| `record_id_gaps` | TEXT(JSON) | 範囲を番号順に100件まで。`{after_record_id, after_time, before_record_id, before_time, missing}` |
+| `time_reversal_count` | INTEGER | 番号順で、直前のレコードより時刻が1秒を超えて戻るレコードの数 |
+| `max_time_reversal_seconds` | INTEGER | その戻り幅の最大。無ければnull |
+| `time_reversals` | TEXT(JSON) | 番号順に100件まで。`{record_id, time, previous_record_id, previous_time, seconds}` |
+| `chunk_count` / `damaged_chunk_count` | INTEGER | レコードの署名を持つ64 KiBの位置の数と、署名が無く0でもない位置の数 |
+| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」） |
+
+`status`は上から順に当てる。
+
+| 値 | 条件 |
+| --- | --- |
+| `unreadable` | EVTXのファイルヘッダーが無い、または`evtx_dump`が失敗した。件数と番号の列はnull |
+| `partial` | `evtx_dump`が終了コード3、壊れた・途中で切れたチャンクがある、または`unreadable_record_count`が1以上か数えられない |
+| `empty` | レコードが0件で、署名のあるどのチャンクもレコードを持たない |
+| `read` | それ以外 |
+
+- **番号の抜けは、時間帯の欠けとは限らない。** 読めなかったチャンクでも抜けになる。`status`と併せて読む
+- 番号と時刻の比較は`EventRecordID`の順で行う。循環して上書きされたログでは、ファイル内の並びは番号の順でないためである
+- `channel_count`が2以上のファイル（転送されたイベントのログ等）の`EventRecordID`は元のPCの番号で、ファイルの中で連続しない。番号と逆行の列（`duplicate_record_id_count`から`time_reversals`まで）はnullとする
+
+- 循環で上書きされたログ、自動で退避したログ（`Archive-<チャネル>-<日時>.evtx`）、消去の後の番号がどうなるかには、列の定義は依存しない。退避したファイルは、同じチャネルの別のファイルとして1行になる
+
+読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`status`・`record_count`・`time_min`・`time_max`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`time_reversal_count`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
+
+#### 呼び出し側の読み方
+
+1. `query_records`で`event_log_files`を読み、`host_id`と`channel`で絞る（`source`の指定は要らない）。同じチャネルのファイルが複数あれば行が並ぶ
+2. 行が無いとき、空と読まない。`list_evidence_files`の`.evtx`の一覧と`source_file`を突き合わせ、解析の`incomplete_sources`（失敗・キャンセル・未解析）を見る。一覧にあって行が無ければ、未解析か対応不明である
+3. 対象期間の件数と直前・直後の時刻は、`event_timeline`を`source`に`EvtxDumpRunner`を明示して`summarize_records`で`channel`ごとに集約する（期間内・`to`までの最大・`from`からの最小の最大3回）。件数0のチャネルは集計に出ないので、本Capabilityの行と突き合わせる
+4. 原行へは`query_records`の`event_timeline`で`source_file`と`record_id`を指定する。`query_records`の既定のソースはHayabusa、集計の既定はEvtxDumpRunner（`config/mcp.yaml`）なので、`source`を明示する
+
+**限界。** 同じアーティファクトに同じチャネルのファイルが複数あると、`source_file`は`summarize_records`の`where`・`group_by`に使えないため、3の集計では混ざる。`vss`配下のファイルは`event_timeline`と同じく対象にしない。消去の記録（Security 1102、System 104）は本Capabilityに持たない。`event_timeline`で読む。IOCの一括検索の「無かった」は資料の中の有無であり、その期間の記録があったことは本Capabilityで別に確かめる。最初の版はイベントログだけで、USNジャーナルとテキストのログは対象外である。
+
 ### イベント件数の集約
 
 「どのEvent IDが何件出たか」を保持する事前集約Capabilityは設けない。集約はMCPの`summarize_records`が`event_timeline`に対して実行時にGROUP BYして返す（`docs/mcp/07-tool-catalog.md`）。

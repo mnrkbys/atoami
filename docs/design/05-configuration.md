@@ -342,6 +342,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  event_log_files:
+    artifact_types: [evtx_dir]
+    runners:
+      - class: atoami.runners.evtx.log_files.EvtxLogFilesRunner
+        os: [windows]
+        enabled: true
+
   registry_entries:
     artifact_types: [registry_hive, registry_dir]
     runners:
