@@ -281,13 +281,13 @@ def _run_locked(  # noqa: PLR0913 -- one parameter per thing the caller handed t
         error_code, message = exc.error_code, str(exc)
         state.failure_details = exc.details
     except Exception as exc:  # noqa: BLE001 -- whatever escaped the run is the job's failure: the finish must say E_INTERNAL, not leave an unfinished job
-        error_code, message = _classify_failure(exc, tool=job["tool"], case_dir=case_dir, details=state.failure_details)
+        error_code, message = classify_failure(exc, tool=job["tool"], case_dir=case_dir, details=state.failure_details)
     if error_code is None:
         try:
             _write_finish_fields(case_dir, operation_id, state, dump=operation == "adhoc_derivation", now=now)
         except OSError as exc:
             # job.json did not take the finish: the run cannot publish a completed it cannot show.
-            error_code, message = _classify_failure(exc, tool=job["tool"], case_dir=case_dir, details=state.failure_details)
+            error_code, message = classify_failure(exc, tool=job["tool"], case_dir=case_dir, details=state.failure_details)
             if error_code != E_DISK_FULL:
                 error_code, message = E_INTERNAL, str(exc)
     else:
@@ -1405,7 +1405,7 @@ def _tool_version(vol_path: Path) -> str:
 _EXTRACTS_TO_TEMP = frozenset({capa.TOOL, floss.TOOL})
 
 
-def _classify_failure(exc: Exception, *, tool: str, case_dir: Path | None = None, details: dict[str, Any] | None = None) -> tuple[str, str]:
+def classify_failure(exc: Exception, *, tool: str, case_dir: Path | None = None, details: dict[str, Any] | None = None) -> tuple[str, str]:
     """The ``error_code`` and message the finish carries for a failure that escaped the run.
 
     A runner failure already names its code at the front of its message, which is the rule the

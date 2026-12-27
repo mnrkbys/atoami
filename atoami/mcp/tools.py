@@ -56,6 +56,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "query_registry_adhoc",
     "start_adhoc_analysis",
     "get_adhoc_result",
+    "start_indicator_search",
     "list_adhoc_jobs",
     "list_adhoc_tools",
     "get_case_status",

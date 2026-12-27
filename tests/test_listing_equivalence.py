@@ -93,7 +93,7 @@ def _target(root: Path) -> EvidenceTarget:
 
 def _new_artifact_files(root: Path) -> dict[str, Path]:
     budget = search_module._Budget(deadline=time.monotonic() + 3600, timeout_seconds=1)  # noqa: SLF001
-    return search_module._artifact_files(_target(root), {}, budget)  # noqa: SLF001
+    return search_module.artifact_files(_target(root), {}, budget)  # noqa: SLF001
 
 
 def _outcome(call: Callable[[], Any]) -> tuple[str, Any]:

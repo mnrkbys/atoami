@@ -42,6 +42,7 @@ from atoami.mcp.errors import ToolFailure, unattributed_disk_full_failure
 from atoami.mcp.evidence_files import LIST_EVIDENCE_FILES_TOOL
 from atoami.mcp.evidence_read import READ_EVIDENCE_FILE_TOOL
 from atoami.mcp.guide_tool import GET_INVESTIGATION_GUIDE_TOOL
+from atoami.mcp.indicator_search import START_INDICATOR_SEARCH_TOOL
 from atoami.mcp.investigation_record import INVESTIGATION_RECORD_TOOLS
 from atoami.mcp.memory_region_coverage import LIST_MEMORY_REGION_COVERAGE_TOOL
 from atoami.mcp.operation_status import GET_OPERATION_STATUS_TOOL
@@ -92,6 +93,7 @@ TOOLS: tuple[ToolSpec, ...] = in_catalog_order(
         LIST_ADHOC_TOOLS_TOOL,
         START_ADHOC_DERIVATION_TOOL,
         GET_MEMORY_PLUGIN_RESULT_TOOL,
+        START_INDICATOR_SEARCH_TOOL,
     )
 )
 

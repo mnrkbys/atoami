@@ -62,13 +62,14 @@ class WorkerStartError(Exception):
         self.failure = failure
 
 
-def start_worker(
+def start_worker(  # noqa: PLR0913 -- the job, the worker's module and the limits it is handed
     job: AcceptedJob,
     *,
     tools_config_path: Path,
     timeout_seconds: float,
-    max_rows: int,
+    max_rows: int | None,
     resource_failure: Callable[[OSError], StartFailure | None],
+    module: str = _WORKER_MODULE,
 ) -> None:
     """Start the job's worker detached and watch it start; a worker that cannot start leaves the records to say so.
 
@@ -83,7 +84,7 @@ def start_worker(
         command = [
             sys.executable,
             "-m",
-            _WORKER_MODULE,
+            module,
             "--case-dir",
             str(case_dir),
             "--operation-id",
@@ -97,8 +98,7 @@ def start_worker(
             # The server holds mcp.adhoc, so the worker is handed the two limits it runs under.
             "--timeout-seconds",
             str(float(timeout_seconds)),
-            "--max-rows",
-            str(max_rows),
+            *([] if max_rows is None else ["--max-rows", str(max_rows)]),
         ]
         log_dir = operation_log_dir(case_dir, job.operation_id)
         log_dir.parent.mkdir(exist_ok=True)

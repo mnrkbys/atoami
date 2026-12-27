@@ -39,6 +39,7 @@ MCPではツール名と説明文が**モデルがツールを選択するため
 | `query_registry_adhoc`    | 証拠参照 | 同上                                      | `false`        |
 | `start_adhoc_analysis`     | 証拠参照 | 同上                                      | `false`        |
 | `get_adhoc_result`        | 証拠参照 | 同上                                      | `false`        |
+| `start_indicator_search`  | 投入     | `docs/mcp/06-evidence-access.md`          | `false`        |
 | `list_adhoc_jobs`         | 状態     | 同上                                      | `true`         |
 | `list_adhoc_tools`        | 発見     | `docs/mcp/06-evidence-access.md`          | `true`         |
 | `get_case_status`         | 状態     | `docs/design/11-entrypoints.md` 11.2節    | `true`         |
@@ -51,7 +52,7 @@ MCPではツール名と説明文が**モデルがツールを選択するため
 | `start_adhoc_derivation`       | 投入     | `docs/mcp/06-evidence-access.md`          | `false`        |
 | `cancel_analysis`         | 投入     | `docs/design/11-entrypoints.md` 11.2節    | `false`        |
 
-計28ツール。ツールを増やしすぎるとモデルの選択精度が落ちるため、追加時は既存ツールの引数で表現できないか
+計29ツール。ツールを増やしすぎるとモデルの選択精度が落ちるため、追加時は既存ツールの引数で表現できないか
 を先に検討する。
 
 `get_investigation_guide`を設けるのは、このサーバの行の読み方と、証拠の種類ごとの調べ方の順を、どのMCPクライアントにも同じ形で渡すためである。個々のツールの説明文は1つのツールの使い方しか書けず、ツールをまたぐ手順（メモリでは`pe_headers`の行から書き出しの方法を選ぶ等）と行の読み方（`coverage`・`time_kind`等）を置く場所が無い。Skill等のクライアント固有の仕組みに置くと、それを持たないクライアントは読めず、サーバの版との食い違いも起きる（ADR-0174）。
@@ -107,6 +108,7 @@ MCPのツールアノテーションは助言的メタデータであり、ク�
 | `start_extraction`                                                                                      | `false`        | **`false`**      | `false`           | `false`         |
 | `start_verification`                                                                                    | `false`        | **`false`**      | `false`           | `false`         |
 | `start_adhoc_derivation`                                                                                     | `false`        | **`false`**      | `false`           | `false`         |
+| `start_indicator_search`                                                                                     | `false`        | **`false`**      | `false`           | `false`         |
 | `cancel_analysis`                                                                                       | `false`        | **`false`**      | **`true`**        | `false`         |
 
 ### `start_analysis`
@@ -359,6 +361,7 @@ Capability由来の値は実装が返す値と一致させ、プロファイル�
 | `cancel_analysis`      | 必須      | `ObjectEnvelope` | なし            | `operations_log.sqlite` |
 | `start_adhoc_analysis`  | 必須      | `ObjectEnvelope` | なし            | `access_log.sqlite`・`operations_log.sqlite` |
 | `start_adhoc_derivation`    | 必須      | `ObjectEnvelope` | なし            | `access_log.sqlite`・`operations_log.sqlite` |
+| `start_indicator_search` | 必須    | `ObjectEnvelope` | なし            | `access_log.sqlite`・`operations_log.sqlite` |
 | `get_adhoc_result`     | 必須      | `PagedEnvelope`  | あり            | `access_log.sqlite`     |
 | `list_adhoc_jobs`      | 必須      | `PagedEnvelope`  | なし            | なし                    |
 | `list_adhoc_tools`     | **不可**  | `ListEnvelope`   | なし            | なし                    |
@@ -1119,9 +1122,30 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 `tool`ごとに行い、違反は`E_ADHOC_PARAM_INVALID`とする。各ツールの引数は説明文ではなく`args`の`description`に列挙する。
 `start_adhoc_analysis`・`start_adhoc_derivation`の`args`の`description`は、どちらも冒頭で「integer の引数は整数か `0x` で始まる16進の文字列（例 `"0x1c69d8d0000"`）で渡せる」と述べる（`docs/mcp/06-evidence-access.md`「対象とするプラグインと引数」。ADR-0173）。
 
+### `start_indicator_search`
+
+> 多数のIOC（IP・ドメイン・URL・ハッシュ・ファイル名・パス・その他の文字列）を、ケースの全ホストの解析結果・抽出済みの文字列・`file_collection`のテキストのファイルから一度に探すジョブを開始する。
+> 値は `indicators` に並べる。`hxxp`・`[.]` 等の表記は元に戻し、重複を除く。`type` を省くと値の形から決めるので、拡張子と紛れるドメイン（`.zip` 等）やスラッシュを含む文字列は指定する。
+> テキストのファイルは gzip・bzip2・xz も展開して読む。アーカイブ、バイナリ、ほかの型のアーティファクトのファイルは走査せず、`source` の行に示す。
+> 処理は非同期で、受理と同時に `operation_id` を返す。`get_operation_status` が `completed` になったら `get_adhoc_result` で読む。
+> 結果は、値の行（`row_type: "value"`）、走査した・できなかった資料の行（`source`）、一致の行（`match`）の順に並ぶ。
+> 値の行の `status` は `found`・`partial`（探すはずの資料の一部を探せなかった）・`not_searchable`（その値を持ちうる資料が無かった）・`not_found`。**`not_found` は、`source` の行で `searched` の資料の中に無かったことだけを示す。** メモリと未確保領域の文字列はASCIIだけで切れ目もあり、0件は弱い根拠である。
+> 一致の行の `query` で、当たった行へ進む（境界を見ないので、一致より広い行も返りうる）。
+
+| 入力         | 型     | 必須 | 説明 |
+| ------------ | ------ | ---- | ---- |
+| `case_id`    | string | 必須 |      |
+| `indicators` | array  | 必須 | 1〜1000件。要素は`{"value": string, "type"?: "ip" \| "domain" \| "url" \| "hash" \| "filename" \| "path" \| "string"}`。`value`は1,024文字まで、正規化後は3〜256文字 |
+
+結果: `operation_id` / `accepted_at`。契約の正本は`docs/mcp/06-evidence-access.md`「IOCの一括検索（`start_indicator_search`）」とする。
+
+値の一覧を1回の依頼で受けるのは、値とCapabilityの組ごとに`query_records`を呼ぶと、調べ終える前に打ち切られ、0件が何を意味するかも残らないためである（ADR-0282）。
+
 ### `get_adhoc_result`
 
-> `start_adhoc_analysis` が返した `operation_id` のジョブの結果を、ページングして取得する。
+> `start_adhoc_analysis`・`start_indicator_search` が返した `operation_id` のジョブの結果を、ページングして取得する。
+> `start_indicator_search` の結果は、走査した範囲の `coverage` を持ち、走査の後にストアやファイルが増えた・変わった・消えたときは `W_ADHOC_SEARCH_STALE` と `stale` が付く。
+> `start_indicator_search` の結果の行は `basis`・`input_ref` の `adhoc` に使えない。行へ進むには `samples` の `_ref` を `input_ref` の `record` に渡すか、`query` の呼び出しを使う。
 > ジョブが `accepted`・`running` なら `E_ADHOC_RESULT_NOT_READY` を返す（完了を待って取り直す）。結果を持たずに終わった `failed`・`canceled`・`indeterminate` のジョブは `E_ADHOC_RESULT_UNAVAILABLE` を返し、`details.error_code` に失敗の種類があり（`null` のこともある）、`message` に次の手がある。詳しい理由は `get_operation_status` で確かめる。列の名前と型は `columns` に返す。
 > `where` で行を絞り（`query_records` の `where` と同じ形。演算子は列の型で決まる。アドレスの列は整数か `0x` の16進で比べる）、`fields` で返す列を選べる。
 > 絞り込んだときと応答が大きくなったとき（`W_QUERY_PAGE_SIZE_LIMITED` が付く。`max_value_chars` を上げて取り直したときも）は、`limit` 件に満たないページでも `next_cursor` があれば続きがあり、`null` のときだけ全件である。1ページに多くの行を収めるには、`fields` で列を絞り、長い値が多ければ `max_value_chars` を下げる。
@@ -1181,7 +1205,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 ### `list_adhoc_jobs`
 
-> ケースのアドホックジョブ（`start_adhoc_analysis` / `start_adhoc_derivation` が受理したもの）を、新しい順に列挙する。
+> ケースのアドホックジョブ（`start_adhoc_analysis` / `start_adhoc_derivation` / `start_indicator_search` が受理したもの）を、新しい順に列挙する。
 > 過去に実行した解析を探すとき、同じ依頼を出し直す前に結果が残っていないかを確かめるときに使う。
 > 行は `operation_id` を `get_adhoc_result` に、派生アーティファクトは `derived_artifact_ids` の各要素を1つずつ `artifact_id` として `list_evidence_files` に渡して読む。
 > 依頼の引数と根拠の行は返さない。`get_adhoc_result` の `args`・`basis`、派生アーティファクトでは `list_evidence_files` の `dump.args`・`dump.basis` で見る。
@@ -1192,8 +1216,8 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `case_id`     | string  | 必須 |                                                                      |
 | `host_id`     | string  | 任意 | 対象のホストで絞る                                                   |
 | `artifact_id` | string  | 任意 | 入力のアーティファクトで絞る。`host_id`を要する                       |
-| `operation`   | string  | 任意 | `adhoc_analysis` / `adhoc_derivation`                                |
-| `tool`        | string  | 任意 | カタログのツール名                                                   |
+| `operation`   | string  | 任意 | `adhoc_analysis` / `adhoc_derivation` / `indicator_search`           |
+| `tool`        | string  | 任意 | カタログのツール名。一括検索のジョブは`indicator_search`             |
 | `state`       | string  | 任意 | `get_operation_status`の`state`の値                                  |
 | `limit`       | integer | 任意 |                                                                      |
 | `cursor`      | string  | 任意 | 前回の`next_cursor`                                                  |
@@ -1203,9 +1227,9 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | フィールド         | 内容                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
 | `operation_id`     |                                                                                                   |
-| `operation`        | `adhoc_analysis` / `adhoc_derivation`                                                             |
-| `tool`             | カタログのツール名                                                                                |
-| `host_id` / `artifact_id` | 入力のアーティファクト                                                                     |
+| `operation`        | `adhoc_analysis` / `adhoc_derivation` / `indicator_search`                                        |
+| `tool`             | カタログのツール名。`indicator_search`のジョブは`indicator_search`（カタログの宣言は持たない）     |
+| `host_id` / `artifact_id` | 入力のアーティファクト。`indicator_search`はケース全体が対象で、どちらも`null`。`host_id`・`artifact_id`で絞ると現れない |
 | `state`            | `get_operation_status`と同じ導出による状態                                                        |
 | `accepted_at` / `finished_at` | 受理と終了の時刻。終了していなければ`finished_at`は`null`                               |
 | `result_count` / `truncated` | 解析のジョブが保存した行数と打ち切りの有無。完了していなければ`null`                     |
@@ -1468,7 +1492,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 ### `get_operation_status`
 
-> `start_analysis` / `start_extraction` / `start_verification` / `start_adhoc_analysis` / `start_adhoc_derivation` が返した `operation_id` を `operation_ids` に並べて指定し、**それらの操作**の現在状態を返す。
+> `start_analysis` / `start_extraction` / `start_verification` / `start_adhoc_analysis` / `start_adhoc_derivation` / `start_indicator_search` が返した `operation_id` を `operation_ids` に並べて指定し、**それらの操作**の現在状態を返す。
 > 受理・実行中・完了・失敗・キャンセルを区別し、対象範囲と時刻、警告、終端エラーを含む。
 > **渡した中で、呼び出しの時点でまだ終わっていない操作のどれか1つが終わる（`completed` / `failed` / `canceled` / `indeterminate`）まで、最大 `wait_seconds` 秒（既定20秒、最大30秒）待ってから返す。** 呼び出しの時点で既に終わっていた操作は待たず、状態だけを返す。渡した操作がすべて既に終わっていれば待たずに返す。
 > 完了を待つ操作が複数あるときは、1つずつ呼ばずに `operation_ids` にまとめて渡す（1回に16件まで。それより多ければ分けて渡す）。終わった操作は次の呼び出しで外してよいが、外さなくても待ちはまだ終わっていない操作だけを見る。今の状態だけをすぐ知りたいときは `wait_seconds: 0` を指定する。
@@ -1521,10 +1545,10 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 | フィールド      | 内容                                                                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`     | `run` / `reanalyze` / `extract` / `verify-artifact` / `adhoc_analysis` / `adhoc_derivation`                                                                         |
+| `operation`     | `run` / `reanalyze` / `extract` / `verify-artifact` / `adhoc_analysis` / `adhoc_derivation` / `indicator_search`                                                  |
 | `state`         | `accepted` / `running` / `completed` / `failed` / `canceled` / `indeterminate`                                                            |
-| `is_current`    | 当該操作がいまケース実行ロックを保持しているか。`adhoc_analysis` / `adhoc_derivation`ではジョブロックを保持しているか                           |
-| `derived_artifact_ids` | 操作が`completed`のとき、その操作が登録した、またはファイルを加えた派生アーティファクトの`artifact_id`の配列。`extract`は抽出で作った・加えた派生アーティファクト（終了記録の`details.derived_artifact_ids`）、`adhoc_derivation`は登録した`derived_files`の1件（ファイルが1つも無ければ空の配列。終了記録の`details.dump_artifact_id`）。`run`・`reanalyze`・`adhoc_analysis`と、`completed`でない状態では`null`。`scope.artifact_id`は入力のアーティファクトのまま（ADR-0178） |
+| `is_current`    | 当該操作がいまケース実行ロックを保持しているか。`adhoc_analysis` / `adhoc_derivation` / `indicator_search`ではジョブロックを保持しているか                           |
+| `derived_artifact_ids` | 操作が`completed`のとき、その操作が登録した、またはファイルを加えた派生アーティファクトの`artifact_id`の配列。`extract`は抽出で作った・加えた派生アーティファクト（終了記録の`details.derived_artifact_ids`）、`adhoc_derivation`は登録した`derived_files`の1件（ファイルが1つも無ければ空の配列。終了記録の`details.dump_artifact_id`）。`run`・`reanalyze`・`adhoc_analysis`・`indicator_search`と、`completed`でない状態では`null`。`scope.artifact_id`は入力のアーティファクトのまま（ADR-0178） |
 | `dump_failures` | `adhoc_derivation`の終了記録に書き出せなかった対象があるとき、その`{count, targets[], tool_messages[]}`（`docs/mcp/06-evidence-access.md`「書き出せなかった対象」）。`completed`（`W_ADHOC_DUMP_PARTIAL`付き。警告は`dump_failures`があることから導出する）と`failed`（`E_ADHOC_DUMP_NOTHING_WRITTEN`、および`sevenzip.extract`が読めない項目を特定できた`E_ADHOC_INPUT_UNPARSEABLE`と`reason`が`wrong`の`E_ADHOC_PASSWORD_REQUIRED`。同「7-Zip」の「読めなかった項目」）で返す。それ以外は常に`null` |
 | `integrity_status` / `integrity_verified_at` | `extract`が`completed`のとき、抽出元イメージが記録されたハッシュと一致した確かめ方と、その確かめの時刻（UTC）。`verified_now`はこの操作が全ファイルを読んだ、`reused`は24時間以内の検証で、属性が変わっていない大きなファイルの結果を使った（その場合の時刻は、使った検証のうち最も古いものの時刻。3章「検証結果の再利用」、ADR-0249）。終了記録に無い・他の操作・他の状態では常に`null` |
 | `warnings`      | その操作の警告（`W_OPERATION_LOG_WRITE_FAILED`・`W_ADHOC_DUMP_PARTIAL`。本章「状態の導出」）                                               |
@@ -1627,10 +1651,10 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 （`docs/design/07-job-scheduler.md`「バックグラウンド実行」）。この窓を`running`と返すと、
 まだ開始していない操作に対して呼び出し側が完了を待ち続ける。
 
-**`adhoc_analysis` / `adhoc_derivation`の導出。** Volatilityのアドホックジョブはケース実行ロックを取らず、ジョブロック
+**`adhoc_analysis` / `adhoc_derivation` / `indicator_search`の導出。** Volatilityのアドホックジョブはケース実行ロックを取らず、ジョブロック
 （`adhoc/<operation_id>/job.lock`、OSロック）を持つ。開始の正本は`job.json`の`started_at`、開始せずに
 終わったことの正本は`abandoned_at`である（`docs/design/07-job-scheduler.md`「アドホックジョブ」の「ジョブの状態」）。
-行1〜3は同じで、終了記録は`adhoc_analysis_finish`（`adhoc_derivation`は`adhoc_derivation_finish`）である。行4〜7は次で置き換える。
+行1〜3は同じで、終了記録は`adhoc_analysis_finish`（`adhoc_derivation`は`adhoc_derivation_finish`、`indicator_search`は`indicator_search_finish`）である。行4〜7は次で置き換える。
 
 | # | 証拠                                                                                                  | `state`         |
 | - | ----------------------------------------------------------------------------------------------------- | --------------- |
@@ -1835,7 +1859,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 ### `cancel_analysis`
 
-> 自分が投入した操作（`start_adhoc_analysis` / `start_adhoc_derivation` のジョブを含む）を `operation_id` で指定して中断する。中断要求は非同期に受理され、本ツールは
+> 自分が投入した操作（`start_adhoc_analysis` / `start_adhoc_derivation` / `start_indicator_search` のジョブを含む）を `operation_id` で指定して中断する。中断要求は非同期に受理され、本ツールは
 > 停止の完了を待たない。停止したかどうかは `get_operation_status` でその操作の要素の `state` が `canceled` になることで確認する。
 > **`operation_id` は必須であり、指定した操作が現在の実行でない場合は何も中断せずに拒否する。**
 > **実行中のタスクを停止し、生成途中の一時ファイルを破棄する。** 状態を戻すだけの操作ではないため、
@@ -1850,8 +1874,8 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 | 条件                                             | 応答                                                      |
 | ------------------------------------------------ | --------------------------------------------------------- |
-| 指定操作が`adhoc_analysis` / `adhoc_derivation`で実行中（`started_at`あり・ジョブロック保持） | 受理し、`operation_id`と`cancel_requested_at`を返す。`adhoc_derivation`が昇格を始めていれば要求は無視され、ジョブは完了する |
-| 指定操作が`adhoc_analysis` / `adhoc_derivation`で実行中でない（開始待ちを含む） | `E_STATE_NOT_RUNNING`。`details.state`に状態を含める |
+| 指定操作が`adhoc_analysis` / `adhoc_derivation` / `indicator_search`で実行中（`started_at`あり・ジョブロック保持） | 受理し、`operation_id`と`cancel_requested_at`を返す。`adhoc_derivation`が昇格を始めていれば要求は無視され、ジョブは完了する |
+| 指定操作が`adhoc_analysis` / `adhoc_derivation` / `indicator_search`で実行中でない（開始待ちを含む） | `E_STATE_NOT_RUNNING`。`details.state`に状態を含める |
 | 指定操作がケース実行ロックを保持している         | 受理し、`operation_id`と`cancel_requested_at`を返す       |
 | ロックが存在しない                               | `E_STATE_NOT_RUNNING`                                     |
 | ロックが**別の**操作を保持している               | `E_OPERATION_NOT_CURRENT`。`details.current_operation_id` |
@@ -1863,7 +1887,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 キャンセル要求は既に操作単位で設計されており（`docs/design/07-job-scheduler.md`「要求の宛先はパスとする」は
 `operation_id`をファイル名に含める）、MCPが`case_id`だけを受け取ることがその粒度を捨てていた。
 
-どちらの経路で判定するかは、当該`operation_id`の受理記録の`details.operation`で決める。`adhoc_analysis` / `adhoc_derivation`の
+どちらの経路で判定するかは、当該`operation_id`の受理記録の`details.operation`で決める。`adhoc_analysis` / `adhoc_derivation` / `indicator_search`の
 ジョブはケース実行ロックを持たないため、`started_at`とジョブロックの保持で判定し、キャンセル要求は解析と同じ要求ファイル
 （`cancel.<operation_id>.request.json`）で伝える。ジョブの宛先は`operation_id`そのものであり、別のジョブや
 実行中の解析を止めることはない。受理記録が無い`operation_id`は、ケース実行ロックの保持者と照合する（保持者が無ければ`E_STATE_NOT_RUNNING`、別の操作なら`E_OPERATION_NOT_CURRENT`）。CLIの`run`のように受理記録を残さない操作も中断できるためである。

@@ -975,6 +975,7 @@ class AccessLogEntry(BaseModel):
 | `adhoc_query`     | `query_registry_adhoc` | `requested_host_id`・`requested_artifact_id`・`tool`          | `relative_path`                              | `artifact`             |
 | `adhoc_query`     | `start_adhoc_analysis`  | `requested_host_id`・`requested_artifact_id`・`tool`          | —                                            | `artifact`             |
 | `adhoc_query`     | `start_adhoc_derivation`    | `requested_host_id`・`requested_artifact_id`・`tool`          | —                                            | `artifact`             |
+| `adhoc_query`     | `start_indicator_search` | `tool`                                                      | —                                            | `case`                 |
 | `adhoc_result`    | `get_adhoc_result` | `tool`                                                    | —                                            | `case`                 |
 | `query`           | 取得系ツール           | —                                                             | `requested_host_id`・`requested_artifact_id` | 指定に応じて3値        |
 
@@ -987,7 +988,7 @@ class AccessLogEntry(BaseModel):
 | `evidence_tree`   | `artifact_id`                                                                 | —（要求値のみ）                                                                                                                |
 | `evidence_read`   | `artifact_id`・`relative_path`・`sha256`                                      | `artifact_id`は解決できた場合のみ。`sha256`は`failure_phase=integrity_failed`のとき実測値を記録し、それ以外は`null`            |
 | `evidence_search` | `artifact_id`（`requested_scope=host`の走査では`null`）・`result_count`       | `result_count`は打ち切り前に得た件数があれば記録する                                                                           |
-| `adhoc_result`    | `artifact_id`・`tool`・`args`・`result_count`                                 | `artifact_id`はジョブの受理記録から解決できた場合のみ                                                                          |
+| `adhoc_result`    | `artifact_id`（一括検索のジョブは`null`）・`tool`・`args`・`result_count`     | `artifact_id`はジョブの受理記録から解決できた場合のみ                                                                          |
 | `adhoc_query`     | `tool`・`tool_version`・`args`・`result_count`（`start_adhoc_analysis` / `start_adhoc_derivation`の受理では`result_count`・`tool_version`は`null`。結果はジョブの終了記録に残る） | `tool_version`は`failure_phase`が`tool_unavailable`以外のとき、取得できていれば必須（`--version`自体が時間切れになった場合は取得できておらず`null`とする）。`result_count`は`execution_failed`で部分結果を得た場合のみ  |
 
 `evidence_search`の`requested_artifact_id`を「指定時のみ必須」とするのは、`search_strings`が`artifact_id`を任意としてホスト全体の走査を認めているためである。**その走査がタイムアウトや読み出し失敗で終わったとき、要求値を必須にすると値をでっち上げるしか記録の手段がなくなる。** これは本Findingが解消しようとしている状況そのものであるため、成功時と同じ扱いへ揃える。ホスト全体を対象としたことは`requested_scope=host`が表す。
