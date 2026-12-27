@@ -116,21 +116,35 @@ class _Spelling:
     bounded: Callable[[str, int, int], bool]
 
 
+def _other_idna_form(domain: str) -> str | None:
+    """The punycode form of a Unicode domain, or the Unicode form of a punycode one, label by label.
+
+    From the value as written and not casefolded, which would change the name (``ß`` folds to ``ss``). The ``idna`` codec of
+    the standard library maps it the same way, so the labels are converted with ``punycode``.
+    """
+    labels = domain.lower().split(".")
+    try:
+        if not domain.isascii():
+            return ".".join(label if label.isascii() else "xn--" + label.encode("punycode").decode("ascii") for label in labels)
+        if any(label.startswith("xn--") for label in labels):
+            return ".".join(label[4:].encode("ascii").decode("punycode") if label.startswith("xn--") else label for label in labels)
+    except (UnicodeError, IndexError, ValueError):
+        pass  # not a name punycode can write: it is searched as given
+    return None
+
+
 def _spellings(indicator: Indicator) -> list[str]:
     value = indicator.value.casefold()
     found = [value]
     if indicator.type == "domain":
-        try:
-            if not value.isascii():
-                found.append(value.encode("idna").decode("ascii").casefold())
-            elif "xn--" in value:
-                found.append(value.encode("ascii").decode("idna").casefold())
-        except UnicodeError:
-            pass  # not a name IDNA can write: it is searched as given
+        other = _other_idna_form(indicator.value)
+        if other is not None:
+            found.append(other.casefold())
     elif indicator.type == "path":
         forms = [value.replace("/", "\\"), value.replace("\\", "/")]
         if len(value) > 2 and value[1] == ":" and value[2] in "\\/":  # noqa: PLR2004 -- "c:\"
-            forms += [form[2:] for form in forms]
+            # Without the drive, a path of one or two characters would name nothing (and could not be indexed).
+            forms += [form[2:] for form in forms if len(form) - 2 >= _PREFIX]
         found += forms
     return list(dict.fromkeys(found))
 

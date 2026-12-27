@@ -197,7 +197,8 @@ def assemble(indicators: list[Indicator], spellings: list[list[str]], scanned: l
             )
         )
     source_rows, searched, not_searched = _source_rows(scanned, skipped)
-    read_hosts = {item.source.host_id for item in scanned if item.read}
+    # An archive or a binary was opened to tell what it is, which is not a source that was searched.
+    read_hosts = {item.source.host_id for item in scanned if item.read and item.reason not in NOT_PARTIAL}
     unread = [host for host in hosts if host not in read_hosts]
     coverage = {
         "complete": not partial,

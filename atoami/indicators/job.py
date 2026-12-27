@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from atoami.config import load_tool_path
 from atoami.core.adhoc_jobs import (
@@ -36,8 +36,9 @@ from atoami.core.adhoc_jobs import (
 from atoami.core.child_lifetime import tied_to_this_process
 from atoami.core.operation_control import bind_current_operation, clear_cancel_request, raise_if_canceled
 from atoami.core.operation_log import append_operation_entry
+from atoami.core.run_lock import read_lock_holder
 from atoami.core.server_log import configure_logging
-from atoami.indicators.plan import ANALYSIS_RUNNING, build_plan, case_context, observe
+from atoami.indicators.plan import ANALYSIS_RUNNING, build_plan, case_context, fingerprint, planned_observation
 from atoami.indicators.result import COLUMNS, assemble
 from atoami.indicators.scan import Scanner
 from atoami.indicators.sources import CHANGED, Scanned, Unit, scan_unit
@@ -48,10 +49,16 @@ from atoami.runners.file_lock import try_hold_exclusive
 from atoami.runners.memory.adhoc_worker import E_INTERNAL, classify_failure
 from atoami.runners.tool_exec import require_tool, run_tool
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 OPERATION = "indicator_search"
 TOOL = "indicator_search"
 TIMEOUT_SECONDS = 1800
 _WORKERS = 6
+#: How long the workers have to stop by themselves once the job is ending, before they are killed.
+_STOP_SECONDS = 10.0
+_LINES_PER_CHECK = 1000
 _WORK_DIRNAME = "tmp"
 _RG = "rg"
 
@@ -59,13 +66,16 @@ _RG = "rg"
 _scanner: Scanner | None = None
 
 
-def _start_worker_process(tie: tuple[Any, tuple[Any, ...]], rg: str, values: list[dict[str, Any]], workdir: str, deadline: float) -> None:
+def _start_worker_process(  # noqa: PLR0913, PLR0917 -- what a Scanner is built of, as plain values
+    tie: tuple[Any, tuple[Any, ...]], rg: str, values: list[dict[str, Any]], workdir: str, seconds_left: float, max_pattern: int
+) -> None:
     initializer, arguments = tie
     if initializer is not None:
         initializer(*arguments)
     global _scanner  # noqa: PLW0603 -- one per worker process, built once
     indicators = [Indicator.from_json(value) for value in values]
-    _scanner = Scanner(Path(rg), indicators, Path(workdir) / str(os.getpid()), deadline=deadline)
+    deadline = time.monotonic() + seconds_left  # a monotonic clock's reading means nothing in another process
+    _scanner = Scanner(Path(rg), indicators, Path(workdir) / str(os.getpid()), deadline=deadline, max_pattern=max_pattern)
 
 
 def _scan_in_worker(unit: Unit) -> Scanned:
@@ -74,13 +84,24 @@ def _scan_in_worker(unit: Unit) -> Scanned:
 
 
 def _scan_all(scanner: Scanner, units: list[Unit]) -> list[Scanned]:
-    """Every unit, in parallel when there is more than one; a cancellation or the deadline ends every process before this returns."""
+    """Every unit, read in worker processes; a cancellation or the deadline ends every process within a bounded time.
+
+    Even one unit is read in a process of its own: only a process can be stopped while it is in the middle of a read.
+    """
+    if not units:
+        return []
     workers = min(_WORKERS, os.cpu_count() or 1, len(units))
-    if workers <= 1:
-        return [scan_unit(unit, scanner) for unit in units]
     values = [indicator.to_json() for indicator in scanner.indicators]
+    others = set(multiprocessing.active_children())
     with tied_to_this_process() as tie:
-        arguments = ((tie.get("initializer"), tie.get("initargs", ())), str(scanner.rg), values, str(scanner.workdir), scanner.deadline)
+        arguments = (
+            (tie.get("initializer"), tie.get("initargs", ())),
+            str(scanner.rg),
+            values,
+            str(scanner.workdir),
+            scanner.deadline - time.monotonic(),
+            scanner.max_pattern,
+        )
         pool = concurrent.futures.ProcessPoolExecutor(
             max_workers=workers, mp_context=multiprocessing.get_context("spawn"), initializer=_start_worker_process, initargs=arguments
         )
@@ -95,10 +116,26 @@ def _scan_all(scanner: Scanner, units: list[Unit]) -> list[Scanned]:
                 for future in done:
                     results[futures[future]] = future.result()
                 scanner.check()
+        except BaseException:
+            started = [process for process in multiprocessing.active_children() if process not in others]
+            pool.shutdown(wait=False, cancel_futures=True)
+            _stop(started)
+            raise
         finally:
-            # Waits for what is running: each process stops at its own next check, so nothing reads on after the job lock is released.
+            # Nothing reads on after the job lock is released.
             pool.shutdown(wait=True, cancel_futures=True)
     return [result for result in results if result is not None]
+
+
+def _stop(processes: list[Any]) -> None:
+    """Wait for the workers to stop at their own next check, then kill those that did not; their tools end with them."""
+    until = time.monotonic() + _STOP_SECONDS
+    for process in processes:
+        process.join(max(until - time.monotonic(), 0.0))
+    for process in processes:
+        if process.is_alive():
+            process.kill()
+            process.join()
 
 
 def _size(unit: Unit) -> int:
@@ -120,25 +157,32 @@ def _search(case_dir: Path, job: dict[str, Any], rg: Path, *, deadline: float, o
     indicators = [Indicator.from_json(value) for value in job["args"]["indicators"]]
     require_tool(rg, _RG)
     outcome["tool_version"] = _rg_version(rg)
-    scanner = Scanner(rg, indicators, workdir, deadline=deadline)
-    plan = build_plan(case_dir, expected=job["expected"], skips_extraction=bool(job.get("skips_extraction")), check=scanner.check)
-    before = [observe(case_dir, unit) for unit in plan.units]
+    if read_lock_holder(case_dir) == {}:
+        msg = "E_QUERY_LOCK_UNREADABLE: the run lock of the case cannot be read, so whether a writer is active cannot be told"
+        raise RuntimeError(msg)
+    skips_extraction = bool(job.get("skips_extraction"))
+    scanner = Scanner(rg, indicators, workdir, deadline=deadline, max_pattern=job["max_pattern_length"])
+    plan = build_plan(case_dir, expected=job["expected"], skips_extraction=skips_extraction, check=scanner.check)
+    observations = [planned_observation(case_dir, unit) for unit in plan.units]
     scanned = _scan_all(scanner, plan.units)
 
     context = case_context(case_dir)
+    # What is there now: a store that was written while it was read may have answered for neither state, and a reference
+    # made of the generation it had when it was planned would no longer lead to a row.
+    after = build_plan(case_dir, expected=job["expected"], skips_extraction=skips_extraction, check=scanner.check, verify=False)
+    current = {unit.source.key(): fingerprint(unit) for unit in after.units}
     records = []
-    for unit, item, observed in zip(plan.units, scanned, before, strict=True):
+    for unit, item, observed in zip(plan.units, scanned, observations, strict=True):
         source = item.source
-        # A store that was written, or is being written, while it was read may have answered for neither state.
-        if item.reason is None and source.kind != "file" and observe(case_dir, unit) != observed:
-            item.hits.clear()
-            item.reason = CHANGED
         if item.reason is None and unit.source.kind != "file":
             try:
                 check_write_scope(context, case_dir.name, unit.source.host_id)
             except ToolFailure:
                 item.hits.clear()
                 item.reason = ANALYSIS_RUNNING
+        if item.reason is None and current.get(unit.source.key()) != fingerprint(unit):
+            item.hits.clear()
+            item.reason = CHANGED
         record: dict[str, Any] = {"source": source.to_json(), "file": unit.file, "read": item.read, "reason": item.reason}
         if item.read:
             record["observation"] = observed
@@ -153,17 +197,28 @@ def _search(case_dir: Path, job: dict[str, Any], rg: Path, *, deadline: float, o
     outcome["truncated"] = result.truncated
     outcome["result_count"] = len(result.rows)
     target = result_jsonl_path(case_dir, operation_id)
+    outcome["result_bytes"], outcome["result_sha256"] = _publish(result.rows, target, scanner.check)
+
+
+def _publish(rows: list[dict[str, Any]], target: Path, check: Callable[[], None]) -> tuple[int, str]:
+    """Write the result and put it in place, or leave nothing: its size and sha256. A canceled or late job publishes none."""
     partial = target.with_name(f"{target.name}.tmp")
     digest = hashlib.sha256()
     size = 0
-    with partial.open("wb") as sink:
-        for row in result.rows:
-            line = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8", errors="replace")
-            sink.write(line)
-            digest.update(line)
-            size += len(line)
-    partial.replace(target)
-    outcome["result_bytes"], outcome["result_sha256"] = size, digest.hexdigest()
+    try:
+        with partial.open("wb") as sink:
+            for number, row in enumerate(rows):
+                if not number % _LINES_PER_CHECK:
+                    check()
+                line = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8", errors="replace")
+                sink.write(line)
+                digest.update(line)
+                size += len(line)
+        check()
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    return size, digest.hexdigest()
 
 
 def _record_event(case_dir: Path, job: dict[str, Any], event: str, actor: tuple[str, str], **fields: Any) -> None:  # noqa: ANN401
@@ -227,7 +282,7 @@ def _run_locked(case_dir: Path, operation_id: str, *, tools_config_path: Path, a
         try:
             raise_if_canceled("starting the search")
             rg = load_tool_path(tools_config_path, _RG, missing_error="E_ADHOC_TOOL_UNAVAILABLE")
-            _search(case_dir, job, rg, deadline=time.time() + timeout_seconds, outcome=outcome)
+            _search(case_dir, job, rg, deadline=time.monotonic() + timeout_seconds, outcome=outcome)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
     except Exception as exc:  # noqa: BLE001 -- whatever escaped is the job's failure: an unfinished job would be worse

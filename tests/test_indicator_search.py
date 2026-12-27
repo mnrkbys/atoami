@@ -5,25 +5,31 @@
 from __future__ import annotations
 
 import bz2
+import dataclasses
 import gzip
 import io
 import json
 import lzma
+import multiprocessing
 import os
+import sqlite3
+import sys
 import tarfile
+import time
 import zipfile
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from atoami.cli import main
+from atoami.config import load_tool_path
 from atoami.core.adhoc_jobs import accept_lock, create_job, job_dir, purge_target_jobs
 from atoami.core.operation_control import request_cancel
+from atoami.indicators import job, scan
 from atoami.indicators import result as result_module
-from atoami.indicators import scan
 from atoami.indicators.job import run_job
 from atoami.indicators.scan import Tally
-from atoami.indicators.sources import Scanned, Source
+from atoami.indicators.sources import Scanned, Source, Unit, scan_unit
 from atoami.indicators.values import interpret
 from atoami.mcp import indicator_search
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, access_entries, artifact_entry, evidence_case, requires_rg, with_rg, write_files
@@ -76,6 +82,19 @@ def _search(context: Any, *values: str) -> dict[str, Any]:  # noqa: ANN401 -- th
         if status["operations"][0]["state"] not in ("accepted", "running"):
             break
     assert status["operations"][0]["state"] == "completed", status
+    return ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": started["operation_id"]})
+
+
+def _scan_here(scanner: scan.Scanner, units: list[Unit]) -> list[Scanned]:
+    """The scan in this process, where a test can reach it."""
+    return [scan_unit(unit, scanner) for unit in units]
+
+
+def _run_here(context: Any, case_dir: Path, monkeypatch: pytest.MonkeyPatch, *values: str) -> dict[str, Any]:  # noqa: ANN401 -- the server's context
+    """Accept a search without a worker, run it here, and return its result."""
+    monkeypatch.setattr(indicator_search, "_launch", lambda *_args: None)
+    started = ok(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": value} for value in values]})
+    run_job(case_dir, started["operation_id"], tools_config_path=context.tools_config_path, actor=("a", "cli"))
     return ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": started["operation_id"]})
 
 
@@ -300,6 +319,7 @@ def test_a_ripgrep_that_fails_is_not_an_answer_of_not_found(tmp_path: Path, monk
         raise RuntimeError(msg)
 
     monkeypatch.setattr(scan, "run_tool", fail)
+    monkeypatch.setattr(job, "_scan_all", _scan_here)
 
     run_job(case_dir, started["operation_id"], tools_config_path=context.tools_config_path, actor=("a", "cli"))
     result = ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": started["operation_id"]})
@@ -350,3 +370,93 @@ def test_a_search_that_has_not_ended_refuses_a_delete(case: tuple[Any, Path, Pat
 
     assert code != 0
     assert (case_dir / HOST_ID).exists() or "file_collection-001" in (case_dir / "case.yaml").read_text(encoding="utf-8")
+
+
+def test_a_store_written_while_it_is_read_answers_for_neither_state(case: tuple[Any, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    context, case_dir, _ = case
+    store = case_dir / HOST_ID / "evtx_dir-001" / "event_timeline" / "normalized.sqlite"
+
+    def scan_then_write(scanner: scan.Scanner, units: list[Unit]) -> list[Scanned]:
+        scanned = _scan_here(scanner, units)
+        with sqlite3.connect(store) as conn:
+            conn.execute("PRAGMA user_version = 7")
+        return scanned
+
+    monkeypatch.setattr(job, "_scan_all", scan_then_write)
+
+    result = _run_here(context, case_dir, monkeypatch, "10.0.0.5")
+
+    assert [row for row in _rows(result, "match") if row["capability"] == "event_timeline"] == []
+    assert any(row["reason"] == "changed" and row["artifact_id"] == "evtx_dir-001" for row in _rows(result, "source"))
+
+
+def test_a_store_lost_after_its_run_completed_is_not_an_answer_of_not_found(case: tuple[Any, Path, Path]) -> None:
+    context, case_dir, _ = case
+    (case_dir / HOST_ID / "evtx_dir-001" / "event_timeline" / "normalized.sqlite").unlink()
+
+    result = _search(context, "nowhere.example")
+
+    assert any(row["reason"] == "unreadable" and row["names"] == ["event_timeline"] for row in _rows(result, "source"))
+
+
+def test_a_host_with_only_archives_has_no_source_that_was_searched(tmp_path: Path) -> None:
+    context, _, _ = evidence_case(tmp_path, {"bundle.zip": _zip()})
+
+    result = _search(with_rg(context, tmp_path), "10.0.0.5")
+
+    assert result["coverage"]["hosts_without_sources"] == 1
+
+
+def test_a_run_lock_that_cannot_be_read_refuses_the_search(case: tuple[Any, Path, Path]) -> None:
+    context, case_dir, _ = case
+    (case_dir / "run.lock").write_text("{", encoding="utf-8")
+
+    refused = error(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": "10.0.0.5"}]})
+
+    assert refused["error_code"] == "E_QUERY_LOCK_UNREADABLE"
+
+
+def test_a_call_longer_than_search_strings_takes_is_not_offered(tmp_path: Path) -> None:
+    context, _, _ = evidence_case(tmp_path, {"a.log": "long-needle-pattern short-one\n"})
+    search = context.mcp_config.mcp.evidence_access.search.model_copy(update={"max_pattern_length": 12})
+    evidence_access = context.mcp_config.mcp.evidence_access.model_copy(update={"search": search})
+    mcp = context.mcp_config.mcp.model_copy(update={"evidence_access": evidence_access})
+    context = dataclasses.replace(with_rg(context, tmp_path), mcp_config=context.mcp_config.model_copy(update={"mcp": mcp}))
+
+    result = _search(context, "long-needle-pattern", "short-one")
+
+    queries = {row["value"]: row["query"] for row in _rows(result, "match")}
+    assert queries["long-needle-pattern"] is None
+    assert queries["short-one"]["arguments"]["pattern"] == "short-one"
+
+
+@pytest.mark.parametrize("fails_at", [1, 2], ids=["while-writing", "before-publishing"])
+def test_a_result_that_is_stopped_is_not_left_behind(tmp_path: Path, fails_at: int) -> None:
+    calls = []
+
+    def check() -> None:
+        calls.append(None)
+        if len(calls) == fails_at:
+            msg = "canceled"
+            raise RuntimeError(msg)
+
+    with pytest.raises(RuntimeError, match="canceled"):
+        job._publish([{"row": 1}], tmp_path / "result.jsonl", check)  # noqa: SLF001 -- the step a cancel can arrive in
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a FIFO is how a read that never returns is made here")
+def test_a_worker_that_does_not_stop_is_killed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    os.mkfifo(tmp_path / "blocked")
+    monkeypatch.setattr(job, "_STOP_SECONDS", 0.5)
+    rg = load_tool_path(with_rg(make_context(tmp_path), tmp_path).tools_config_path, "rg", missing_error="E_TEST")
+    scanner = scan.Scanner(rg, interpret([{"value": "10.0.0.5"}]), tmp_path / "work", deadline=time.monotonic() + 5, max_pattern=256)
+    unit = Unit(Source(HOST_ID, "a", "file", path="blocked"), str(tmp_path / "blocked"), CASE_ID)
+    started = time.monotonic()
+
+    with pytest.raises(scan.SearchTimeout):
+        job._scan_all(scanner, [unit])  # noqa: SLF001 -- the step that owns the worker processes
+
+    assert time.monotonic() - started < 60
+    assert multiprocessing.active_children() == []

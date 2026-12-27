@@ -189,6 +189,8 @@ def _plan_store(case_dir: Path, source: Source, expected: set[str], *, busy: boo
     if expected - set(ran):
         skip(NOT_ANALYZED, capability)
     if not store.is_file():
+        if "completed" in ran.values():
+            skip(UNREADABLE, capability)  # a run that completed left a store, so this one is lost, not empty
         return None
     if busy:
         skip(ANALYSIS_RUNNING, capability)
@@ -273,6 +275,20 @@ def _verified(target: EvidenceTarget, files: dict[str, Path], skip: Callable[...
         except ToolFailure as exc:
             skip(INTEGRITY_MISMATCH if exc.error_object.error_code == "E_INPUT_HASH_MISMATCH" else UNREADABLE, name)
     return hashes
+
+
+def fingerprint(unit: Unit) -> tuple[str, str | None, int]:
+    """What of a planned unit says which content it names: a unit planned again of changed content differs in it."""
+    return (unit.generation, unit.store_id, unit.size)
+
+
+def planned_observation(case_dir: Path, unit: Unit) -> dict[str, Any]:
+    """What a search records of the source it is about to read: the generation its references are made of."""
+    if unit.source.kind == "store":
+        return {"generation": unit.generation}
+    if unit.source.kind == "strings":
+        return {"generation": unit.generation, "size": unit.size, "store_id": unit.store_id}
+    return observe(case_dir, unit)
 
 
 def observe(case_dir: Path, unit: Unit) -> dict[str, Any]:

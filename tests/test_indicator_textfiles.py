@@ -86,3 +86,27 @@ def test_a_line_too_long_is_passed_over_and_the_rest_is_read(tmp_path: Path, mon
 
     assert reader.problem == textfiles.LINE_TOO_LONG
     assert [(number, data) for number, _, data in lines] == [(1, b"first"), (3, b"third")]
+
+
+def test_the_lines_within_the_limit_are_read_from_the_piece_that_passes_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(textfiles, "MAX_DECOMPRESSED_BYTES", 14)
+
+    reader, lines = _read(tmp_path, gzip.compress(b"confirmed IOC\nand much more\n"))
+
+    assert reader.problem == textfiles.DECOMPRESS_LIMIT
+    assert [line for _, _, line in lines] == [b"confirmed IOC"]
+
+
+def test_xz_that_needs_more_memory_than_allowed_is_over_a_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(textfiles, "MAX_XZ_MEMORY", 1024)
+
+    reader, _ = _read(tmp_path, lzma.compress(_LINES))
+
+    assert reader.problem == textfiles.DECOMPRESS_LIMIT
+
+
+def test_a_text_that_says_ustar_where_a_tar_header_does_is_not_an_archive(tmp_path: Path) -> None:
+    reader, lines = _read(tmp_path, b"x" * 256 + b"\nustar test.example\n")
+
+    assert reader.kind == textfiles.TEXT
+    assert lines[-1][2] == b"ustar test.example"

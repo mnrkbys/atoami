@@ -39,8 +39,10 @@ class ScanFailed(Exception):  # noqa: N818 -- what one source ends as, not a fai
 class Scanner:
     """The values of a search, ripgrep, and the deadline: what every source is read with."""
 
-    def __init__(self, rg: Path, indicators: list[Indicator], workdir: Path, *, deadline: float) -> None:
+    def __init__(self, rg: Path, indicators: list[Indicator], workdir: Path, *, deadline: float, max_pattern: int) -> None:
+        """``deadline`` is a reading of :func:`time.monotonic`; ``max_pattern`` is the longest pattern ``search_strings`` takes."""
         self.rg = rg
+        self.max_pattern = max_pattern
         self.indicators = indicators
         self.matcher = Matcher(indicators)
         self.workdir = workdir
@@ -54,7 +56,7 @@ class Scanner:
 
     def check(self) -> None:
         raise_if_canceled("searching for indicators")
-        if time.time() >= self.deadline:
+        if time.monotonic() >= self.deadline:
             msg = f"{TIMEOUT}: the search did not finish in time"
             raise SearchTimeout(msg)
 
@@ -79,7 +81,7 @@ class Scanner:
             command = [str(self.rg), "--no-config", "--text", "--line-number", "--no-filename", "--no-heading", "--color=never"]
             command += ["--max-columns=1", "--encoding=none", *(["-i"] if ignore_case else []), *arguments, "--", str(path)]
             try:
-                completed = run_tool(command, tool_name="rg", timeout_seconds=max(self.deadline - time.time(), 1.0), accepted_exit_codes=(0, 1))
+                completed = run_tool(command, tool_name="rg", timeout_seconds=max(self.deadline - time.monotonic(), 1.0), accepted_exit_codes=(0, 1))
             except RuntimeError as exc:
                 self.check()  # a cancellation or the deadline is the job's end, not the source's
                 raise ScanFailed(str(exc)) from exc

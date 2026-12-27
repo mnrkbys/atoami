@@ -32,7 +32,6 @@ CHANGED = "changed"
 STRINGS_TOOL = "search_strings"
 _BATCH_ROWS = 50_000
 _SEARCH_MIN_CHARACTERS = 3
-_SEARCH_MAX_CHARACTERS = 256
 #: The columns a hash of each length is stored in.
 _HASH_COLUMNS = {
     ("amcache_file_entries", "sha1"): 40,
@@ -237,9 +236,9 @@ def _scan_store(unit: Unit, scanner: Scanner, result: Scanned) -> None:
 # --- extracted strings and text files ---------------------------------------------------
 
 
-def _strings_query(unit: Unit, actual: str, extra: dict[str, Any]) -> dict[str, Any] | None:
+def _strings_query(unit: Unit, actual: str, extra: dict[str, Any], *, longest: int) -> dict[str, Any] | None:
     """A ``search_strings`` call that hits where ``actual`` was found, or ``None`` when the tool would not take it."""
-    if not _SEARCH_MIN_CHARACTERS <= len(actual) <= _SEARCH_MAX_CHARACTERS or any(mark in actual for mark in "\t\r\n\0"):
+    if not _SEARCH_MIN_CHARACTERS <= len(actual) <= longest or any(mark in actual for mark in "\t\r\n\0"):
         return None
     arguments: dict[str, Any] = {"case_id": unit.case_id, "host_id": unit.source.host_id, "artifact_id": unit.source.artifact_id}
     arguments |= {"path": unit.source.path, "pattern": actual, "ignore_case": True} | extra
@@ -264,11 +263,12 @@ def _add_string_hits(unit: Unit, scanner: Scanner, result: Scanned, line: bytes,
             if unit.store_id is not None:
                 sample["store_id"] = unit.store_id
             tally.samples.append(sample)
-        tally.query = tally.query or _strings_query(unit, text[start:end], extra)
+        tally.query = tally.query or _strings_query(unit, text[start:end], extra, longest=scanner.max_pattern)
 
 
 def _scan_strings_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:
     path = Path(unit.file)
+    before = file_stamp(unit.file)
     if path.stat().st_size != unit.size:
         result.reason = UNREADABLE
         return
@@ -286,6 +286,9 @@ def _scan_strings_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:
             lines = piece.split(b"\n")
             for number in wanted:
                 _add_string_hits(unit, scanner, result, lines[number - 1], skip=skip)
+    if file_stamp(unit.file) != before:
+        result.hits.clear()
+        result.reason = CHANGED
 
 
 def _folded(block: textfiles.Block, charset: str) -> bytes:
@@ -313,7 +316,7 @@ def _scan_block(unit: Unit, scanner: Scanner, reader: textfiles.TextFileReader, 
             if len(tally.samples) < MAX_SAMPLES:
                 tally.samples.append({"line": number, "offset": offset, "text": excerpt(text, start, end)})
             if tally.query is None and not reader.compressed:
-                tally.query = _strings_query(unit, text[start:end], {"offset_from": offset, "offset_to": offset})
+                tally.query = _strings_query(unit, text[start:end], {"offset_from": offset, "offset_to": offset}, longest=scanner.max_pattern)
 
 
 def _scan_text_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:

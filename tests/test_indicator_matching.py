@@ -81,3 +81,31 @@ def test_a_span_of_the_casefolded_text_is_given_in_the_original() -> None:
     first, last = original_span(text, start, end)
 
     assert text[first:last] == "Straße"
+
+
+@pytest.mark.parametrize("others", [0, 70], ids=["each", "indexed"])
+def test_short_forms_of_a_path_match_the_same_below_and_above_the_index(others: int) -> None:
+    values = [{"value": "C:\\", "type": "path"}, {"value": "C:\\a", "type": "path"}]
+    values += [{"value": f"filler{number}", "type": "string"} for number in range(others)]
+    matcher = Matcher(interpret(values))
+
+    assert matcher.find("some text in /folder") == {}
+    assert set(matcher.find("c:/ and c:/a")) == {0, 1}
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [("faß.example", "xn--fa-hia.example"), ("xn--fa-hia.example", "faß.example"), ("Bücher.example", "xn--bcher-kva.example")],
+)
+def test_a_domain_is_found_in_its_other_idna_form(value: str, text: str) -> None:
+    assert _matcher(value, "domain").find(f"get {text} now".casefold())
+
+
+@pytest.mark.parametrize("value", ["http://", "http:///path", "https://user@:80/a", "://evil.example"])
+def test_a_url_without_a_scheme_or_a_host_is_refused(value: str) -> None:
+    with pytest.raises(IndicatorError):
+        interpret([{"value": value, "type": "url"}])
+
+
+def test_a_file_url_needs_no_host() -> None:
+    assert interpret([{"value": "file:///etc/passwd"}])[0].type == "url"

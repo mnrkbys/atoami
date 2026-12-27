@@ -104,6 +104,8 @@ _EXTENSIONS = frozenset(
 )
 _HASH = re.compile(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 _LABEL = r"(?:[^\s.\\/:@?#\"'<>|*()\[\]{},;=&%]+)"
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*")
+_AFTER_HOST = re.compile(r"[/?#]")
 _HOSTNAME = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
 
 
@@ -153,6 +155,16 @@ def _is_domain(text: str) -> bool:
     return last.isalpha() or last.lower().startswith("xn--")
 
 
+def _is_url(text: str) -> bool:
+    scheme, separator, rest = text.partition("://")
+    if not separator or _SCHEME.fullmatch(scheme) is None:
+        return False
+    if scheme.lower() == "file":
+        return bool(rest.strip("/"))  # a local file has no host
+    host = _AFTER_HOST.split(rest, maxsplit=1)[0].rpartition("@")[2]
+    return bool(host) and not host.startswith(":")
+
+
 def _type_of(text: str) -> str:
     if "://" in text:
         return "url"
@@ -175,8 +187,8 @@ def _normalized(text: str, kind: str, index: int) -> str:
         return str(address)
     if kind == "hash" and not _HASH.fullmatch(text):
         raise IndicatorError(index, "the value is not a hash of 32, 40 or 64 hexadecimal digits")
-    if kind == "url" and "://" not in text:
-        raise IndicatorError(index, "the value is not a URL with a scheme")
+    if kind == "url" and not _is_url(text):
+        raise IndicatorError(index, "the value is not a URL with a scheme and a host")
     if kind == "domain":
         text = text.rstrip(".")
         if _HOSTNAME.fullmatch(text) is None:

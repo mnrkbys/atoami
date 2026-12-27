@@ -91,6 +91,16 @@ def _refused_holder(case_dir: Path) -> bool:
     if holder is None:
         return False
     operation = holder.get("operation")
+    if not isinstance(operation, str):
+        # It may be one of the operations refused below.
+        raise ToolFailure(
+            error_code="E_QUERY_LOCK_UNREADABLE",
+            message=(
+                "the run lock of the case exists but cannot be read, so whether an operation is changing the case cannot be told; "
+                "ask the investigator on the analysis host to check for a running operation"
+            ),
+            details={"required_operation": "operator_intervention"},
+        )
     if operation in _REFUSED_HOLDERS:
         raise ToolFailure(
             error_code="E_STATE_CONFLICT_RUNNING",
@@ -133,7 +143,11 @@ def _start_search(context: McpContext, arguments: dict[str, Any]) -> StartMemory
                 operation=SEARCH_OPERATION,
                 tool=SEARCH_OPERATION,
                 args={"indicators": [indicator.to_json() for indicator in indicators]},
-                extra={"expected": expected, "skips_extraction": skips_extraction},
+                extra={
+                    "expected": expected,
+                    "skips_extraction": skips_extraction,
+                    "max_pattern_length": context.mcp_config.mcp.evidence_access.search.max_pattern_length,
+                },
             )
             warning = append_operation_accepted(
                 case_dir=case_dir,

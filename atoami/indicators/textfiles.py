@@ -12,6 +12,7 @@ from __future__ import annotations
 import bz2
 import hashlib
 import lzma
+import tarfile
 import zlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, BinaryIO, Protocol
@@ -109,7 +110,18 @@ class _ContentError(Exception):
 
 
 def is_archive(head: bytes) -> bool:
-    return head.startswith(_ARCHIVES) or head[_TAR_MAGIC_AT : _TAR_MAGIC_AT + 5] == b"ustar"
+    return head.startswith(_ARCHIVES) or _is_tar(head)
+
+
+def _is_tar(head: bytes) -> bool:
+    """Whether ``head`` begins with a tar header: the magic, and the checksum, which a text that only says "ustar" there has not."""
+    if head[_TAR_MAGIC_AT : _TAR_MAGIC_AT + 5] != b"ustar":
+        return False
+    try:
+        tarfile.TarInfo.frombuf(head[: tarfile.BLOCKSIZE], "utf-8", "surrogateescape")
+    except tarfile.HeaderError:
+        return False
+    return True
 
 
 @dataclass(slots=True)
@@ -247,12 +259,18 @@ class TextFileReader:
             while not stream.eof:
                 try:
                     output, more = stream.take(data)
-                except (zlib.error, OSError, lzma.LZMAError, EOFError, MemoryError):
+                except lzma.LZMAError as exc:
+                    # A valid stream that needs more memory than allowed is over a limit, not damaged.
+                    raise _ContentError(DECOMPRESS_LIMIT if "Memory usage limit" in str(exc) else DECOMPRESS_FAILED) from None
+                except (zlib.error, OSError, EOFError, MemoryError):
                     raise _ContentError(DECOMPRESS_FAILED) from None
                 data = b""
                 if output:
+                    allowed = MAX_DECOMPRESSED_BYTES - total
                     total += len(output)
-                    if total > MAX_DECOMPRESSED_BYTES:
+                    if len(output) > allowed:
+                        if allowed:
+                            yield output[:allowed]  # what is within the limit is searched
                         raise _ContentError(DECOMPRESS_LIMIT)
                     yield output
                 self._check()
