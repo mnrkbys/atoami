@@ -93,9 +93,9 @@ def _scan_here(scanner: scan.Scanner, units: list[Unit]) -> list[Scanned]:
 def _run_here(context: Any, case_dir: Path, monkeypatch: pytest.MonkeyPatch, *values: str) -> dict[str, Any]:  # noqa: ANN401 -- the server's context
     """Accept a search without a worker, run it here, and return its result."""
     monkeypatch.setattr(indicator_search, "_launch", lambda *_args: None)
-    started = ok(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": value} for value in values]})
+    started = ok(context, "start_indicator_search", {"case_id": case_dir.name, "indicators": [{"value": value} for value in values]})
     run_job(case_dir, started["operation_id"], tools_config_path=context.tools_config_path, actor=("a", "cli"))
-    return ok(context, "get_adhoc_result", {"case_id": CASE_ID, "operation_id": started["operation_id"]})
+    return ok(context, "get_adhoc_result", {"case_id": case_dir.name, "operation_id": started["operation_id"]})
 
 
 def _rows(result: dict[str, Any], row_type: str) -> list[dict[str, Any]]:
@@ -407,13 +407,25 @@ def test_a_host_with_only_archives_has_no_source_that_was_searched(tmp_path: Pat
     assert result["coverage"]["hosts_without_sources"] == 1
 
 
-def test_a_run_lock_that_cannot_be_read_refuses_the_search(case: tuple[Any, Path, Path]) -> None:
+@pytest.mark.parametrize("content", ["{", '{"pid": 123}'], ids=["damaged", "names-no-operation"])
+def test_a_run_lock_that_cannot_be_read_refuses_the_search(case: tuple[Any, Path, Path], content: str) -> None:
     context, case_dir, _ = case
-    (case_dir / "run.lock").write_text("{", encoding="utf-8")
+    (case_dir / "run.lock").write_text(content, encoding="utf-8")
 
     refused = error(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": "10.0.0.5"}]})
 
     assert refused["error_code"] == "E_QUERY_LOCK_UNREADABLE"
+
+
+def test_a_lock_that_stops_naming_its_operation_fails_the_job(case: tuple[Any, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    context, case_dir, _ = case
+    monkeypatch.setattr(indicator_search, "_launch", lambda *_args: None)
+    started = ok(context, "start_indicator_search", {"case_id": CASE_ID, "indicators": [{"value": "10.0.0.5"}]})
+    (case_dir / "run.lock").write_text('{"pid": 123}', encoding="utf-8")
+
+    code = run_job(case_dir, started["operation_id"], tools_config_path=context.tools_config_path, actor=("a", "cli"))
+
+    assert code == 1
 
 
 def test_a_call_longer_than_search_strings_takes_is_not_offered(tmp_path: Path) -> None:
@@ -460,3 +472,31 @@ def test_a_worker_that_does_not_stop_is_killed(tmp_path: Path, monkeypatch: pyte
 
     assert time.monotonic() - started < 60
     assert multiprocessing.active_children() == []
+
+
+@pytest.mark.parametrize("when", ["before-the-scan-ends", "after-the-search"])
+def test_a_strings_file_replaced_with_its_size_kept_is_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str) -> None:
+    case_dir = _build(tmp_path / "cases")
+    context = _context(tmp_path / "cases", tmp_path)
+    store = case_dir / "WS01" / "mem-001" / "binary_strings"
+
+    def replace_one() -> None:
+        tsv = next(path for path in sorted(store.rglob("*.tsv")) if not path.name.endswith(".owners.tsv"))
+        (tsv.parent / "new").write_bytes(tsv.read_bytes())
+        (tsv.parent / "new").replace(tsv)
+
+    def scan_then_replace(scanner: scan.Scanner, units: list[Unit]) -> list[Scanned]:
+        scanned = _scan_here(scanner, units)
+        if when == "before-the-scan-ends":
+            replace_one()
+        return scanned
+
+    monkeypatch.setattr(job, "_scan_all", scan_then_replace)
+    result = _run_here(context, case_dir, monkeypatch, "needle")
+
+    if when == "before-the-scan-ends":
+        assert any(row["reason"] == "changed" for row in _rows(result, "source"))
+        return
+    replace_one()
+    again = ok(context, "get_adhoc_result", {"case_id": case_dir.name, "operation_id": result["operation_id"]})
+    assert again["stale"]["changed"]["count"] == 1

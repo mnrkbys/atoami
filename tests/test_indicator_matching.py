@@ -91,20 +91,32 @@ def test_short_forms_of_a_path_match_the_same_below_and_above_the_index(others: 
 
     assert matcher.find("some text in /folder") == {}
     assert set(matcher.find("c:/ and c:/a")) == {0, 1}
+    assert 1 in matcher.find("name \\a of the volume")  # as $MFT writes it, without the drive
 
 
 @pytest.mark.parametrize(
     ("value", "text"),
-    [("faß.example", "xn--fa-hia.example"), ("xn--fa-hia.example", "faß.example"), ("Bücher.example", "xn--bcher-kva.example")],
+    [
+        ("faß.example", "xn--fa-hia.example"),
+        ("xn--fa-hia.example", "faß.example"),
+        ("Bücher.example", "xn--bcher-kva.example"),
+        ("xn--bcher-kva.例え", "bücher.例え"),
+        ("xn--bcher-kva.例え", "xn--bcher-kva.xn--r8jz45g"),
+    ],
 )
 def test_a_domain_is_found_in_its_other_idna_form(value: str, text: str) -> None:
     assert _matcher(value, "domain").find(f"get {text} now".casefold())
 
 
-@pytest.mark.parametrize("value", ["http://", "http:///path", "https://user@:80/a", "://evil.example"])
+@pytest.mark.parametrize("value", ["http://", "http:///path", "https://user@:80/a", "://evil.example", "http://[", "http://[evil]/", "http://a b/"])
 def test_a_url_without_a_scheme_or_a_host_is_refused(value: str) -> None:
     with pytest.raises(IndicatorError):
         interpret([{"value": value, "type": "url"}])
+
+
+@pytest.mark.parametrize("value", ["http://localhost/a", "http://[2001:db8::1]:8080/", "https://u:p@例え.jp/x"])
+def test_a_url_with_a_host_is_accepted(value: str) -> None:
+    assert interpret([{"value": value}])[0].type == "url"
 
 
 def test_a_file_url_needs_no_host() -> None:

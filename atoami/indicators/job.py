@@ -38,7 +38,7 @@ from atoami.core.operation_control import bind_current_operation, clear_cancel_r
 from atoami.core.operation_log import append_operation_entry
 from atoami.core.run_lock import read_lock_holder
 from atoami.core.server_log import configure_logging
-from atoami.indicators.plan import ANALYSIS_RUNNING, build_plan, case_context, fingerprint, planned_observation
+from atoami.indicators.plan import ANALYSIS_RUNNING, build_plan, case_context, fingerprint, holder_unknown, observe, planned_observation
 from atoami.indicators.result import COLUMNS, assemble
 from atoami.indicators.scan import Scanner
 from atoami.indicators.sources import CHANGED, Scanned, Unit, scan_unit
@@ -157,7 +157,7 @@ def _search(case_dir: Path, job: dict[str, Any], rg: Path, *, deadline: float, o
     indicators = [Indicator.from_json(value) for value in job["args"]["indicators"]]
     require_tool(rg, _RG)
     outcome["tool_version"] = _rg_version(rg)
-    if read_lock_holder(case_dir) == {}:
+    if holder_unknown(read_lock_holder(case_dir)):
         msg = "E_QUERY_LOCK_UNREADABLE: the run lock of the case cannot be read, so whether a writer is active cannot be told"
         raise RuntimeError(msg)
     skips_extraction = bool(job.get("skips_extraction"))
@@ -180,7 +180,9 @@ def _search(case_dir: Path, job: dict[str, Any], rg: Path, *, deadline: float, o
             except ToolFailure:
                 item.hits.clear()
                 item.reason = ANALYSIS_RUNNING
-        if item.reason is None and current.get(unit.source.key()) != fingerprint(unit):
+        # A file of evidence is also looked at again, from when it was planned: it can be replaced with no record changing.
+        replaced = unit.source.kind != "store" and observe(case_dir, unit) != observed
+        if item.reason is None and (replaced or current.get(unit.source.key()) != fingerprint(unit)):
             item.hits.clear()
             item.reason = CHANGED
         record: dict[str, Any] = {"source": source.to_json(), "file": unit.file, "read": item.read, "reason": item.reason}

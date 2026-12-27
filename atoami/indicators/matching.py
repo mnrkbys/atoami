@@ -116,35 +116,43 @@ class _Spelling:
     bounded: Callable[[str, int, int], bool]
 
 
-def _other_idna_form(domain: str) -> str | None:
-    """The punycode form of a Unicode domain, or the Unicode form of a punycode one, label by label.
+def _unicode_label(label: str) -> str:
+    if label.startswith("xn--"):
+        try:
+            return label[4:].encode("ascii").decode("punycode")
+        except (UnicodeError, IndexError, ValueError):
+            pass  # not punycode: it is searched as given
+    return label
+
+
+def _punycode_label(label: str) -> str:
+    if label.isascii():
+        return label
+    try:
+        return "xn--" + label.encode("punycode").decode("ascii")
+    except UnicodeError:
+        return label
+
+
+def _idna_forms(domain: str) -> list[str]:
+    """A domain with every label in Unicode, and with every label in punycode; the labels of a value may be of both.
 
     From the value as written and not casefolded, which would change the name (``ß`` folds to ``ss``). The ``idna`` codec of
     the standard library maps it the same way, so the labels are converted with ``punycode``.
     """
     labels = domain.lower().split(".")
-    try:
-        if not domain.isascii():
-            return ".".join(label if label.isascii() else "xn--" + label.encode("punycode").decode("ascii") for label in labels)
-        if any(label.startswith("xn--") for label in labels):
-            return ".".join(label[4:].encode("ascii").decode("punycode") if label.startswith("xn--") else label for label in labels)
-    except (UnicodeError, IndexError, ValueError):
-        pass  # not a name punycode can write: it is searched as given
-    return None
+    return [".".join(_unicode_label(label) for label in labels), ".".join(_punycode_label(label) for label in labels)]
 
 
 def _spellings(indicator: Indicator) -> list[str]:
     value = indicator.value.casefold()
     found = [value]
     if indicator.type == "domain":
-        other = _other_idna_form(indicator.value)
-        if other is not None:
-            found.append(other.casefold())
+        found += [form.casefold() for form in _idna_forms(indicator.value)]
     elif indicator.type == "path":
         forms = [value.replace("/", "\\"), value.replace("\\", "/")]
         if len(value) > 2 and value[1] == ":" and value[2] in "\\/":  # noqa: PLR2004 -- "c:\"
-            # Without the drive, a path of one or two characters would name nothing (and could not be indexed).
-            forms += [form[2:] for form in forms if len(form) - 2 >= _PREFIX]
+            forms += [form[2:] for form in forms]
         found += forms
     return list(dict.fromkeys(found))
 
@@ -204,10 +212,15 @@ class Matcher:
         self.expressions = expressions
         self._by_prefix: dict[str, list[_Spelling]] | None = None
         self._starts: re.Pattern[str] | None = None
+        #: The spellings too short to be indexed (a path without its drive can be), looked for one by one.
+        self._short: list[_Spelling] = []
         if len(self._spellings) > _INDEX_FROM:
             self._by_prefix = {}
             for spelling in self._spellings:
-                self._by_prefix.setdefault(spelling.literal[:_PREFIX], []).append(spelling)
+                if len(spelling.literal) < _PREFIX:
+                    self._short.append(spelling)
+                else:
+                    self._by_prefix.setdefault(spelling.literal[:_PREFIX], []).append(spelling)
             #: Finds where a spelling may begin without a step of Python for each character of the text.
             self._starts = re.compile(f"(?={_alternatives(sorted(self._by_prefix))})")
 
@@ -226,18 +239,19 @@ class Matcher:
         """``value index -> (start, end)`` of its first accepted occurrence in ``text``, which the caller casefolded; none of ``skip``."""
         found: dict[int, tuple[int, int]] = {}
         if self._by_prefix is None or self._starts is None:
-            self._find_each(text, skip, found)
+            self._find_each(self._spellings, text, skip, found)
         else:
             self._find_indexed(text, skip, found)
+            self._find_each(self._short, text, skip, found)
         if (self._ipv6 or self._ipv4) and ":" in text:
             self._find_addresses(text, found)
             for index in skip & found.keys():
                 del found[index]
         return found
 
-    def _find_each(self, text: str, skip: frozenset[int], found: dict[int, tuple[int, int]]) -> None:
-        """Look for each spelling in turn, which is the faster way for few of them."""
-        for spelling in self._spellings:
+    def _find_each(self, spellings: list[_Spelling], text: str, skip: frozenset[int], found: dict[int, tuple[int, int]]) -> None:
+        """Look for each of ``spellings`` in turn, which is the faster way for few of them."""
+        for spelling in spellings:
             if spelling.index in skip:
                 continue
             start = text.find(spelling.literal)

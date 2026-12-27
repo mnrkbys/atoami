@@ -277,6 +277,11 @@ def _verified(target: EvidenceTarget, files: dict[str, Path], skip: Callable[...
     return hashes
 
 
+def holder_unknown(holder: dict[str, Any] | None) -> bool:
+    """Whether the case is locked by an operation that cannot be told, which may be one that changes what a search reads."""
+    return holder is not None and not isinstance(holder.get("operation"), str)
+
+
 def fingerprint(unit: Unit) -> tuple[str, str | None, int]:
     """What of a planned unit says which content it names: a unit planned again of changed content differs in it."""
     return (unit.generation, unit.store_id, unit.size)
@@ -286,8 +291,6 @@ def planned_observation(case_dir: Path, unit: Unit) -> dict[str, Any]:
     """What a search records of the source it is about to read: the generation its references are made of."""
     if unit.source.kind == "store":
         return {"generation": unit.generation}
-    if unit.source.kind == "strings":
-        return {"generation": unit.generation, "size": unit.size, "store_id": unit.store_id}
     return observe(case_dir, unit)
 
 
@@ -299,6 +302,6 @@ def observe(case_dir: Path, unit: Unit) -> dict[str, Any]:
             return {"generation": store_digest(Store(source.host_id, source.artifact_id, Path(unit.file)), case_dir.name)}
         if source.kind == "file":
             return {"generation": unit.generation, "stat": file_stamp(unit.file)}
-        return {"generation": unit.generation, "size": Path(unit.file).stat().st_size, "store_id": unit.store_id}
+        return {"generation": unit.generation, "size": Path(unit.file).stat().st_size, "store_id": unit.store_id, "stat": file_stamp(unit.file)}
     except (ToolFailure, OSError):
         return {}

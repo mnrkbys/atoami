@@ -268,7 +268,6 @@ def _add_string_hits(unit: Unit, scanner: Scanner, result: Scanned, line: bytes,
 
 def _scan_strings_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:
     path = Path(unit.file)
-    before = file_stamp(unit.file)
     if path.stat().st_size != unit.size:
         result.reason = UNREADABLE
         return
@@ -286,9 +285,6 @@ def _scan_strings_file(unit: Unit, scanner: Scanner, result: Scanned) -> None:
             lines = piece.split(b"\n")
             for number in wanted:
                 _add_string_hits(unit, scanner, result, lines[number - 1], skip=skip)
-    if file_stamp(unit.file) != before:
-        result.hits.clear()
-        result.reason = CHANGED
 
 
 def _folded(block: textfiles.Block, charset: str) -> bytes:

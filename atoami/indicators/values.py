@@ -9,6 +9,7 @@ import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 MAX_INDICATORS = 1000
 MAX_RAW_LENGTH = 1024
@@ -105,7 +106,7 @@ _EXTENSIONS = frozenset(
 _HASH = re.compile(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 _LABEL = r"(?:[^\s.\\/:@?#\"'<>|*()\[\]{},;=&%]+)"
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*")
-_AFTER_HOST = re.compile(r"[/?#]")
+_URL_HOST = re.compile(r"""[^\s\\/:@?#"'<>|\[\]{}]+""")
 _HOSTNAME = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
 
 
@@ -161,8 +162,14 @@ def _is_url(text: str) -> bool:
         return False
     if scheme.lower() == "file":
         return bool(rest.strip("/"))  # a local file has no host
-    host = _AFTER_HOST.split(rest, maxsplit=1)[0].rpartition("@")[2]
-    return bool(host) and not host.startswith(":")
+    try:
+        parts = urlsplit(text)  # refuses brackets that hold no IPv6 address
+        host, _ = parts.hostname, parts.port
+    except ValueError:
+        return False
+    if host is None:
+        return False
+    return "[" in parts.netloc or _URL_HOST.fullmatch(host) is not None
 
 
 def _type_of(text: str) -> str:

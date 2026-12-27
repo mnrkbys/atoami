@@ -21,6 +21,7 @@ from atoami.core.run_lock import read_lock_holder
 from atoami.core.spawn import new_operation_id
 from atoami.indicators import values
 from atoami.indicators.job import TIMEOUT_SECONDS
+from atoami.indicators.plan import holder_unknown
 from atoami.mcp.access_log import AccessRequestScope
 from atoami.mcp.adhoc_memory import StartMemoryPluginResult, audit_start
 from atoami.mcp.catalog import existing_case_dir
@@ -90,8 +91,7 @@ def _refused_holder(case_dir: Path) -> bool:
     holder = read_lock_holder(case_dir)
     if holder is None:
         return False
-    operation = holder.get("operation")
-    if not isinstance(operation, str):
+    if holder_unknown(holder):
         # It may be one of the operations refused below.
         raise ToolFailure(
             error_code="E_QUERY_LOCK_UNREADABLE",
@@ -101,6 +101,7 @@ def _refused_holder(case_dir: Path) -> bool:
             ),
             details={"required_operation": "operator_intervention"},
         )
+    operation = holder["operation"]
     if operation in _REFUSED_HOLDERS:
         raise ToolFailure(
             error_code="E_STATE_CONFLICT_RUNNING",
