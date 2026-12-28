@@ -525,10 +525,10 @@ Hayabusaが開けなかったEVTXを、エラーログから知らせる（8章�
 
 | コード                       | 記録する状況                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
-| `W_EVTX_RECORDS_UNREADABLE`  | `EvtxDumpRunner`では`evtx_dump`が終了コード3で終わった（読めたレコードは格納し、読めなかったものがある）。`EvtxLogFilesRunner`ではファイルが`unreadable`か`partial`になった |
+| `W_EVTX_RECORDS_UNREADABLE`  | `EvtxDumpRunner`では`evtx_dump`が終了コード3で終わった（読めたレコードは格納し、読めなかったものがある）。`EvtxLogCoverageRunner`ではファイルが`unreadable`か`partial`になった |
 
 - ファイルごとに1件記録する。`EvtxDumpRunner`の形式は`capability=<capability> source=<Runner> exit_code=3 file=<アーティファクトの中のパス>`とする。ツールの標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`にある
-- `EvtxLogFilesRunner`の形式は`capability=<capability> source=<Runner> status=<partial|unreadable> exit_code=<終了コード|none> file=<アーティファクトの中のパス>`とする。`exit_code`は実際の値で、ヘッダーが無くツールを起動しないファイルは`none`とする。終了コードが0でないときの標準エラーは、そのCapabilityの`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`に残す。終了コード0と`none`のファイルの理由は、`event_log_files`の行の列（`damaged_chunk_count`・`zero_chunk_count`・`unreadable_record_count`等）で読む
+- `EvtxLogCoverageRunner`の形式は`capability=<capability> source=<Runner> status=<partial|unreadable> exit_code=<終了コード|none> file=<アーティファクトの中のパス>`とする。`exit_code`は実際の値で、ヘッダーが無くツールを起動しないファイルは`none`とする。終了コードが0でないときの標準エラーは、そのCapabilityの`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`に残す。終了コード0と`none`のファイルの理由は、`event_log_coverage`の行の列（`damaged_chunk_count`・`zero_chunk_count`・`unreadable_record_count`等）で読む
 
 ### warning code定義（パターンBの再構築）
 
@@ -1571,12 +1571,13 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 - 投入系ツールが`operations_log.sqlite`へ記録され、`ActorInfo.origin`が`mcp_stdio`または`mcp_http`となること
 - stdioで複数プロセスが同時に`access_log.sqlite`へ追記しても、WALにより書き込みが失われないこと
 
-### event_log_files
+### event_log_coverage
 
 - 空のログが`empty`の1行になり、チャネル名がファイル名から作られること（`%4`）。ヘッダーの無いファイルと`evtx_dump`の失敗が`unreadable`で、ほかのファイルの行が残ること。壊れたチャンクと終了コード3が`partial`になること。全部0の位置だけのファイルと位置の無いファイルが`empty`でなく`partial`になること
 - 番号の抜け・重複・1秒を超える逆行の件数と範囲（1000ミリ秒は数えず、1001ミリ秒は数える）。ファイル内の並びが番号順でない入力（循環）で抜けと数えないこと。100件を超える範囲の打ち切りと件数
 - 番号順の両端の時刻と、時刻の最小・最大が別の値になる入力。番号・時刻の読めないレコード
 - 複数のチャネルを持つファイルで、チャネルごとに比べて件数を足し、番号順の両端がnullになること。コンピューター名が交互に現れて番号が続くログで抜けが無いこと。異なる`Computer`が同じ番号を持つファイルで番号順の列がnullになること。異なる`Computer`の間の抜けが別に数えられること。同じ番号に異なる時刻があるとき、行の並びによらず同じ結果になること
+- 間隔の中央値・95%点・99%点が最近順位法の値になること（偶数個の中央値は小さい方、同じ値を含む入力、間隔が1個、100個未満の99%点が最大値）。時刻の読めるレコードが0件・1件でnullになること。番号順と時刻順が違う入力で時刻順の間隔になり、時刻の読めないレコードを除くこと。最長の区間が同じ長さで複数あるときは開始が最も早いもの
 - `source_file`が`event_timeline`の行と一致し、`query_records`の条件に使えること
 - 1つの資料に、同じチャネルの通常のファイル、退避ファイル（`Archive-…`。レコードのあるもの・空・読めないもの）、複数のチャネルを持つファイルがあるとき、全ファイルが1行ずつになり、`channel`・`channel_from`・`status`で区別できること
 
