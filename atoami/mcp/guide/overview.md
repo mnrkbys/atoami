@@ -14,7 +14,7 @@
 | ディスク由来のアーティファクト（`disk_image`から抽出したもの、収集したファイル） | `windows_artifacts` →（`disk_image`があれば）`disk_image` |
 | 同じホストに両方 | `memory_and_disk` → `memory` → `memory_code` → `windows_artifacts` →（`disk_image`があれば）`disk_image`。共通するアーティファクトはディスクを主に読む（`memory_and_disk`） |
 
-Runnerが解析しないファイルを読む・探すときは`topic="evidence_access"`、Volatilityのプラグインやファイルを対象にする解析を調査中に走らせるときは`topic="adhoc"`を読む。
+Runnerが解析しないファイルを読む・探すときは`topic="evidence_access"`、Volatilityのプラグインやファイルを対象にする解析を調査中に走らせるときは`topic="adhoc"`を読む。`.evtx`の記録から「無かった」「最初」と言う前には`topic="event_logs"`を読む。
 
 ## 結果を読むときの共通の注意
 

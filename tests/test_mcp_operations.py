@@ -11,6 +11,7 @@ operation it starts ends in the state ``get_operation_status`` reports (docs/mcp
 
 from __future__ import annotations
 
+import errno
 import json
 import sqlite3
 import subprocess
@@ -19,11 +20,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from dissect.target import container
+from dissect.target.exceptions import ContainerError
 from jsonschema import Draft202012Validator
 
 from atoami.cli import background, main
 from atoami.core import operation_log, run_lock
 from atoami.core.operation_control import cancel_request_path, is_cancel_requested
+from atoami.extract.extractor import ExtractError
+from atoami.mcp import operations
 from atoami.mcp.server import TOOLS
 from tests.mcp_harness import call_tool, error, make_context, ok, with_client
 from tests.subprocess_support import patch_subprocess
@@ -540,6 +545,78 @@ def test_a_dry_runs_preview_carries_the_image_derived_strings_and_the_trust_mark
     assert matched
     assert all(path.startswith("/Windows/System32/winevt/Logs/") for path in matched)
     assert "label" in result["preview"]["volumes"][0]
+
+
+def _dry_run_failure(cases_dir: Path, **extra: Any) -> dict[str, Any]:  # noqa: ANN401 -- tool arguments are JSON
+    arguments = {"case_id": CASE_ID, "host_id": HOST_ID, "artifact_id": "disk_image-001", "dry_run": True, **extra}
+    body = error(make_context(cases_dir), "start_extraction", arguments)
+    assert str(cases_dir.parent) not in body["message"]
+    return body
+
+
+@pytest.mark.parametrize(
+    ("cause", "code"),
+    [
+        ("missing", "E_INPUT_NOT_FOUND"),
+        ("Failed to open container", "E_IMAGE_OPEN_FAILED"),
+        ("Failed to detect container", "E_IMAGE_UNSUPPORTED_CONTAINER"),
+        ("profile", "E_EXTRACT_PROFILE_INVALID"),
+        ("manifest", "E_EXTRACT_IO_FAILED"),
+    ],
+)
+def test_a_failed_dry_run_answers_with_the_causes_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cause: str, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """EDR-001."""
+    cases_dir, case_dir = _case(tmp_path, disk_image=True)
+    image = tmp_path / "evidence" / "disk.raw"
+    extra: dict[str, Any] = {}
+    if cause == "missing":
+        image.unlink()
+    elif cause.startswith("Failed to"):
+        # dissect's own refusal, not a broken file: its half-built containers raise again when they are collected.
+        def refuse(_path: Path) -> None:
+            msg = f"{cause} {image}"
+            raise ContainerError(msg)
+
+        monkeypatch.setattr(container, "open", refuse)
+    elif cause == "profile":
+        extra = {"profile": "no-such-profile"}
+    else:
+        earlier = case_dir / HOST_ID / "extracted" / "disk_image-001"
+        earlier.mkdir(parents=True)
+        (earlier / "extract_manifest.json").write_text("{", encoding="utf-8")
+
+    body = _dry_run_failure(cases_dir, **extra)
+
+    assert (body["error_code"], body["details"]) == (code, {"host_id": HOST_ID, "artifact_id": "disk_image-001"})
+    assert f"{code}:" in caplog.text
+
+
+def test_a_dry_run_failure_outside_the_list_is_internal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """EDR-003."""
+    cases_dir, _ = _case(tmp_path, disk_image=True)
+
+    def fail(_args: object) -> None:
+        msg = "E_SOMETHING_ELSE: /srv/x"
+        raise ExtractError(msg)
+
+    monkeypatch.setattr(operations, "preview_extraction", fail)
+    body = _dry_run_failure(cases_dir)
+    assert body["error_code"] == "E_INTERNAL"
+    assert "/srv/x" not in body["message"]
+
+
+def test_a_full_disk_during_a_dry_run_is_not_reported_as_an_extraction_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """EDR-002."""
+    cases_dir, _ = _case(tmp_path, disk_image=True)
+
+    def fail(_args: object) -> None:
+        msg = "E_EXTRACT_IO_FAILED: could not create a directory"
+        raise ExtractError(msg) from OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(operations, "preview_extraction", fail)
+    assert _dry_run_failure(cases_dir)["error_code"] == "E_DISK_FULL"
 
 
 # --- cancel_analysis --------------------------------------------------------------------------------------------------

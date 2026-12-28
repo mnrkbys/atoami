@@ -9,14 +9,15 @@
 
 ## 1. イベントログの読み方（ログオンとセッション）
 
-ディスクの行は数が多い。行は`from`・`to`・`where`で、列は`fields`で絞って読む。どの時間帯を読むかは、調べる問いと、既に分かっている時刻から決める。
+ディスクの行は数が多い。行は`from`・`to`・`where`、列は`fields`で絞る。読む時間帯は、調べる問いと分かっている時刻から決める。
 
 - `event_timeline`は2つのソースを持つ。Hayabusa（`detection_filtered`。規則に当たったイベントだけで、`level`・`rule_title`を持つ）と、evtx_dump（`full`。全イベントで、`level`・`rule_title`はnull）。`source`に渡す値は、`list_capabilities`の`sources[].source`の値（Runnerの完全修飾名。短縮名は`E_QUERY_INVALID_PARAM`になる）。`sources[].primary`は`query_records`の既定だけを表し、`summarize_records`の既定は出荷時の設定ではevtx_dumpである。どちらを読むか集計するかは、`source`を明示して決める
-- イベントログは、`event_timeline`を1ページずつ読む前に、`summarize_records`で集約して全体を見る。全イベントを概観するならevtx_dumpのソースを`channel`・`event_id`で、検出規則を見るならHayabusaのソースを`level`・`rule_title`で集約する（evtx_dumpでは`rule_title`は常にnull。`channel`を省くと別のチャネルの同じ番号が混ざる）。規則に当たらないイベントは、evtx_dumpのソースを`channel`・`event_id`で引く。`source: all`では同じイベントが両方のソースから返り、件数が重なる
+- `event_timeline`を1ページずつ読む前に、`summarize_records`で集約して全体を見る。全イベントを概観するならevtx_dumpのソースを`channel`・`event_id`で、検出規則を見るならHayabusaのソースを`level`・`rule_title`で集約する（`channel`を省くと別のチャネルの同じ番号が混ざる）。規則に当たらないイベントは、evtx_dumpのソースを`channel`・`event_id`で引く。`source: all`では同じイベントが両方のソースから返り、件数が重なる
 - Hayabusaは、1つのイベントに当たった規則の数だけ、同じイベントの行を返す。4104のスクリプトブロックのように`details`が長いイベントは、一覧を`fields`から`details`を外し`source_file`・`record_id`を残して引き、本文はHayabusaの行の`_host_id`・`_artifact_id`を`host_id`・`artifact_id`に渡して、evtx_dumpのソースから`source_file`と`record_id`で1行だけ引く（現行のログとアーカイブで`record_id`が重なることがある）
 - `event_id`はイベントの種類の番号で、別のチャネルでも同じ番号が使われる。`channel`と組で絞る
-- ログオンは`Security`の4624・4625・4634等、リモートデスクトップは`TerminalServices-*`のチャネル。アカウントは`subject_user`・`target_user`、接続元は`src_ip`・`src_host`、接続先は`dst_ip`・`dst_host`の列（アドレスと端末名の対。サービス名・共有名は`target_resource`）、ログオンの種類等のイベント固有の値は`details`にある。これらの列はHayabusaの行にも入るが、Hayabusaの行は規則に当たったイベントだけで、1つのイベントが当たった規則の数だけ重なる。アカウント・接続元で数える・全件を探すときは`source`にevtx_dumpを指定する
+- ログオンは`Security`の4624・4625・4634等、リモートデスクトップは`TerminalServices-*`のチャネル。アカウントは`subject_user`・`target_user`、接続元は`src_ip`・`src_host`、接続先は`dst_ip`・`dst_host`の列（アドレスと端末名の対。サービス名・共有名は`target_resource`）、ログオンの種類等のイベント固有の値は`details`にある。これらの列はHayabusaの行にも入るが、上記のとおり規則に当たった分だけで、重複もする。アカウント・接続元で数える・全件を探すときは`source`にevtx_dumpを指定する
 - ログオンの記録が無い操作（サービス・タスクからの実行、ログの消去の後）もある。ログオンの時刻の外にも、同じCapabilityの行がある
+- **「無かった」「最初」と言う前に**`topic="event_logs"`を読み、そのログがその期間の記録を持つかを確かめる
 
 ## 2. 何が実行されたか
 

@@ -430,7 +430,8 @@ DISCOVERY_TOOLS: tuple[ToolSpec, ...] = (
             "`query_records` を呼ぶ前に、どのCapabilityとどのソースを見るべきかを判断するために使う。\n"
             "`capability` を指定しなければ、Capabilityの名前だけを名前の接頭辞（最初の `_` まで。`vol_`・`mpfs_`・`chromium_` 等）ごとにまとめて返す。\n"
             "引くと決めたCapabilityを `capability` に指定すると、`sources`（取得元Runner・`coverage`・`primary`）・`time_field`・`evidence_derived`・\n"
-            "`fields`（指定できる列）・`default_fields`・`filterable`（`where` が受理する列と演算子）・`summarizable_fields`（`summarize_records` の軸）・`time_kinds`（時刻ごとに行が分かれる場合の `time_kind` の値と、その時刻が何か）を返す。"
+            "`fields`（指定できる列）・`default_fields`・`filterable`（`where` が受理する列と演算子）・`summarizable_fields`（`summarize_records` の軸）・`time_kinds`（時刻ごとに行が分かれる場合の `time_kind` の値と、その時刻が何か）を返す。\n"
+            '`event_log_coverage`の読み方は`get_investigation_guide`の`topic="event_logs"`にある。'
         ),
         properties={
             "case_id": {"type": "string", "description": "指定時は当該ケースに実在するソースのみ"},

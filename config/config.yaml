@@ -577,6 +577,13 @@ capabilities:
           timeout_seconds: 3600
         enabled: true
 
+  event_log_coverage:
+    artifact_types: [evtx_dir]
+    runners:
+      - class: atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner
+        os: [windows]
+        enabled: true
+
   event_timeline:
     artifact_types: [evtx_dir]
     runners:

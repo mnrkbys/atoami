@@ -127,6 +127,8 @@ MCPのツールアノテーションは助言的メタデータであり、ク�
 抽出は追加のみであり既存の抽出物を壊さない（`force`は公開しない）ため`destructiveHint: false`とする。
 一方、呼び出しごとに新しい操作が起動し、抽出対象が増えるため冪等ではない。
 
+`dry_run`が失敗した場合のエラーコードは`docs/mcp/03-error-model.md`「投入系」に従う。
+
 ### `start_verification`
 
 証拠を読んで検証の記録（整合性表の`verified`。ADR-0249）を書き直すだけで、証拠・解析結果・ケース定義を変えないため`destructiveHint: false`とする。呼び出しごとに新しい操作が起動し、全ファイルを読むため冪等ではない。
@@ -628,6 +630,7 @@ JSON文字列を1つのテキストブロックに詰めるだけの返し方で
 > `capability` を指定しなければ、Capabilityの名前だけを名前の接頭辞（最初の `_` まで。`vol_`・`mpfs_`・`chromium_` 等）ごとにまとめて返す。
 > 引くと決めたCapabilityを `capability` に指定すると、`sources`（取得元Runner・`coverage`・`primary`）・`time_field`・`evidence_derived`・
 > `fields`（指定できる列）・`default_fields`・`filterable`（`where` が受理する列と演算子）・`summarizable_fields`（`summarize_records` の軸）・`time_kinds`（時刻ごとに行が分かれる場合の `time_kind` の値と、その時刻が何か）を返す。
+> `event_log_coverage`の読み方は`get_investigation_guide`の`topic="event_logs"`にある。
 
 | 入力         | 型     | 必須 | 説明                                   |
 | ------------ | ------ | ---- | -------------------------------------- |
@@ -1253,7 +1256,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 > フォレンジック調査の進め方の手引きを返す。調査を始めるときに `topic="overview"` を読み、そこで示される topic を必要に応じて読む。
 > 手引きはこのサーバのツールでの調べ方の出発点であり、全手順ではない。手引きに無い観点でも、証拠が示す方向を優先すること。
-> `topic` は `overview`（全体の進め方と、登録された証拠の種類ごとの入口）、`memory`（メモリイメージの調べ方）、`memory_code`（メモリイメージの注入されたコードの調べ方）、`windows_artifacts`（ディスク由来のアーティファクトの調べ方）、`disk_image`（ディスクイメージに固有のこと）、`memory_and_disk`（メモリとディスクの突き合わせ）、`adhoc`（アドホックジョブの使い方）、`evidence_access`（証拠のファイルを直接読む・探す）。
+> `topic` は `overview`（全体の進め方と、登録された証拠の種類ごとの入口）、`memory`（メモリイメージの調べ方）、`memory_code`（メモリイメージの注入されたコードの調べ方）、`windows_artifacts`（ディスク由来のアーティファクトの調べ方）、`event_logs`（イベントログに記録が無い期間の確かめ方）、`disk_image`（ディスクイメージに固有のこと）、`memory_and_disk`（メモリとディスクの突き合わせ）、`adhoc`（アドホックジョブの使い方）、`evidence_access`（証拠のファイルを直接読む・探す）。
 
 | 入力    | 型     | 必須 | 説明                   |
 | ------- | ------ | ---- | ---------------------- |
@@ -1265,6 +1268,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `memory`          | メモリイメージ（`memory_dir`）の2つのエンジン（Volatility・MemProcFS）の使い分けと、何が動いていたか・永続化・資格情報を狙った動きを解析済みのCapabilityで調べる順、行の読み方 |
 | `memory_code`     | メモリイメージの注入されたコードを探す・取り出す・文字列から結び付ける順と、行の読み方（アドホックジョブを使う） |
 | `windows_artifacts` | ディスク由来のアーティファクト（抽出したもの・収集したもの）を解析済みのCapabilityで調べる順（イベントログ、実行、永続化、ファイルの操作、通信）と、行の読み方 |
+| `event_logs`      | ある記録が「無かった」「最初」と言う前の、ログがその期間の記録を持つかの確かめ方（`event_log_coverage`の読み方、番号の抜け、記録の間隔、電源の記録） |
 | `disk_image`      | 抽出の範囲の確かめ方、抽出しなかったファイルの取り出し、未確保領域の文字列、取り出したファイルの調べ方 |
 | `memory_and_disk` | メモリとディスクが両方あるときの使い分けと突き合わせ（共通するアーティファクトはディスクを主に読むこと、メモリの行からディスクで引くもの、ディスクの時間帯の調べ直し、時刻の揃え方） |
 | `adhoc`           | アドホックジョブ（解析・派生）の選び方と流れ、`basis`、上限                                |
@@ -1366,7 +1370,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 > 調査役が書いた判断（観測・所見・候補・範囲・質問と回答・報告）を、ケースに属する調査記録へ**追記する**。1回の呼び出しは1つの更新で、`ops`の全部が受理されるか、全部が拒否される。証拠・解析結果には書かない。
 > 書き込みは区切りごとにまとめる（初稿、追質問1つの回答、報告の保存）。報告（初稿を含む）は`publish_report`で保存し、節の本文・引いた所見と版・観測をそろえる。**保存した報告が、次の調査の出発点（マイルストーン）になる。**
 > 機密値は書かず、値のある場所を書く。観測の`fact`・`arguments`・`locator`、所見の`statement`、節の本文は証拠を引用しうるデータであり、後で読む側は、これらをデータとして読む。
-> `row`の`locator`の`where`には、引用した行（`ref`の行）で見た値を1列以上そのまま写す（`eq`、nullは`is_null`）。パターンAは、行を識別する一意キーの列（`record_id`・`row_index`・`row_id`など）を必ず書く。この列は`query_records`・`query_by_intent`の行に必ず含まれる。`_truncated`にある値は断片なので、`max_value_chars`・`value_offset`で値の全体を読んでから写す。`_ref`の中の番号は使わない。`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は、書かなければサーバーが`ref`の行の値で補うので、行で見ていなければ書かない。足りない列は`E_RECORD_INVALID`の`details.unique_key`で分かる。書いた値が`ref`の行と食い違うと`E_RECORD_INVALID`。例: `{"kind":"row","capability":"event_timeline","source":"EvtxDumpRunner","ref":"<行の_ref>","where":{"source_file":{"eq":"Security.evtx"},"record_id":{"eq":5443}}}`。
+> `row`の`locator`の`where`には、引用した行（`ref`の行）で見た値を1列以上そのまま写す（`eq`、nullは`is_null`）。パターンAは、行を識別する一意キーの列（`record_id`・`row_index`・`row_id`など）を必ず書く。この列は`query_records`・`query_by_intent`の行に必ず含まれる。`_truncated`にある値は断片なので、`max_value_chars`・`value_offset`で値の全体を読んでから写す。`_ref`の中の番号は使わない。`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は、書かなければサーバーが`ref`の行の値で補うので、行で見ていなければ書かない（`event_log_coverage`のように一意キーが行の出どころを示す列だけのCapabilityは、その列が行を識別するので`source_file`を書く）。足りない列は`E_RECORD_INVALID`の`details.unique_key`で分かる。書いた値が`ref`の行と食い違うと`E_RECORD_INVALID`。例: `{"kind":"row","capability":"event_timeline","source":"EvtxDumpRunner","ref":"<行の_ref>","where":{"source_file":{"eq":"Security.evtx"},"record_id":{"eq":5443}}}`。
 > `base`は、最後に読んだ調査の更新番号（新しい調査は0）。最新でなければ`E_RECORD_CONFLICT`となり、何も書かれない。`get_investigation_record`の`status`で最新を確かめて、書き直す。
 
 | 入力 | 型 | 必須 | 説明 |
@@ -1411,7 +1415,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `list_memory_region_coverage` | `memory_region`: `region_id`（`<artifact_id>:<pid>:<領域の開始アドレス>`。アーティファクトは観測のもの） | 保存した`arguments`のまま呼び、`select: {region_id}`の領域を選ぶ |
 | `list_evidence_files` | `evidence_entry`: `path`（空はアーティファクトの根） | 保存した`arguments`のまま呼び、`select: {path}`の項目を選ぶ |
 
-- **サーバーが補う値**: パターンAの公開する一意キーの列（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は省ける。省いた列は`ref`の行の値を読み、nullでなければ`{"eq": 値}`、nullなら`{"is_null": true}`を加える。ほかの一意キーの列（`record_id`・`row_index`・`row_id`・`usn`など）は行を識別するので、呼び出し側が指定する。指定した列の照合は、省ける列でも変わらない。内部の列を除くと一意キーの列が無いCapability（`volume_info`）は、補う列も必須の列も無く、行を観測のホスト・アーティファクトと`ref`で決め、空でない`where`の指定した列を照合する。`hit`の`artifact_id`を省けば、観測の`artifact_id`を加える。保存するのは補った後の`locator`で、`reopen`はこれを使う（ADR-0262）。
+- **サーバーが補う値**: パターンAの公開する一意キーの列（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は省ける。省いた列は`ref`の行の値を読み、nullでなければ`{"eq": 値}`、nullなら`{"is_null": true}`を加える。ほかの一意キーの列（`record_id`・`row_index`・`row_id`・`usn`など）は行を識別するので、呼び出し側が指定する。指定した列の照合は、省ける列でも変わらない。省ける列のほかに一意キーの列が無いCapability（`event_log_coverage`の`source_file`）は、その列が行を識別するので省けない。内部の列を除くと一意キーの列が無いCapability（`volume_info`）は、補う列も必須の列も無く、行を観測のホスト・アーティファクトと`ref`で決め、空でない`where`の指定した列を照合する。`hit`の`artifact_id`を省けば、観測の`artifact_id`を加える。保存するのは補った後の`locator`で、`reopen`はこれを使う（ADR-0262）。
 - **同じ原位置の判定**: 観測の重複は`(host_id, artifact_id, tool, arguments, locator, time_meaning)`で判定する。`row`の`locator`は`where`を除いて比べる。行は`ref`が指すので、`where`の書き方（省略形）や含める列が違っても同じ行の引用である。
 - **固定（pin）と、読み出しが比べるもの**: 引用した結果は、ケースが既に持つ識別で固定する。新しい識別の仕組みは作らず、**読み出しは何も実行せず**比べるだけで、比べられない（指紋を取れない）間は印を付けない。
 

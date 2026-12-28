@@ -525,9 +525,10 @@ Hayabusaが開けなかったEVTXを、エラーログから知らせる（8章�
 
 | コード                       | 記録する状況                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
-| `W_EVTX_RECORDS_UNREADABLE`  | `evtx_dump`が終了コード3で終わった。読めたレコードは格納し、読めなかったものがある  |
+| `W_EVTX_RECORDS_UNREADABLE`  | `EvtxDumpRunner`では`evtx_dump`が終了コード3で終わった（読めたレコードは格納し、読めなかったものがある）。`EvtxLogCoverageRunner`ではファイルが`unreadable`か`partial`になった |
 
-- ファイルごとに1件記録する。形式は`capability=<capability> source=<Runner> exit_code=3 file=<アーティファクトの中のパス>`とする。ツールの標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`にある
+- ファイルごとに1件記録する。`EvtxDumpRunner`の形式は`capability=<capability> source=<Runner> exit_code=3 file=<アーティファクトの中のパス>`とする。ツールの標準エラーは`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`にある
+- `EvtxLogCoverageRunner`の形式は`capability=<capability> source=<Runner> status=<partial|unreadable> exit_code=<終了コード|none> file=<アーティファクトの中のパス>`とする。`exit_code`は実際の値で、ヘッダーが無くツールを起動しないファイルは`none`とする。終了コードが0でないときの標準エラーは、そのCapabilityの`raw/evtx_dump/<ファイル名>.jsonl.stderr.txt`に残す。終了コード0と`none`のファイルの理由は、`event_log_coverage`の行の列（`damaged_chunk_count`・`zero_chunk_count`・`unreadable_record_count`等）で読む
 
 ### warning code定義（パターンBの再構築）
 
@@ -1569,6 +1570,16 @@ GUIDE-006以外はCIで実行する。GUIDE-006は本文の公開・変更のた
 - 参照系ツールが`access_log.sqlite`へ記録され、`operations_log.sqlite`へは記録されないこと
 - 投入系ツールが`operations_log.sqlite`へ記録され、`ActorInfo.origin`が`mcp_stdio`または`mcp_http`となること
 - stdioで複数プロセスが同時に`access_log.sqlite`へ追記しても、WALにより書き込みが失われないこと
+
+### event_log_coverage
+
+- 空のログが`empty`の1行になり、チャネル名がファイル名から作られること（`%4`）。ヘッダーの無いファイルと`evtx_dump`の失敗が`unreadable`で、ほかのファイルの行が残ること。壊れたチャンクと終了コード3が`partial`になること。全部0の位置だけのファイルと位置の無いファイルが`empty`でなく`partial`になること
+- 番号の抜け・重複・1秒を超える逆行の件数と範囲（1000ミリ秒は数えず、1001ミリ秒は数える）。ファイル内の並びが番号順でない入力（循環）で抜けと数えないこと。100件を超える範囲の打ち切りと件数
+- 番号順の両端の時刻と、時刻の最小・最大が別の値になる入力。番号・時刻の読めないレコード
+- 複数のチャネルを持つファイルで、チャネルごとに比べて件数を足し、番号順の両端がnullになること。コンピューター名が交互に現れて番号が続くログで抜けが無いこと。異なる`Computer`が同じ番号を持つファイルで番号順の列がnullになること。異なる`Computer`の間の抜けが別に数えられること。同じ番号に異なる時刻があるとき、行の並びによらず同じ結果になること
+- 間隔の中央値・95%点・99%点が最近順位法の値になること（偶数個の中央値は小さい方、同じ値を含む入力、間隔が1個、100個未満の99%点が最大値）。時刻の読めるレコードが0件・1件でnullになること。番号順と時刻順が違う入力で時刻順の間隔になること。同じミリ秒の中で時刻の違うレコードが、入力の順によらず同じ最長の区間になり、時刻の読めないレコードを除くこと。最長の区間が同じ長さで複数あるときは開始が最も早いもの
+- `source_file`が`event_timeline`の行と一致し、`query_records`の条件に使えること
+- 1つの資料に、同じチャネルの通常のファイル、退避ファイル（`Archive-…`。レコードのあるもの・空・読めないもの）、複数のチャネルを持つファイルがあるとき、全ファイルが1行ずつになり、`channel`・`channel_from`・`status`で区別できること
 
 ## 14.9 CLIサブコマンド一覧の整合テスト方針
 
@@ -3669,7 +3680,6 @@ ADR-0268の変更を検証する。契約の正本は8章「Hayabusaの起動（
 | HBD-014 | MCP: ADR-0267より前のストア（`target_resource`等の列が無い）と新しいストアを合わせて、`fields`を省いた`query_records`と`query_by_intent`。同じ列を`fields`・`where`・`group_by`に指定する | 省略時はエラーにならない。古いストアの行は無い列のキーを持たず、新しいストアの行は7列のキーをすべて持つ（値が無ければ`null`）。`applied_fields`は、古いストアだけでも混在でも`default_fields`の全列を含む。指定すると`E_QUERY_STORE_OUTDATED` |
 | HBD-013 | 実際のHayabusa（手、リポジトリ外）: 同じEVTXから両方のRunnerで解析する | 同じレコードの7列が一致する |
 
-
 ## 14.97 CIのWindowsでの全テスト
 
 Linuxの`ci.yml`に加え、`.github/workflows/windows.yml`が`windows-2025`のランナーとPython 3.13で全テスト（外部ツールなし）を走らせる。`main`へのpush（マージ後）と手動の実行だけで動き、pull requestでは動かさず、必須のチェックにもしない。
@@ -3748,3 +3758,14 @@ ADR-0285を検証する。GitHubのAPIと取得は偽のものに差し替える
 | RPF-005 | 固定したURLが404以外で失敗、または取得できて中身がlockと違う | APIを呼ばず、従来のエラーになる |
 | RPF-006 | 固定どおりに導入できる。`memprocfs`以外のツールが404 | APIを呼ばない。警告・`replaces`・`atoami-replaced-pin.json`は無い |
 | RPF-007 | 固定したURLがGitHubのリリースの形でない、またはファイル名がlockの版と欄のMemProcFSの配布物の名前でない | APIを呼ばず、従来の案内で止まる |
+
+## 14.104 抽出のdry runの失敗のテスト方針
+
+ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成のイメージで呼ぶ。
+
+| ID      | 観点 | 期待結果 |
+| ------- | ---- | -------- |
+| EDR-001 | 登録したパスにイメージが無い／dissectがイメージを開けない／対応していない形式とする／未知の`profile`／壊れた`extract_manifest.json` | `E_INPUT_NOT_FOUND`／`E_IMAGE_OPEN_FAILED`／`E_IMAGE_UNSUPPORTED_CONTAINER`／`E_EXTRACT_PROFILE_INVALID`／`E_EXTRACT_IO_FAILED`。`details`に`host_id`と`artifact_id`があり、`message`にサーバのパスが無い。ログに原因がある |
+| EDR-002 | 計画中の容量不足（`ENOSPC`） | `E_DISK_FULL`（`E_EXTRACT_IO_FAILED`にしない） |
+| EDR-003 | 一覧に無いコードの失敗 | `E_INTERNAL` |
+

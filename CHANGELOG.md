@@ -10,17 +10,29 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Added
+
+- A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
+  read, gaps and duplicates of record numbers, times that go backwards and the intervals
+  between records, so that no record in a period is not taken to mean that nothing happened.
+  It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
+
 ### Changed
 
 - `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
   take many minutes and nothing uses the result ([ADR-0288](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0288-ship-windows-statistics-disabled.md)).
   The next `run` of an existing case removes its stored result, unless `--keep-orphan-sources` is
   given. To run it again, set `enabled: true` for it in `config/config.yaml`.
-
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested
   with it (`W_SETUP_PINNED_FILE_REPLACED`). The lock is not changed.
+
+### Fixed
+
+- A failed MCP `start_extraction` dry run now answers with the cause's error code (`E_INPUT_NOT_FOUND`,
+  `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
+  `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).
 
 ## [2026.12.0a4] - 2026-12-28
 
