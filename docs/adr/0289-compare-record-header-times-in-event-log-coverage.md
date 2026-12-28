@@ -21,6 +21,8 @@ Measured:
 
 **Records are paired by the header record number**, printed by `evtx_dump -o json --no-indent` before each record and read with the time from the chunks. A number that could name two records is not compared. The Runner's version goes to 2, so that completed tasks run again.
 
+**Records are also counted against the chunks by the header record number.** The ranges a chunk header states are of those numbers. Counted by `EventRecordID`, as before, 585 of 586 sample files whose two numbers differ (exported or edited logs) could not be counted and became `partial` although nothing was missing; by the header number all 586 can. Record number gaps, duplicates and time reversals still compare `EventRecordID`, which an export keeps.
+
 **It makes no judgment.** A gap does not show tampering, and no gap does not show that times are right.
 
 ## Alternatives Considered

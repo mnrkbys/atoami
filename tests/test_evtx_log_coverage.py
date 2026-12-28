@@ -43,6 +43,12 @@ def _event(record_id: int | None, time: str | None = None, *, computer: str | No
     return {"Event": {"System": system}}
 
 
+def _header_number(event: dict[str, Any], place: int) -> int:
+    """The number of the record's header: unsigned, so a record whose EventRecordID is not gets its place."""
+    number = event["Event"]["System"].get("EventRecordID")
+    return number if isinstance(number, int) and number >= 0 else place
+
+
 def _log(events: list[dict[str, Any]], *extra: Chunk) -> bytes:
     """A file whose one chunk states exactly the records given (and any ``extra`` position)."""
     if not events:
@@ -75,9 +81,11 @@ def _run(
         if isinstance(printed, int):
             return subprocess.CompletedProcess(command, printed, "", "cannot read")
         assert command[2:5] == ["-o", "json", "--no-indent"]
-        # Each record follows the line that gives its header number; here the number is its place in the file.
+        # Each record follows the line that gives its header number, which in a live log is its EventRecordID.
         lines = (
-            [printed] if isinstance(printed, str) else (f"Record {number}\n{json.dumps(event)}\n" for number, event in enumerate(printed, start=1))
+            [printed]
+            if isinstance(printed, str)
+            else (f"Record {_header_number(event, place)}\n{json.dumps(event)}\n" for place, event in enumerate(printed, start=1))
         )
         Path(command[-1]).write_text("".join(lines), encoding="utf-8")
         code = (exit_codes or {}).get(name, 0)
@@ -476,3 +484,23 @@ def test_the_listed_header_gaps_stop_at_a_hundred_and_the_count_does_not(tmp_pat
 
     assert (row["header_time_gap_count"], len(json.loads(row["header_time_gaps"]))) == (102, 100)
     assert log_coverage.EvtxLogCoverageRunner.runner_version == 2
+
+
+@pytest.mark.parametrize(("printed", "status", "unreadable"), [([1, 2, 3], "read", 0), ([1, 3], "partial", 1)])
+def test_an_exported_log_is_counted_by_its_header_numbers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    printed: list[int],
+    status: str,
+    unreadable: int,
+) -> None:
+    content = _with_headers([[(number, _filetime(_at(number))) for number in (1, 2, 3)]])
+    # The export numbered the headers from 1; EventRecordID is the number the record had before.
+    output = "".join(f"Record {number}\n{json.dumps(_event(631_000 + number, _at(number)))}\n" for number in printed)
+
+    rows, context = _run(tmp_path, monkeypatch, {"Security.evtx": (bytes(content), output)})
+
+    row = rows["Security.evtx"]
+    assert (row["status"], row["unreadable_record_count"]) == (status, unreadable)
+    assert bool(context.warnings) == (status == "partial")
+    assert row["first_record_id"] == 631_001

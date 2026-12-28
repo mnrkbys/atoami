@@ -112,7 +112,8 @@ def _record_rows(
         if index % _BATCH == 0:
             raise_if_canceled("EvtxLogCoverageRunner was reading records")
         record = record_of(event, source_file)
-        counter.add(record["record_id"])
+        # A chunk header states the numbers its record headers have. EventRecordID differs from them in an exported log.
+        counter.add(printed_id)
         time: str | None = None
         unix_ms: int | None = None
         time_us: int | None = None

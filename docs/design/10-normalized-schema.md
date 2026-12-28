@@ -761,7 +761,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `max_header_time_gap_ms` | INTEGER | その差の絶対値の最大（ミリ秒）。無ければnull |
 | `header_time_gaps` | TEXT(JSON) | ヘッダーの番号順に100件まで。`{header_record_id, record_id, time, header_time, milliseconds}`。`milliseconds`はヘッダー−`TimeCreated`で符号を持つ |
 | `chunk_count` / `damaged_chunk_count` / `zero_chunk_count` | INTEGER | レコードの署名を持つ64 KiBの位置の数、署名が無く0でもない位置の数、全部0の位置の数（未使用か、取り出せなかったページ） |
-| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull。`zero_chunk_count`が1以上なら下限である（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」） |
+| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull。`zero_chunk_count`が1以上なら下限である（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」）。ただしレコードは`EventRecordID`ではなくヘッダーの番号でチャンクに割り当てる（下の「チャンクの番号の範囲」） |
 
 `status`は上から順に当てる。
 
@@ -776,6 +776,10 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - **番号の抜けは、時間帯の欠けとは限らない。** 読めなかったチャンクでも抜けになる。`status`と併せて読む
 - **`empty`が示すのは、このファイルにレコードが無いことだけである。** 期間に何も起きなかったことではない
 - **ログを消去した後も`EventRecordID`が続く例がある**（windows-2025で、`wevtutil cl`と`EventLogSession.ClearLog`の後と、循環の上書きの後を確かめた）。消去の後も上書きの後も「1より後から始まり、途中の抜けは無い」という同じ形になる。最初の番号が1より大きいことが示すのは、それより前の番号のレコードがこのファイルに無いことだけである。消去の判断には1102・104等の別の記録が要る。自動で退避したログ（`Archive-<チャネル>-<日時>.evtx`）の後の番号は確かめていない。列の定義はこれに依存せず、退避したファイルは同じチャネルの別のファイルとして1行になる
+
+#### チャンクの番号の範囲
+
+チャンクのヘッダーが示す番号の範囲は、レコードヘッダーの番号の範囲である。`wevtutil epl`で書き出したログや加工したログはヘッダーの番号を1から振り直すので、`EventRecordID`で割り当てると欠けの無いファイルが数えられない（公開の試料で2つの番号が違う586ファイルのうち585）。そこで`Record`の行の番号で割り当てる。番号の抜け・重複・逆行は、これまでどおり`EventRecordID`で比べる（ヘッダーの番号は書き出しで振り直される）
 
 #### 番号を比べる単位
 
