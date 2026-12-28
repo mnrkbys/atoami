@@ -108,7 +108,7 @@ RUNNER_ROWS = {
 #: What each capability that has its own row reads.
 READS = {
     "event_timeline": "Windows event log records: one row per detection-rule match (Hayabusa) and one per event record (evtx_dump)",
-    "event_log_coverage": "Each event log file: what was read of it, record number gaps, time reversals and the intervals between records",
+    "event_log_coverage": "Each event log file: what was read of it, record number gaps, time reversals, record header times and the intervals between records",
     "registry_entries": "Registry keys and values of the system and user hives, through RECmd batches and plugins (for example AppCompatCache and UserAssist)",
     "shellbag_access": "ShellBags (BagMRU) of NTUSER.DAT and UsrClass.dat, with the shell items decoded",
     "prefetch_execution": "Prefetch files: executable, run count, run times, volumes, loaded files",

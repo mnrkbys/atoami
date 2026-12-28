@@ -15,6 +15,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 - A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
   read, gaps and duplicates of record numbers, times that go backwards and the intervals
   between records, so that no record in a period is not taken to mean that nothing happened.
+  It also counts the records whose header time and `TimeCreated` differ by a second or more,
+  a clue to an edited time and not a proof of one.
   It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
 
 ### Changed

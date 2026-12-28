@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import struct
 import subprocess
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ import pytest
 from atoami.runners.base import RunContext
 from atoami.runners.evtx import log_coverage
 from atoami.vocabulary import ArtifactType
-from tests.test_evtx_records import Chunk, build_evtx
+from tests.test_evtx_records import CHUNK, Chunk, build_evtx
 
 T0 = "2026-01-01T00:00:00"
 
@@ -52,7 +54,7 @@ def _log(events: list[dict[str, Any]], *extra: Chunk) -> bytes:
 def _run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    files: dict[str, tuple[bytes, list[dict[str, Any]] | int]],
+    files: dict[str, tuple[bytes, list[dict[str, Any]] | int | str]],
     *,
     exit_codes: dict[str, int] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], RunContext]:
@@ -72,7 +74,12 @@ def _run(
         printed = files[name][1]
         if isinstance(printed, int):
             return subprocess.CompletedProcess(command, printed, "", "cannot read")
-        Path(command[-1]).write_text("".join(f"{json.dumps(event)}\n" for event in printed), encoding="utf-8")
+        assert command[2:5] == ["-o", "json", "--no-indent"]
+        # Each record follows the line that gives its header number; here the number is its place in the file.
+        lines = (
+            [printed] if isinstance(printed, str) else (f"Record {number}\n{json.dumps(event)}\n" for number, event in enumerate(printed, start=1))
+        )
+        Path(command[-1]).write_text("".join(lines), encoding="utf-8")
         code = (exit_codes or {}).get(name, 0)
         return subprocess.CompletedProcess(command, code, "", "some records lost" if code else "")
 
@@ -335,3 +342,137 @@ def test_gaps_that_add_up_to_more_than_a_column_holds_leave_the_count_empty(tmp_
 
     row = rows["Security.evtx"]
     assert (row["missing_record_id_count"], row["record_id_gap_count"]) == (None, 2)
+
+
+_FILE_HEADER = 4096
+
+
+def _filetime(time: str) -> int:
+    since = datetime.fromisoformat(time) - datetime(1601, 1, 1, tzinfo=UTC)
+    return since // timedelta(microseconds=1) * 10
+
+
+def _with_headers(chunks: list[list[tuple[int, int]]], *, free: dict[int, int] | None = None) -> bytearray:
+    """A file whose chunks hold the headers of the records given as ``(number, FILETIME)``, each record of 32 bytes."""
+    specs = [Chunk(numbers=(1, len(records)), identifiers=(min(n for n, _ in records), max(n for n, _ in records))) for records in chunks]
+    data = bytearray(build_evtx(specs))
+    for index, records in enumerate(chunks):
+        base = _FILE_HEADER + index * CHUNK
+        for place, (number, written) in enumerate(records):
+            struct.pack_into("<4sIQQII", data, base + 512 + place * 32, b"**\x00\x00", 32, number, written, 0, 32)
+        struct.pack_into("<I", data, base + 48, (free or {}).get(index, 512 + len(records) * 32))
+    return data
+
+
+def _output(records: list[tuple[int | None, str | None]]) -> str:
+    """The output of ``evtx_dump`` for records given as ``(header number or no Record line, TimeCreated)``."""
+    lines = []
+    for place, (number, time) in enumerate(records, start=1):
+        if number is not None:
+            lines.append(f"Record {number}")
+        # The record's own number is not the header's, as in an exported log.
+        lines.append(json.dumps(_event(1000 + place, time)))
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _compare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: bytes | bytearray, output: str) -> dict[str, Any]:
+    rows, _ = _run(tmp_path, monkeypatch, {"Security.evtx": (bytes(content), output)})
+    return rows["Security.evtx"]
+
+
+def test_a_header_time_a_second_or_more_from_the_body_is_counted_in_both_directions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = _with_headers(
+        [
+            [
+                (1, _filetime(_at(10, "999999"))),  # 999.999 ms later: not counted
+                (2, _filetime(_at(11))),  # 1000 ms later
+                (3, _filetime(_at(1, "998500"))),  # 1001.5 ms earlier
+                (4, _filetime(_at(40))),
+            ],
+        ],
+    )
+    output = _output([(1, _at(10)), (2, _at(10)), (3, _at(3)), (4, _at(40))])
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    assert (row["header_time_compared_count"], row["header_time_gap_count"], row["max_header_time_gap_ms"]) == (4, 2, 1001)
+    assert json.loads(row["header_time_gaps"]) == [
+        {"header_record_id": 2, "record_id": 1002, "time": _at(10), "header_time": _at(11), "milliseconds": 1000},
+        {"header_record_id": 3, "record_id": 1003, "time": _at(3), "header_time": _at(1, "998500"), "milliseconds": -1001},
+    ]
+    assert row["record_count"] == 4
+
+
+def test_no_gap_and_nothing_compared_are_told_apart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    near = _compare(tmp_path / "near", monkeypatch, _with_headers([[(1, _filetime(_at(1, "500000")))]]), _output([(1, _at(1))]))
+    none = _compare(tmp_path / "none", monkeypatch, _with_headers([[(1, 0)]]), _output([(1, _at(1))]))
+
+    columns = ("header_time_compared_count", "header_time_gap_count", "max_header_time_gap_ms", "header_time_gaps")
+    assert [near[column] for column in columns] == [1, 0, None, "[]"]
+    assert [none[column] for column in columns] == [0, None, None, None]
+
+
+def test_records_that_cannot_be_paired_are_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = _filetime(_at(100))
+    content = _with_headers([[(1, late), (2, late), (2, late), (3, late), (4, late), (5, 0), (2**63, late), (8, late)]])
+    output = _output(
+        [
+            (1, _at(1)),
+            (None, _at(1)),  # no Record line: the number 1 above is not this record's
+            (2, _at(1)),  # two headers have this number
+            (3, None),  # no TimeCreated
+            (4, _at(1)),
+            (4, _at(1)),  # two records have this number
+            (5, _at(1)),  # the header time is 0
+            (2**63, _at(1)),
+            (8, _at(1)),
+        ],
+    )
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == [1, 8]
+    assert (row["header_time_compared_count"], row["record_count"]) == (2, 9)
+
+
+def test_a_number_that_two_chunks_claim_is_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = _filetime(_at(100))
+    # The second chunk claims 2 to 3 but its header of the number 2 is not there to be seen twice.
+    content = _with_headers([[(1, late), (2, late)], [(3, late)]])
+    struct.pack_into("<QQ", content, _FILE_HEADER + CHUNK + 24, 2, 3)
+
+    row = _compare(tmp_path, monkeypatch, content, _output([(1, _at(1)), (2, _at(1)), (3, _at(1))]))
+
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == [1, 3]
+
+
+@pytest.mark.parametrize("damage", ["signature", "size", "size_copy", "free_low", "free_high", "cut"])
+def test_damage_leaves_only_what_it_touches_uncompared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str) -> None:
+    late = _filetime(_at(100))
+    first, second = [(1, late), (2, late), (3, late)], [(4, late), (5, late)]
+    free = {"free_low": 511, "free_high": CHUNK + 1}.get(damage)
+    content = _with_headers([first, second], free=None if free is None else {0: free})
+    record = _FILE_HEADER + 512 + 32  # the second record of the first chunk
+    if damage == "signature":
+        content[record] = 0
+    elif damage == "size":
+        struct.pack_into("<I", content, record + 4, 27)
+    elif damage == "size_copy":
+        struct.pack_into("<I", content, record + 28, 31)
+    elif damage == "cut":
+        del content[_FILE_HEADER + CHUNK + 512 + 40 :]
+    output = _output([(number, _at(1)) for number in range(1, 6)])
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    expected = {"free_low": [4, 5], "free_high": [4, 5], "cut": [1, 2, 3, 4]}.get(damage, [1, 4, 5])
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == expected
+
+
+def test_the_listed_header_gaps_stop_at_a_hundred_and_the_count_does_not(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = _with_headers([[(number, _filetime(_at(1000))) for number in range(1, 103)]])
+
+    row = _compare(tmp_path, monkeypatch, content, _output([(number, _at(1)) for number in range(1, 103)]))
+
+    assert (row["header_time_gap_count"], len(json.loads(row["header_time_gaps"]))) == (102, 100)
+    assert log_coverage.EvtxLogCoverageRunner.runner_version == 2

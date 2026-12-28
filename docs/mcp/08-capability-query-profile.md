@@ -659,7 +659,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `logfile_records`        | `lsn` `transaction_id` `redo_operation` `undo_operation` `attribute_type` `attribute_name` `mft_entry` `sequence` `file_name`                    |
 | `ntfs_security_descriptors`          | `security_id` `owner_sid` `group_sid` `dacl_ace_count` `dacl_ace_types`                                                                          |
 | `ntfs_security_aces`     | `security_id` `acl` `ace_index` `ace_type` `ace_flags` `access_rights` `sid`                                                                     |
-| `event_log_coverage`     | `channel` `channel_from` `status` `record_count` `zero_chunk_count` `time_unknown_count` `time_min` `time_max` `computer_count` `record_id_comparable` `first_record_id` `last_record_id` `missing_record_id_count` `cross_computer_gap_count` `time_reversal_over_1s_count` `longest_interval_ms` `longest_interval_start` `longest_interval_end` `source_file` |
+| `event_log_coverage`     | `channel` `channel_from` `status` `record_count` `zero_chunk_count` `time_unknown_count` `time_min` `time_max` `computer_count` `record_id_comparable` `first_record_id` `last_record_id` `missing_record_id_count` `cross_computer_gap_count` `time_reversal_over_1s_count` `header_time_gap_count` `longest_interval_ms` `longest_interval_start` `longest_interval_end` `source_file` |
 | `volume_info`            | `file_system` `cluster_size` `total_sectors` `volume_serial`                                                                                     |
 
 選定にあたっての規約を次に示す。

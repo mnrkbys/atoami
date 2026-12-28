@@ -9,18 +9,19 @@ overwritten, cleared, tampered with or continuous.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Container
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from atoami.core.failure import free_space_below_threshold
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
-from atoami.runners.common import iter_json_objects_from_file
 from atoami.runners.evtx.common import collect_evtx_files, utc_timestamp_and_unix_ms
 from atoami.runners.evtx.evtx_dump import EXIT_RECORDS_UNREADABLE, W_EVTX_RECORDS_UNREADABLE
-from atoami.runners.files.evtx import RecordCounter, record_of, scan
+from atoami.runners.files.evtx import RecordCounter, header_times, record_of, scan, shared_number_ranges
 from atoami.runners.tool_exec import require_input_dir, require_tool, require_tool_output, run_tool
 from atoami.vocabulary import ArtifactType
 
@@ -47,6 +48,15 @@ _FLAG_FULL = 0x2
 _BATCH = 5_000
 #: The largest number a column holds. ``EventRecordID`` is unsigned, so a negative or a larger number is not one to compare.
 _MAX_INTEGER = 2**63 - 1
+#: The line ``evtx_dump -o json`` prints before each record, with the number in the record's header.
+_RECORD_LINE = re.compile(r"Record (\d+)\s*")
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+#: A FILETIME counts 100 ns from 1601; this many microseconds of it pass before 1970.
+_FILETIME_EPOCH_US = 11_644_473_600 * 1_000_000
+#: The last microsecond of year 9999, the latest time that can be written out.
+_MAX_TIME_US = 253_402_300_799_999_999
+#: A header time and ``TimeCreated`` this far apart, or farther, differ.
+HEADER_GAP_THRESHOLD_US = 1_000_000
 
 
 class _EveryExitCode(Container[int]):
@@ -72,24 +82,98 @@ def _header_flags(path: Path) -> int:
         return int.from_bytes(handle.read(4), "little")
 
 
-def _record_rows(output_path: Path, source_file: str, counter: RecordCounter) -> Iterator[tuple[str, int | None, str | None, int | None, str]]:
-    """``(channel, record_id, time, unix_ms, computer)`` of each printed record; an absent channel or computer is ``""``."""
-    for index, event in enumerate(iter_json_objects_from_file(output_path)):
+def _printed_records(output_path: Path) -> Iterator[tuple[int | None, dict[str, Any]]]:
+    """``(header record number, record)`` of each record in the output of ``evtx_dump -o json --no-indent``.
+
+    A record is one line that starts with ``{``, so no value in it can be taken for a ``Record`` line. A number belongs to the next
+    record only.
+    """
+    number: int | None = None
+    with output_path.open(encoding="utf-8-sig") as handle:
+        for line in handle:
+            if match := _RECORD_LINE.fullmatch(line):
+                number = int(match[1])
+                continue
+            if not line.strip():
+                continue
+            value = json.loads(line)
+            if isinstance(value, dict):
+                yield number, value
+            number = None
+
+
+def _record_rows(
+    output_path: Path,
+    source_file: str,
+    counter: RecordCounter,
+) -> Iterator[tuple[str, int | None, str | None, int | None, str, int | None, int | None]]:
+    """``(channel, record_id, time, unix_ms, computer, header_id, time_us)`` of each printed record; an absent channel or computer is ``""``."""
+    for index, (printed_id, event) in enumerate(_printed_records(output_path)):
         if index % _BATCH == 0:
             raise_if_canceled("EvtxLogCoverageRunner was reading records")
         record = record_of(event, source_file)
         counter.add(record["record_id"])
         time: str | None = None
         unix_ms: int | None = None
+        time_us: int | None = None
         if record["timestamp"] is not None:
             try:
                 time, unix_ms = utc_timestamp_and_unix_ms(record["timestamp"])
+                time_us = (datetime.fromisoformat(time) - _EPOCH) // timedelta(microseconds=1)
             except ValueError:
                 time = unix_ms = None
         number = record["record_id"]
         if number is not None and not 0 <= number <= _MAX_INTEGER:
             number = None
-        yield record["channel"] or "", number, time, unix_ms, record["computer"] or ""
+        header_id = None if printed_id is None or printed_id > _MAX_INTEGER else printed_id
+        yield record["channel"] or "", number, time, unix_ms, record["computer"] or "", header_id, time_us
+
+
+def _header_rows(evtx_file: Path, parsed: ChunkScan) -> Iterator[tuple[int, int | None]]:
+    """``(header_id, time_us)`` of each record header; a time before 1970 or after year 9999 is ``None``."""
+    for number, written in header_times(evtx_file, parsed, lambda: raise_if_canceled("EvtxLogCoverageRunner was reading record headers")):
+        if number > _MAX_INTEGER:
+            continue
+        time_us = written // 10 - _FILETIME_EPOCH_US
+        yield number, time_us if 0 <= time_us <= _MAX_TIME_US else None
+
+
+def _header_comparison(conn: sqlite3.Connection, shared: list[tuple[int, int]]) -> dict[str, Any]:
+    """The record header times against ``TimeCreated``, paired by the header's record number (10章「ヘッダーの時刻との比較」)."""
+    conn.executemany(
+        "DELETE FROM headers WHERE header_id BETWEEN ? AND ?",
+        [(first, min(last, _MAX_INTEGER)) for first, last in shared if first <= _MAX_INTEGER],
+    )
+    # A number that two headers or two printed records have could pair the wrong two, so it pairs none.
+    conn.execute(
+        "CREATE TABLE compared AS SELECT header_id, record_id, time, header_us, header_us - time_us AS gap"
+        " FROM (SELECT header_id, record_id, time, time_us FROM records WHERE header_id IS NOT NULL GROUP BY header_id HAVING COUNT(*) = 1)"
+        " JOIN (SELECT header_id, MIN(time_us) AS header_us FROM headers GROUP BY header_id HAVING COUNT(*) = 1) USING (header_id)"
+        " WHERE time_us >= 0 AND header_us IS NOT NULL",
+    )
+    compared = _scalar(conn, "SELECT COUNT(*) FROM compared")
+    if not compared:
+        return {"header_time_compared_count": 0}
+    conn.execute("DELETE FROM compared WHERE ABS(gap) < ?", (HEADER_GAP_THRESHOLD_US,))
+    count, largest = conn.execute("SELECT COUNT(*), MAX(ABS(gap)) FROM compared").fetchone()
+    listed = conn.execute("SELECT header_id, record_id, time, header_us, gap FROM compared ORDER BY header_id LIMIT ?", (MAX_DETAILS,))
+    return {
+        "header_time_compared_count": compared,
+        "header_time_gap_count": count,
+        "max_header_time_gap_ms": None if largest is None else largest // 1000,
+        "header_time_gaps": _json(
+            [
+                {
+                    "header_record_id": header_id,
+                    "record_id": record_id,
+                    "time": time,
+                    "header_time": utc_timestamp_and_unix_ms((_EPOCH + timedelta(microseconds=header_us)).isoformat())[0],
+                    "milliseconds": gap // 1000 if gap >= 0 else -(-gap // 1000),
+                }
+                for header_id, record_id, time, header_us, gap in listed
+            ],
+        ),
+    }
 
 
 def _scalar(conn: sqlite3.Connection, sql: str) -> Any:  # noqa: ANN401 -- one value of a query
@@ -231,7 +315,7 @@ def _numbers(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
-def _compare(database: Path, output_path: Path, source_file: str, file_name: str, parsed: ChunkScan) -> tuple[dict[str, Any], int | None]:
+def _compare(database: Path, output_path: Path, source_file: str, evtx_file: Path, parsed: ChunkScan) -> tuple[dict[str, Any], int | None]:
     """The record columns of one file and the records its chunks state but the tool did not print (``None``: they cannot be counted)."""
     counter = RecordCounter(parsed)
     database.unlink(missing_ok=True)
@@ -239,13 +323,18 @@ def _compare(database: Path, output_path: Path, source_file: str, file_name: str
         with closing(sqlite3.connect(database)) as conn:
             conn.execute("PRAGMA journal_mode=OFF")
             conn.execute("PRAGMA synchronous=OFF")
-            conn.execute("CREATE TABLE records (channel TEXT, record_id INTEGER, time TEXT, unix_ms INTEGER, computer TEXT)")
-            conn.executemany("INSERT INTO records VALUES (?, ?, ?, ?, ?)", _record_rows(output_path, source_file, counter))
+            conn.execute(
+                "CREATE TABLE records (channel TEXT, record_id INTEGER, time TEXT, unix_ms INTEGER, computer TEXT, header_id INTEGER, time_us INTEGER)"
+            )
+            conn.executemany("INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)", _record_rows(output_path, source_file, counter))
+            conn.execute("CREATE TABLE headers (header_id INTEGER, time_us INTEGER)")
+            conn.executemany("INSERT INTO headers VALUES (?, ?)", _header_rows(evtx_file, parsed))
             conn.execute("CREATE INDEX records_by_number ON records (channel, record_id)")
             conn.execute("CREATE INDEX records_by_time ON records (time, unix_ms)")
-            columns = _describe(conn, file_name)
+            columns = _describe(conn, evtx_file.name)
             columns |= _numbers(conn)
             columns |= _intervals(conn)
+            columns |= _header_comparison(conn, shared_number_ranges(parsed))
     finally:
         database.unlink(missing_ok=True)
     entry = counter.entry()
@@ -277,6 +366,8 @@ def _status(parsed: ChunkScan, exit_code: int, record_count: int, unreadable: in
 class EvtxLogCoverageRunner(BaseRunner):
     """Runner of ``event_log_coverage``: reads each ``.evtx`` with ``evtx_dump`` and reports what the file covers."""
 
+    #: 2 added the comparison of the record header times with ``TimeCreated``.
+    runner_version = 2
     tool_version_args = ("--version",)
     supported_artifact_types = (ArtifactType.EVTX_DIR,)
     merge_operation = "event_log_coverage merge"
@@ -305,7 +396,7 @@ class EvtxLogCoverageRunner(BaseRunner):
         output_path = raw_dir / f"{source_file}.jsonl"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         completed = run_tool(
-            [str(evtx_dump_path), str(evtx_file), "-o", "jsonl", "-f", str(output_path)],
+            [str(evtx_dump_path), str(evtx_file), "-o", "json", "--no-indent", "-f", str(output_path)],
             tool_name="evtx_dump",
             accepted_exit_codes=_EveryExitCode(),
         )
@@ -317,7 +408,7 @@ class EvtxLogCoverageRunner(BaseRunner):
             return row, completed.returncode
         require_tool_output(output_path, "evtx_dump")
 
-        columns, unreadable = _compare(output_path.with_name(f"{output_path.name}.sqlite"), output_path, source_file, evtx_file.name, parsed)
+        columns, unreadable = _compare(output_path.with_name(f"{output_path.name}.sqlite"), output_path, source_file, evtx_file, parsed)
         # The records themselves are what event_timeline keeps; this copy of them is not.
         output_path.unlink()
         row |= columns
