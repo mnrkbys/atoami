@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
+  take many minutes and nothing uses the result ([ADR-0288](docs/adr/0288-ship-windows-statistics-disabled.md)).
+  The next `run` of an existing case removes its stored result, unless `--keep-orphan-sources` is
+  given. To run it again, set `enabled: true` for it in `config/config.yaml`.
+
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested

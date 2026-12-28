@@ -558,7 +558,7 @@ Memory系Capability（`vol_*`）の集合と、各Capabilityが実行するプ�
 
 - 同梱の`config.yaml`はカタログの全Capabilityを載せる。カタログに加えたCapabilityを同梱設定に載せ忘れると実行されないため、両者の一致を静的に検証する（14章）
 - 利用者が`config.yaml`からMemory系Capabilityのエントリを除けば、そのCapabilityは実行されない。`enabled: false`でも同じである
-- 所要時間が長い`vol_windows_mftscan_ads`・`vol_windows_mftscan_mft_scan`・`vol_windows_mftscan_resident_data`は、同梱設定で`enabled: false`にしてある（参照イメージで1本あたり480〜935秒かかり、14.1節の規模Sに収まらないため）。カタログには残してあり、有効にすれば実行される。カタログの全Capabilityを載せるという上の検証は、`enabled`の値を問わない
+- 所要時間が長い`vol_windows_mftscan_ads`・`vol_windows_mftscan_mft_scan`・`vol_windows_mftscan_resident_data`は、同梱設定で`enabled: false`にしてある（参照イメージで1本あたり480〜935秒かかり、14.1節の規模Sに収まらないため）。カタログには残してあり、有効にすれば実行される。`vol_windows_statistics`も同梱設定で`enabled: false`にしてある。Volatility 3 2.28.2の`windows.statistics`は、数を誤り（有効ページが0になる）、イメージによって10分ほどかかり、調査で使う情報を持たないためである（ADR-0288）。カタログの全Capabilityを載せるという上の検証は、`enabled`の値を問わない
 - カタログに無い`vol_*`のCapability名は、他の未知のCapability名と同じくスキーマ層のエラー（`E_CONFIG_CAPABILITIES_INVALID`）とする
 - Runnerエントリの`os`は、カタログが当該Capabilityに宣言する`os`と一致させる。一致しないエントリは`E_CONFIG_CAPABILITIES_INVALID`とする。Linux用のCapabilityは`vol_linux_*`として別に並ぶ（10.1節）
 
@@ -1225,7 +1225,7 @@ RECmdのカテゴリ語彙は3箇所で同期を要し、いずれのずれも�
 | V4b | 有効Runnerの各々が当該Capabilityの`artifact_types`を少なくとも1つ受理する | `config/config.yaml` / Runnerのクラス属性 | 当該Runnerが一度も選択されずに終わる |
 
 - **V4**は`config/config.yaml`とRunner実装の双方を要するため、両方に到達できる経路（`validate-config`コマンド）で実行し、違反を`E_CONFIG_ARTIFACT_TYPE_UNREACHABLE`で拒否する。V4aとV4bは同一の写像に対する双方向の検査であり、1つの検証項目として報告する
-- Runnerがすべて無効なCapability（同梱設定のmftscan 3つ。5章「Memory系Capabilityの設定」）はタスクが生成されないため、V4aの判定対象にしない
+- Runnerがすべて無効なCapability（同梱設定のmftscan 3つと`vol_windows_statistics`。5章「Memory系Capabilityの設定」）はタスクが生成されないため、V4aの判定対象にしない
 - 判定はOSを問わない和集合で行う。`file_timeline`のようにOSごとに別Runner・別入力型を持つCapabilityでは、`artifact_types`はOS横断の和集合として正しく、特定のOSで一部の型が読めないことは設定の誤りではない。あるホストのOSに対して読めるRunnerが1つも無い場合は既存の`E_NO_ENABLED_RUNNER`（6章）が担当する。OS別の組み合わせをV4の合否条件にしてはならない。`file_timeline`のWindows側Runnerは`bodyfile`を読まず、Linux側Runnerは`ntfs_metadata_dir`を読まないが、いずれも正しい設定である
 - 同じ理由で、実行環境（`run_on`）も判定に用いない。V4は`validate-config`を実行した環境に依存せず同じ結果を返す。ある実行環境で選べるRunnerが1つも無い場合は、実行時に`E_NO_RUNNER_FOR_PLATFORM`（6章）となる
 - **V4b**は、Resolverが受理型でもRunnerを絞り込む（6章「Runnerの受理型による絞り込み」）ようになったことで必要になった。当該Capabilityの型を1つも読まないRunnerは選択されないため、実行時には失敗タスクも警告も残さない。設定の検証で捕らえる以外に現れる場所がない
