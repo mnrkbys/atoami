@@ -102,7 +102,7 @@ by name under one description.
 
 | Capability | Reads | Artifact type | Tool | Host OS | Note |
 | --- | --- | --- | --- | --- | --- |
-| `event_log_coverage` | Each event log file: what was read of it, record number gaps, time reversals and the intervals between records | `evtx_dir` | evtx_dump | Windows |  |
+| `event_log_coverage` | Each event log file: what was read of it, record number gaps, time reversals, record header times and the intervals between records | `evtx_dir` | evtx_dump | Windows |  |
 | `event_timeline` | Windows event log records: one row per detection-rule match (Hayabusa) and one per event record (evtx_dump) | `evtx_dir` | Hayabusa; evtx_dump | Windows | Both tools write to the same table |
 
 <!-- END generated:event-logs -->

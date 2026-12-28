@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from atoami.runners.memory.adhoc import validate_each_argument
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 TOOL = "evtx_dump.records"
@@ -58,6 +58,12 @@ _RANGE_FIELDS_END = 40
 _LAST_RECORD_OFFSET = 44
 _LAST_RECORD_OFFSET_END = 48
 _UNSET = 2**64 - 1
+#: Where the records of a chunk start and where its header says its free space does, and the signature and smallest size of a record
+#: (signature, size, number, time, and the copy of the size at its end).
+_RECORDS_START = 512
+_FREE_SPACE_OFFSET = 48
+_RECORD_MAGIC = b"\x2a\x2a\x00\x00"
+_MIN_RECORD_BYTES = 28
 
 #: The most records a 64 KiB chunk can hold: its first 512 bytes are the header and the table of strings, and a record is at least 24 bytes (a signature, its
 #: size, its number, its time). A chunk whose header states more records than this is not telling the truth, whatever its checksum says.
@@ -237,6 +243,47 @@ def scan(path: Path, check: Callable[[], None]) -> ChunkScan:
             whole = head + handle.read(length - len(head))
             result.chunks.append(_Chunk(position, "damaged" if any(whole) else "empty", partial=partial))
     return result
+
+
+def header_times(path: Path, parsed: ChunkScan, check: Callable[[], None]) -> Iterator[tuple[int, int]]:
+    """``(record number, FILETIME written)`` of each record header in the signed chunks (10章「ヘッダーの時刻との比較」).
+
+    A chunk is read up to the free space its header states, or to the end of a cut file. The first record that is not whole ends
+    its chunk, and a chunk whose free space offset is outside the chunk is not read.
+    """
+    with path.open("rb") as handle:
+        for chunk in parsed.chunks:
+            if chunk.state != "signed":
+                continue
+            check()
+            handle.seek(_FILE_HEADER_BYTES + chunk.position * _CHUNK_BYTES)
+            data = handle.read(_CHUNK_BYTES)
+            if len(data) < _FREE_SPACE_OFFSET + 4:
+                continue
+            free = struct.unpack_from("<I", data, _FREE_SPACE_OFFSET)[0]
+            if not _RECORDS_START <= free <= _CHUNK_BYTES:
+                continue
+            end = min(free, len(data))
+            position = _RECORDS_START
+            while position + _MIN_RECORD_BYTES <= end:
+                magic, size, number, written = struct.unpack_from("<4sIQQ", data, position)
+                if magic != _RECORD_MAGIC or size < _MIN_RECORD_BYTES or position + size > end:
+                    break
+                if struct.unpack_from("<I", data, position + size - 4)[0] != size:
+                    break
+                yield number, written
+                position += size
+
+
+def shared_number_ranges(parsed: ChunkScan) -> list[tuple[int, int]]:
+    """The record numbers that the headers of two chunks or more claim."""
+    shared: list[tuple[int, int]] = []
+    highest = -1
+    for first, last in sorted(chunk.identifiers for chunk in parsed.chunks if chunk.ranged):
+        if first <= highest:
+            shared.append((first, min(last, highest)))
+        highest = max(highest, last)
+    return shared
 
 
 class RecordCounter:
