@@ -210,6 +210,8 @@ class ArtifactRecord:
     version: str | None = None
     #: What was verified, for an EZ Tools archive installed by this run.
     signature: SignatureSummary | None = None
+    #: The pinned ``url`` and ``sha256``, when another file than the pinned one was installed (ADR-0285).
+    replaces: dict[str, str] | None = None
 
     def as_json(self) -> dict[str, object]:
         record: dict[str, object] = {"name": self.name, "url": self.url}
@@ -219,6 +221,8 @@ class ArtifactRecord:
             record["version"] = self.version
         if self.signature is not None:
             record["signature"] = self.signature.as_json()
+        if self.replaces is not None:
+            record["replaces"] = dict(self.replaces)
         return record
 
 

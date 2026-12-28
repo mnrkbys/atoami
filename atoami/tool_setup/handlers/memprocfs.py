@@ -10,14 +10,16 @@ script with it, so MemProcFS is never loaded here.
 
 from __future__ import annotations
 
+import json
 import shutil
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from atoami.config import save_tool_path
-from atoami.tool_setup._download import download_verified, escaping_member_names, extract_tar_checked
+from atoami.tool_setup._download import escaping_member_names, extract_tar_checked
 from atoami.tool_setup._platform import setup_target, unsupported_host_reason
 from atoami.tool_setup._publish import staged_publication
 from atoami.tool_setup.base import (
@@ -30,11 +32,12 @@ from atoami.tool_setup.base import (
     library_loadable,
     run_setup_step,
 )
-from atoami.tool_setup.lock import record_of
+from atoami.tool_setup.lock import ArtifactRecord, record_of
+from atoami.tool_setup.replaced import download_pinned_or_replaced
 from atoami.tool_setup.uv import create_venv, find_uv
 
 if TYPE_CHECKING:
-    from atoami.tool_setup.lock import ArtifactRecord, LockedArtifact, SetupLockSource
+    from atoami.tool_setup.lock import LockedArtifact, SetupLockSource
     from atoami.tool_setup.settings import SetupToolsSettings
 
 
@@ -82,6 +85,8 @@ PACKAGE_FILES: Final[dict[str, tuple[str, ...]]] = {
 }
 #: Where MemProcFS keeps the PDBs it downloads, next to its library; without it they go to ``/tmp``.
 SYMBOL_CACHE_DIR = "Symbols"
+#: In a venv made from another file than the pinned one, what was used and what was pinned (ADR-0285).
+REPLACED_PIN_FILE = "atoami-replaced-pin.json"
 #: What an executable file of each format starts with.
 _MAGIC: Final = {".so": b"\x7fELF", ".dll": b"MZ", ".pyd": b"MZ"}
 #: Run by the venv's Python in isolation before the new venv replaces a working one: the LeechCore library with the functions
@@ -214,7 +219,7 @@ class MemProcFSSetupHandler(ToolSetupHandler):
             emit_setup_log("memprocfs", f"{action}: making a new venv for {venv_dir}")
             create_venv(uv, staging, tool="memprocfs")
             emit_setup_log("memprocfs", f"{action}: placing the package from {archive.url}")
-            package = self._place_package(archive, key, staging)
+            package, record = self._place_package(archive, key, staging)
             self._check_loads(staging, package, key)
             relative = package.relative_to(staging)
 
@@ -226,6 +231,13 @@ class MemProcFSSetupHandler(ToolSetupHandler):
 
         venv_python = self._venv_python(venv_dir)
 
+        if record.replaces is not None:
+            print(
+                f"W_SETUP_PINNED_FILE_REPLACED: memprocfs: {record.replaces['url'].rsplit('/', 1)[-1]} is gone; installed "
+                f"{record.url.rsplit('/', 1)[-1]} (SHA-256 {record.sha256}), which AtoAmi has not been tested with",
+                file=sys.stderr,
+                flush=True,
+            )
         emit_setup_log("memprocfs", f"{action}: complete")
 
         return ExecutionResult(
@@ -235,11 +247,11 @@ class MemProcFSSetupHandler(ToolSetupHandler):
             installed_path=venv_python.as_posix(),
             details=f"version={archive.version}",
             sources={"uv": uv},
-            artifacts=[record_of(key, archive)],
+            artifacts=[record],
         )
 
     @staticmethod
-    def _place_package(archive: LockedArtifact, key: str, venv_dir: Path) -> Path:
+    def _place_package(archive: LockedArtifact, key: str, venv_dir: Path) -> tuple[Path, ArtifactRecord]:
         """Make the ``memprocfs`` package of the venv from the pinned archive; everything is checked in a staging directory first."""
         assert archive.sha256 is not None  # noqa: S101 -- the lock validation requires a sha256 for this tool
         assert archive.version is not None  # noqa: S101 -- and a version
@@ -251,7 +263,7 @@ class MemProcFSSetupHandler(ToolSetupHandler):
         with tempfile.TemporaryDirectory(prefix="atoami-memprocfs-") as temp_dir_raw:
             staging = Path(temp_dir_raw)
             downloaded = staging / ("release.zip" if key.startswith("windows") else "release.tar.gz")
-            download_verified(archive.url, downloaded, expected_sha256=archive.sha256, tool="memprocfs")
+            replacement = download_pinned_or_replaced(archive, downloaded, tool="memprocfs")
             unpacked = staging / "unpacked"
             if key.startswith("windows"):
                 _read_zip_members(downloaded, names, unpacked)
@@ -276,7 +288,14 @@ class MemProcFSSetupHandler(ToolSetupHandler):
         metadata = site_packages[0] / f"memprocfs-{archive.version}.dist-info"
         metadata.mkdir()
         (metadata / "METADATA").write_text(f"Metadata-Version: 2.1\nName: memprocfs\nVersion: {archive.version}\n", encoding="utf-8")
-        return package
+        record = record_of(key, archive)
+        if replacement is not None:
+            url, sha256 = replacement
+            record = ArtifactRecord(
+                name=key, url=url, sha256=sha256, version=archive.version, replaces={"url": archive.url, "sha256": archive.sha256}
+            )
+            (venv_dir / REPLACED_PIN_FILE).write_text(json.dumps(record.as_json(), indent=2) + "\n", encoding="utf-8")
+        return package, record
 
     def _check_loads(self, venv_dir: Path, package: Path, key: str) -> None:
         """Run ``_LOAD_CHECK`` with the venv's Python, isolated."""

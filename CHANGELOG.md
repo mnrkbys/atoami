@@ -10,6 +10,13 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Changed
+
+- `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
+  pinned release file with one of the same version under a later date. They use that file,
+  checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested
+  with it (`W_SETUP_PINNED_FILE_REPLACED`). The lock is not changed.
+
 ## [2026.12.0a4] - 2026-12-28
 
 When updating from 2026.12.0a3:
