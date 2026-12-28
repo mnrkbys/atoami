@@ -19,6 +19,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- The `forensic-triage` skill now checks which parts of the requested period the logs cover
+  before reporting no matches or the first occurrence. It uses `event_log_coverage` for
+  Windows event logs when available.
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested
