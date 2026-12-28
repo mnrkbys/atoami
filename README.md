@@ -1,10 +1,10 @@
-# AtoAmi
+# AtoAmi (跡編み)
 
 AtoAmi follows an intruder's trail through the traces left on disk and in memory, and
 helps you weave them into a single timeline. Every finding can cite the exact records
 behind it.
 
-The name (ah-toh-ah-mee) comes from the Japanese *ato* (trace) and *ami* (weaving).
+The name (跡編み, ah-toh-ah-mee) comes from the Japanese *ato* (跡, trace) and *ami* (編み, weaving).
 
 Turn disk images, memory captures and collected files into a searchable forensic case.
 Run the analysis locally, then use a Model Context Protocol (MCP) client to investigate
@@ -224,9 +224,9 @@ of case preparation and processing for two hosts with disk images and memory cap
 The time grows with the size of the memory captures. Measured examples:
 
 - A disk image of one host (4.7 GB): about 2 minutes.
-- A memory capture of one host (2 GB, with a 1.2 GB page file): about 21 minutes
-  when `vol_windows_statistics` ran, of which it took 17. It is now off by default;
-  the total without it has not been measured.
+- A memory capture of one host (2 GB, with a 1.2 GB page file): about 7 minutes.
+  `windows.desktops` failed in that run, a
+  [known limitation](docs/design/12-open-issues.md) (in Japanese) with this capture.
 - Rebuilding a two-host case: about 25 minutes.
 
 Investigation and reporting took another 12–19 minutes.
