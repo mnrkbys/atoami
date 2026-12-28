@@ -3748,3 +3748,14 @@ ADR-0285を検証する。GitHubのAPIと取得は偽のものに差し替える
 | RPF-005 | 固定したURLが404以外で失敗、または取得できて中身がlockと違う | APIを呼ばず、従来のエラーになる |
 | RPF-006 | 固定どおりに導入できる。`memprocfs`以外のツールが404 | APIを呼ばない。警告・`replaces`・`atoami-replaced-pin.json`は無い |
 | RPF-007 | 固定したURLがGitHubのリリースの形でない、またはファイル名がlockの版と欄のMemProcFSの配布物の名前でない | APIを呼ばず、従来の案内で止まる |
+
+## 14.104 抽出のdry runの失敗のテスト方針
+
+ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成のイメージで呼ぶ。
+
+| ID      | 観点 | 期待結果 |
+| ------- | ---- | -------- |
+| EDR-001 | 登録したパスにイメージが無い／dissectがイメージを開けない／対応していない形式とする／未知の`profile`／壊れた`extract_manifest.json` | `E_INPUT_NOT_FOUND`／`E_IMAGE_OPEN_FAILED`／`E_IMAGE_UNSUPPORTED_CONTAINER`／`E_EXTRACT_PROFILE_INVALID`／`E_EXTRACT_IO_FAILED`。`details`に`host_id`と`artifact_id`があり、`message`にサーバのパスが無い。ログに原因がある |
+| EDR-002 | 計画中の容量不足（`ENOSPC`） | `E_DISK_FULL`（`E_EXTRACT_IO_FAILED`にしない） |
+| EDR-003 | 一覧に無いコードの失敗 | `E_INTERNAL` |
+

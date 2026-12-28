@@ -34,6 +34,7 @@ from atoami.cli.case_commands import file_cancel_request, is_cancelable_holder
 from atoami.cli.extract_command import preview_extraction
 from atoami.core.adhoc_cancel import JobNotRunningError, cancel_job
 from atoami.core.adhoc_jobs import JOB_OPERATIONS
+from atoami.core.failure import is_disk_full
 from atoami.core.operation_log import OperationLogUnreadableError
 from atoami.core.run_lock import read_lock_holder
 from atoami.core.spawn import new_operation_id
@@ -349,6 +350,30 @@ def _parse_extract(context: McpContext, case_id: str, options: list[str], *, dry
     return args
 
 
+#: The dry run's failures that keep their code (docs/mcp/03-error-model.md「投入系」, ADR-0286). The sentences are fixed
+#: because the underlying messages name paths on this server.
+_PREVIEW_FAILURES = {
+    "E_INPUT_NOT_FOUND": "the disk image is not at its registered path; ask the investigator to restore it",
+    "E_IMAGE_OPEN_FAILED": "the disk image could not be opened: it may be damaged, unreadable or not the format its name says",
+    "E_IMAGE_UNSUPPORTED_CONTAINER": "the disk image is in a container format that is not supported",
+    "E_EXTRACT_PROFILE_INVALID": "the extraction profiles cannot be used: check the profile name, or ask the investigator to check the definitions",
+    "E_EXTRACT_IO_FAILED": "the disk image or the record of an earlier extraction could not be read",
+}
+
+
+def _preview_failure(exc: Exception, *, host_id: str, artifact_id: str) -> ToolFailure:
+    """The tool error for a dry run that could not plan; the cause is only in the server log."""
+    logger.warning("the extraction preview of %s/%s failed", host_id, artifact_id, exc_info=exc)
+    code = _extract_error_code(format_error_text(exc))
+    if code in _PREVIEW_FAILURES:
+        return ToolFailure(
+            error_code=code,
+            message=f"{_PREVIEW_FAILURES[code]}; the server log has the cause",
+            details={"host_id": host_id, "artifact_id": artifact_id},
+        )
+    return ToolFailure(error_code="E_INTERNAL", message=f"the extraction preview failed ({code or 'no error code'}); see the server log")
+
+
 def _start_extraction(context: McpContext, arguments: dict[str, Any]) -> StartExtractionResult:
     case_id, host_id, artifact_id = arguments["case_id"], arguments["host_id"], arguments["artifact_id"]
     catalog = load_catalog(context.cases_dir, case_id)
@@ -362,11 +387,10 @@ def _start_extraction(context: McpContext, arguments: dict[str, Any]) -> StartEx
     if dry_run:
         try:
             preview = preview_extraction(args)
-        except (ValueError, FileNotFoundError) as exc:
-            code = _extract_error_code(format_error_text(exc))
-            raise ToolFailure(
-                error_code="E_INTERNAL", message=f"the extraction preview failed ({code or 'no error code'}); see the server log", details={}
-            ) from exc
+        except (ValueError, FileNotFoundError, RuntimeError) as exc:
+            if is_disk_full(exc):
+                raise  # the common layer answers E_DISK_FULL, whatever stage the exception names
+            raise _preview_failure(exc, host_id=host_id, artifact_id=artifact_id) from exc
         return StartExtractionResult(operation_id=None, accepted_at=None, preview=preview, content_trust="untrusted_evidence", warnings=[])
     operation_id, accepted_at = _start(context, case_id=case_id, operation="extract", arguments=options, host_id=host_id, artifact_id=artifact_id)
     return StartExtractionResult(operation_id=operation_id, accepted_at=accepted_at, preview=None, content_trust="untrusted_evidence", warnings=[])

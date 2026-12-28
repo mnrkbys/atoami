@@ -10,6 +10,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed MCP `start_extraction` dry run now answers with the cause's error code (`E_INPUT_NOT_FOUND`,
+  `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
+  `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).
+
 ### Changed
 
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
