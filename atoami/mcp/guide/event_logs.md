@@ -4,7 +4,7 @@
 
 下の`event_timeline`の照会・集計・`count_only`には、どれも`list_capabilities`のevtx_dumpの`sources[].source`の値`source="atoami.runners.evtx.evtx_dump.EvtxDumpRunner"`（全イベント）を渡す。省くと`query_records`はHayabusa（規則に当たったイベントだけ）を数える。
 
-- 資料（`artifact_id`）ごとに一度、`channel`の条件を付けずに`source_file`・`channel`・`channel_from`・`status`・`zero_chunk_count`・`time_unknown_count`を全ページ読み、以後はそれを使う（`channel`で絞ると、複数のチャネルを持つファイル（`channel`がnull）と、空・読めない退避ファイル（`Archive-…`）を落とす）。行の有無とは別に、`event_log_coverage`と`event_timeline`の`incomplete_sources`を別々に確かめる
+- 資料（`artifact_id`）ごとに一度、`channel`の条件を付けずに`source_file`・`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`を全ページ読み、以後はそれを使う（`channel`で絞ると、複数のチャネルを持つファイル（`channel`がnull）と、空・読めない退避ファイル（`Archive-…`）を落とす）。行の有無とは別に、`event_log_coverage`と`event_timeline`の`incomplete_sources`を別々に確かめる
 - **2つの解析は別々に実行される。** 一度も実行していない解析は`incomplete_sources`に出ず、失敗した再実行は前の行を残しうる。0件や警告が無いことは根拠にしない。期間を指定せずに`source_file`で数え、`record_count`が1以上なのに0件なら、`event_timeline`は読めていない（`get_case_status`も確かめる）。`incomplete_sources`に出るのは実行して不完全だったものだけなので、未実行が疑わしければ`list_evidence_files`と突き合わせる
 - 対象のファイルは`source_file`で引き直し、`fields`に`time_min`・`time_max`・`record_id_comparable`を入れる。番号を比べられる（`record_id_comparable`が真の）行では`missing_record_id_count`・`duplicate_record_id_count`・`cross_computer_gap_count`も、間隔を見るときは`interval_p99_ms`・`longest_interval_ms`・`longest_interval_start`・`longest_interval_end`も入れる。比べていないときのnullを0と読まない
 - 空と言えるのは`status`が`empty`の行だけである。`read`でも欠けが無いとは限らない。`zero_chunk_count`（未使用か取り出せなかったページ）か`time_unknown_count`が1以上なら、「読めて時刻の分かる記録の中には無かった」までしか言えない
