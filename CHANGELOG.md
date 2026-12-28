@@ -10,12 +10,18 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+## [2026.12.0a4] - 2026-12-28
+
 When updating from 2026.12.0a3:
 
 - Run `uv run atoami setup-tools install --tool hayabusa`. AtoAmi now needs Hayabusa 4.6 or
   later, and `event_timeline` analysis fails with an older one.
 - Run `uv run atoami setup-tools install --tool memprocfs`. On Linux, MemProcFS analysis and
   scans now need 5.19.8 or later and fail with an older one.
+- Cases analyzed before keep their results: `run` does not analyze them again because a tool
+  was updated, and MemProcFS results need no redoing. To analyze the event logs of a case with
+  Hayabusa 4.6.0, run `uv run atoami reanalyze --case-id <case> --capability event_timeline`.
+- If you copied the `forensic-triage` skill into an investigation directory, copy it again.
 
 ### Added
 
@@ -23,7 +29,8 @@ When updating from 2026.12.0a3:
   domains, URLs, hashes, file names, paths and other strings) across every host of a case: the
   normalized results, the extracted strings and the text files of file collections, gzip,
   bzip2 and xz ones included. Each value is answered as found, not found, not searchable or
-  partial, and the result says which sources were not searched and why.
+  partial, and the result says which sources were not searched and why. Removing or replacing
+  what a search read also deletes its result, and the dry run says how many.
 - `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
   `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
   its conversation no longer needs an MCP client to be stopped.
@@ -32,6 +39,8 @@ When updating from 2026.12.0a3:
 
 - Hayabusa is pinned to 4.6.0. It is run with `-L`, so the Sigma rules that need file or
   registry auditing (SACLs), which 4.6.0 leaves off by default, are still used.
+- The `forensic-triage` skill looks up indicators across hosts with `start_indicator_search`
+  where it is available, and checks which sources of each host the search could read.
 - MemProcFS is pinned to 5.19.8, which converts times correctly on Linux, so it is no longer
   run with `TZ=UTC0`. Upstream replaced the 5.19.7 files, so 2026.12.0a3 and earlier can no
   longer install MemProcFS.
