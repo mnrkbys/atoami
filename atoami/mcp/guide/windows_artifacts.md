@@ -18,6 +18,20 @@
 - ログオンは`Security`の4624・4625・4634等、リモートデスクトップは`TerminalServices-*`のチャネル。アカウントは`subject_user`・`target_user`、接続元は`src_ip`・`src_host`、接続先は`dst_ip`・`dst_host`の列（アドレスと端末名の対。サービス名・共有名は`target_resource`）、ログオンの種類等のイベント固有の値は`details`にある。これらの列はHayabusaの行にも入るが、Hayabusaの行は規則に当たったイベントだけで、1つのイベントが当たった規則の数だけ重なる。アカウント・接続元で数える・全件を探すときは`source`にevtx_dumpを指定する
 - ログオンの記録が無い操作（サービス・タスクからの実行、ログの消去の後）もある。ログオンの時刻の外にも、同じCapabilityの行がある
 
+### 記録が無い期間（event_log_coverage）
+
+「その期間に無かった」と言う前に、そのログがその期間の記録を持つかを確かめる。`event_log_coverage`は`.evtx` 1ファイルにつき1行で、読めたか、番号の抜けと重複、時刻の逆行、記録の間隔を持つ。上書き・消去・改ざん・途切れの判定はしない。
+
+- 資料（`artifact_id`）ごとに一度、`channel`の条件を付けずに`source_file`・`channel`・`channel_from`・`status`・`zero_chunk_count`・`time_unknown_count`を全ページ読み、以後はそれを使う（`channel`で絞ると、複数のチャネルを持つファイル（`channel`がnull）と、空・読めない退避ファイル（`Archive-…`）を落とす）。行の有無とは別に、`event_log_coverage`と`event_timeline`（`source`にevtx_dump）の`incomplete_sources`を確かめる
+- 空と言えるのは`status`が`empty`の行だけである。`read`でも欠けが無いとは限らない。`zero_chunk_count`（未使用か取り出せなかったページ）か`time_unknown_count`が1以上なら、「読めて時刻の分かる記録の中には無かった」までしか言えない
+- 期間の件数と前後の時刻は`event_timeline`で読む。ファイルごとの件数は`query_records`の`count_only`に`source_file`と期間を指定し、チャネルごとには`summarize_records`で集約する。1つの資料に複数のPCの記録がありうるので、PCごとの判断には`computer`を加える
+- **番号の抜けと重複を先に確かめる。** 間隔の統計は、原記録を開く区間を選ぶために使う
+- **番号の抜けが無いことは、改ざんが無いことを示さない。** 記録の機能だけを止める手法では、書かれないレコードに番号も付かず、抜けが出ない。番号を振り直す手法もありうる。逆に、抜けは調べる価値が高い。`EventRecordID`はログを消去しても1に戻らないので、最初の番号が1より大きいことは、それより前の記録がファイルに無いことだけを示す
+- **99%点を超えた区間というだけで欠損とみなさない。** 長い間隔は、電源断・スリープ・使っていないだけでも出る。`event_timeline`の電源の記録と照らす（Kernel-General 12/13、EventLog 6005/6006/6008、User32 1074、Kernel-Power 41、42/107、506/507（モダンスタンバイ）、Power-Troubleshooter 1）。停止の記録が無く起動だけがある長い空白のように（仮想マシンの一時停止等がありうる）、記録で説明できないものもあるので、断定しない
+- **統計の役立ち方はログで違う。** Securityのように常に書かれるログでは長い間隔が目立つので、その区間の電源の記録と原記録を見る。使ったときだけ書かれるログやSystem・Applicationは普段から数時間空くので、間隔ではなく、期間内の件数、電源の記録、同じ時間帯の別のチャネル（Security等）の記録と照らす。時刻を読めたレコードが100件以下のログは99%点が最大値と同じになるので、統計は当てにしない
+- 監査方針の変更（4719）、ログの消去（1102・104）、イベントログのサービスの停止（1100）は、`event_timeline`で別に調べる
+- ログの最大サイズと上書きの方式（`MaxSize`・`Retention`）が必要なら`query_registry_adhoc`で読む。Security・System・ApplicationはSYSTEMの`ControlSet001\Services\EventLog\<ログ>`、ほかのチャネルはSOFTWAREの`Microsoft\Windows\CurrentVersion\WINEVT\Channels\<チャネル>`にある。`registry_entries`にあるのはチャネルが有効かどうかだけである
+
 ## 2. 何が実行されたか
 
 - `prefetch_execution`（実行の回数と、最終の実行時刻と以前の最大7回の実行時刻。時刻ごとに別の行になり、どの時刻かは`time_kind`が示す。保持された中で最も古い時刻も初回の実行とは限らない）、`amcache_file_entries`（ファイルのハッシュとパス）、`srum_app_resource_usage`・`srum_app_timeline`（アプリケーションごとの使用量。SRUMは1時間程度ごとの集計で、時刻は使った瞬間ではない。`srum_app_resource_usage`は子を持たず、`srum_app_timeline`の子の時刻は`time_kind`で区別する（`timestamp`はプロバイダが記録を書いた時刻、`end_time`は区間の終わり）。値が得られた行では、`user_sid`が使用をアカウントに結び付ける）

@@ -1411,7 +1411,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `list_memory_region_coverage` | `memory_region`: `region_id`（`<artifact_id>:<pid>:<領域の開始アドレス>`。アーティファクトは観測のもの） | 保存した`arguments`のまま呼び、`select: {region_id}`の領域を選ぶ |
 | `list_evidence_files` | `evidence_entry`: `path`（空はアーティファクトの根） | 保存した`arguments`のまま呼び、`select: {path}`の項目を選ぶ |
 
-- **サーバーが補う値**: パターンAの公開する一意キーの列（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は省ける。省いた列は`ref`の行の値を読み、nullでなければ`{"eq": 値}`、nullなら`{"is_null": true}`を加える。ほかの一意キーの列（`record_id`・`row_index`・`row_id`・`usn`など）は行を識別するので、呼び出し側が指定する。指定した列の照合は、省ける列でも変わらない。内部の列を除くと一意キーの列が無いCapability（`volume_info`）は、補う列も必須の列も無く、行を観測のホスト・アーティファクトと`ref`で決め、空でない`where`の指定した列を照合する。`hit`の`artifact_id`を省けば、観測の`artifact_id`を加える。保存するのは補った後の`locator`で、`reopen`はこれを使う（ADR-0262）。
+- **サーバーが補う値**: パターンAの公開する一意キーの列（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は省ける。省いた列は`ref`の行の値を読み、nullでなければ`{"eq": 値}`、nullなら`{"is_null": true}`を加える。ほかの一意キーの列（`record_id`・`row_index`・`row_id`・`usn`など）は行を識別するので、呼び出し側が指定する。指定した列の照合は、省ける列でも変わらない。省ける列のほかに一意キーの列が無いCapability（`event_log_coverage`の`source_file`）は、その列が行を識別するので省けない。内部の列を除くと一意キーの列が無いCapability（`volume_info`）は、補う列も必須の列も無く、行を観測のホスト・アーティファクトと`ref`で決め、空でない`where`の指定した列を照合する。`hit`の`artifact_id`を省けば、観測の`artifact_id`を加える。保存するのは補った後の`locator`で、`reopen`はこれを使う（ADR-0262）。
 - **同じ原位置の判定**: 観測の重複は`(host_id, artifact_id, tool, arguments, locator, time_meaning)`で判定する。`row`の`locator`は`where`を除いて比べる。行は`ref`が指すので、`where`の書き方（省略形）や含める列が違っても同じ行の引用である。
 - **固定（pin）と、読み出しが比べるもの**: 引用した結果は、ケースが既に持つ識別で固定する。新しい識別の仕組みは作らず、**読み出しは何も実行せず**比べるだけで、比べられない（指紋を取れない）間は印を付けない。
 

@@ -19,6 +19,10 @@ When updating from 2026.12.0a3:
 
 ### Added
 
+- A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
+  read, gaps and duplicates of record numbers, times that go backwards and the intervals
+  between records, so that no record in a period is not taken to mean that nothing happened.
+  It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
 - The MCP tool `start_indicator_search` looks for up to 1,000 indicators (IP addresses,
   domains, URLs, hashes, file names, paths and other strings) across every host of a case: the
   normalized results, the extracted strings and the text files of file collections, gzip,
