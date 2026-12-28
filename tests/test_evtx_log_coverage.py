@@ -289,3 +289,31 @@ def test_records_of_one_millisecond_keep_their_time_order(tmp_path: Path, monkey
 
     assert forward == backward
     assert (forward["longest_interval_ms"], forward["longest_interval_start"]) == (1000, _at(0, "000900"))
+
+
+def test_a_file_with_records_of_no_channel_beside_one_has_no_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    events = [_event(100, channel=None), _event(20)]
+
+    rows, _ = _run(tmp_path, monkeypatch, {"Security.evtx": (_log(events), events)})
+
+    row = rows["Security.evtx"]
+    assert (row["channel"], row["first_record_id"], row["last_record_id"]) == ("Security", None, None)
+
+
+def test_a_number_no_column_holds_is_counted_as_unknown_and_the_other_files_are_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    large = [_event(2**63), _event(2**64 - 1)]
+    plain = [_event(1)]
+
+    rows, _ = _run(tmp_path, monkeypatch, {"Large.evtx": (_log(large), large), "Security.evtx": (_log(plain), plain)})
+
+    assert (rows["Large.evtx"]["record_count"], rows["Large.evtx"]["record_id_unknown_count"]) == (2, 2)
+    assert rows["Security.evtx"]["first_record_id"] == 1
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_a_disk_that_the_output_filled_fails_the_task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exit_code: int) -> None:
+    events = [_event(1)]
+    monkeypatch.setattr(log_coverage, "free_space_below_threshold", lambda _path: (True, 0))
+
+    with pytest.raises(RuntimeError, match="E_DISK_FULL"):
+        _run(tmp_path, monkeypatch, {"Security.evtx": (_log(events), events)}, exit_codes={"Security.evtx": exit_code})

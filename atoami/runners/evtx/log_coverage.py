@@ -14,6 +14,7 @@ from collections.abc import Container
 from contextlib import closing
 from typing import TYPE_CHECKING, Any
 
+from atoami.core.failure import free_space_below_threshold
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
 from atoami.runners.common import iter_json_objects_from_file
@@ -44,6 +45,8 @@ _FLAGS_OFFSET = 120
 _FLAG_DIRTY = 0x1
 _FLAG_FULL = 0x2
 _BATCH = 5_000
+#: The largest number a column holds; ``EventRecordID`` is unsigned, so a file can state a larger one.
+_MAX_INTEGER = 2**63 - 1
 
 
 class _EveryExitCode(Container[int]):
@@ -83,7 +86,10 @@ def _record_rows(output_path: Path, source_file: str, counter: RecordCounter) ->
                 time, unix_ms = utc_timestamp_and_unix_ms(record["timestamp"])
             except ValueError:
                 time = unix_ms = None
-        yield record["channel"] or "", record["record_id"], time, unix_ms, record["computer"] or ""
+        number = record["record_id"]
+        if number is not None and number > _MAX_INTEGER:
+            number = None
+        yield record["channel"] or "", number, time, unix_ms, record["computer"] or ""
 
 
 def _scalar(conn: sqlite3.Connection, sql: str) -> Any:  # noqa: ANN401 -- one value of a query
@@ -137,7 +143,7 @@ def _intervals(conn: sqlite3.Connection) -> dict[str, Any]:
     return {**result, "longest_interval_ms": longest, "longest_interval_start": start, "longest_interval_end": stop}
 
 
-def _numbers(conn: sqlite3.Connection, channel_count: int) -> dict[str, Any]:
+def _numbers(conn: sqlite3.Connection) -> dict[str, Any]:
     """The comparisons in record-number order, per channel; nothing when two computers share a number (the numbers are not one series)."""
     shared = conn.execute(
         "SELECT 1 FROM records WHERE record_id IS NOT NULL GROUP BY channel, record_id HAVING MIN(computer) != MAX(computer) LIMIT 1",
@@ -205,8 +211,8 @@ def _numbers(conn: sqlite3.Connection, channel_count: int) -> dict[str, Any]:
                 )
         timed = (channel, number, latest, latest_ms, computer)
 
-    # The two ends of a file that mixes channels would belong to different series.
-    ends = channel_count <= 1
+    # The two ends of a file with more than one series would belong to different ones; records without a channel are a series too.
+    ends = _scalar(conn, "SELECT COUNT(DISTINCT channel) FROM records WHERE record_id IS NOT NULL") <= 1
     return {
         "record_id_comparable": 1,
         "first_record_id": first[0] if ends and first else None,
@@ -237,12 +243,23 @@ def _compare(database: Path, output_path: Path, source_file: str, file_name: str
             conn.execute("CREATE INDEX records_by_number ON records (channel, record_id)")
             conn.execute("CREATE INDEX records_by_time ON records (time, unix_ms)")
             columns = _describe(conn, file_name)
-            columns |= _numbers(conn, columns["channel_count"])
+            columns |= _numbers(conn)
             columns |= _intervals(conn)
     finally:
         database.unlink(missing_ok=True)
     entry = counter.entry()
     return columns, entry["missing"] if entry["reliable"] else None
+
+
+def _stop_on_full_disk(directory: Path) -> None:
+    """Fail the task while the tool's output still fills the disk.
+
+    The Worker looks at the free space after the Runner has returned, and removing each file's output gives the space back.
+    """
+    below, free_bytes = free_space_below_threshold(directory)
+    if below:
+        msg = f"E_DISK_FULL: {free_bytes} bytes free on the filesystem holding {directory}, so the output of evtx_dump may have been cut short"
+        raise RuntimeError(msg)
 
 
 def _status(parsed: ChunkScan, exit_code: int, record_count: int, unreadable: int | None) -> str:
@@ -291,6 +308,7 @@ class EvtxLogCoverageRunner(BaseRunner):
             tool_name="evtx_dump",
             accepted_exit_codes=_EveryExitCode(),
         )
+        _stop_on_full_disk(output_path.parent)
         if completed.returncode:
             output_path.with_name(f"{output_path.name}.stderr.txt").write_text(completed.stderr, encoding="utf-8")
         if completed.returncode not in {0, EXIT_RECORDS_UNREADABLE}:
@@ -312,9 +330,14 @@ class EvtxLogCoverageRunner(BaseRunner):
         # A tool that cannot run at all must fail the task, not make every file unreadable.
         run_tool([str(tool_path), "--version"], tool_name="evtx_dump")
         raw_dir = self.raw_dir(context, "evtx_dump")
-
-        rows: list[dict[str, Any]] = []
         warnings: list[str] = []
+        rows = self._rows(context=context, tool_path=tool_path, artifact_path=artifact_path, raw_dir=raw_dir, warnings=warnings)
+        db_path = self._merge_and_export(context=context, incoming=rows)
+        context.warnings.extend(warnings)
+        return db_path
+
+    def _rows(self, *, context: RunContext, tool_path: Path, artifact_path: Path, raw_dir: Path, warnings: list[str]) -> Iterator[dict[str, Any]]:
+        """The row of each file as it is read, so that the merge holds one batch of them; ``warnings`` collects theirs."""
         for evtx_file in collect_evtx_files(artifact_path):
             raise_if_canceled("EvtxLogCoverageRunner was starting a file")
             source_file = evtx_file.relative_to(artifact_path).as_posix()
@@ -324,8 +347,4 @@ class EvtxLogCoverageRunner(BaseRunner):
                     f"{W_EVTX_RECORDS_UNREADABLE}: capability={context.capability} source={self.source_name} status={row['status']} "
                     f"exit_code={'none' if exit_code is None else exit_code} file={source_file}",
                 )
-            rows.append({"_host_id": context.host_id, "_artifact_id": context.artifact_id, "_source": self.source_name, "action": None, **row})
-
-        db_path = self._merge_and_export(context=context, incoming=rows)
-        context.warnings.extend(warnings)
-        return db_path
+            yield {"_host_id": context.host_id, "_artifact_id": context.artifact_id, "_source": self.source_name, "action": None, **row}

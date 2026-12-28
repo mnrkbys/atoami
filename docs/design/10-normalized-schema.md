@@ -748,7 +748,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `record_id_comparable` | INTEGER | 番号の比較を行ったか（真偽）。偽は、同じ番号を異なる`Computer`が持つので比べなかったことを示す。真はその衝突が無いので比べたことだけを示し、番号が1つの系列であることは確認していない。下の「番号を比べる単位」 |
 | `first_record_id` / `first_record_time` | INTEGER / TEXT | `EventRecordID`が最小の番号と、その番号の最も早い時刻 |
 | `last_record_id` / `last_record_time` | INTEGER / TEXT | 最大の番号と、その番号の最も遅い時刻。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
-| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数 |
+| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数。列に入らない2^63以上の番号を持つレコードも数え、番号の比較から除く |
 | `duplicate_record_id_count` | INTEGER | 同じ番号の2件目以降の数 |
 | `missing_record_id_count` / `record_id_gap_count` | INTEGER | 両側が同じ`Computer`のレコードである抜けの、無い番号の数と範囲の数 |
 | `cross_computer_gap_count` | INTEGER | 両側の`Computer`が異なる抜けの範囲の数。上の2列に含めない |
@@ -778,7 +778,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - **比べる単位はファイルの中のチャネルである。** `Computer`では分けない。コンピューター名の変更（セットアップ時の名前、ドメイン参加の前後）で1つのログに複数の名前が並び、番号は変更をまたいで続くためである。参加の前後で2つの名前が交互に現れるログもある（IR04のApplication）
 - **同じチャネルで、`Computer`の異なるレコードが同じ番号を持つファイルは、番号を比べない**（`record_id_comparable`が偽）。複数のPCから集めたログの番号は、PCごとの系列である。番号順に由来する列（`first_record_id`から`time_reversals`まで。`record_id_unknown_count`を除く）はnullとする
 - 複数のPCの番号が重ならないログは、機械的には区別できず、`record_id_comparable`は真になる。`computer_count`が2以上の行の抜けや逆行は、1つの系列のものとは限らない。両側の`Computer`が異なる抜けを別に数え（`cross_computer_gap_count`）、抜けと逆行の明細に`Computer`を持たせて、呼び出し側が読めるようにする
-- `channel_count`が2以上のファイルは、チャネルごとに比べて件数を足す。番号順の両端の4列はnullとする
+- `channel_count`が2以上のファイルは、チャネルごとに比べて件数を足す。`Channel`の無いレコードも1つの系列として比べる。番号を持つレコードの系列が2つ以上あるファイル（`channel_count`が1でも、`Channel`の無いレコードが混じるもの）は、番号順の両端の4列をnullとする
 - 番号順の比較は次のとおりとする。番号の読めないレコードは比べない。時刻の読めないレコードは時刻の比較に使わず、時刻を持つ前後の番号を比べる。同じ番号のレコードは1つにまとめ、直前の番号の最も遅い時刻と、次の番号の最も早い時刻を比べる（同じ番号の中の順序は決めない）。時刻はミリ秒（`*_unix_ms`と同じ）にしてから差を取る
 
 #### 間隔の統計
