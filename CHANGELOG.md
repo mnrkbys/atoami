@@ -40,6 +40,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- The ad-hoc `evtx_dump.records` tool can now count the records of an exported event log
+  (for example one written by `wevtutil epl`). It reported `records.reliable: false`
+  (`record_id_unattributed`) because it matched `EventRecordID`, rather than the number in
+  each record's header, against the chunk headers.
 - A failed MCP `start_extraction` dry run now answers with the cause's error code (`E_INPUT_NOT_FOUND`,
   `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
   `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).
