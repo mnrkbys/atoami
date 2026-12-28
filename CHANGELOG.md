@@ -21,8 +21,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 - `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
   take many minutes and nothing uses the result ([ADR-0288](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0288-ship-windows-statistics-disabled.md)).
-  The next `run` of an existing case removes its stored result, unless `--keep-orphan-sources` is
-  given. To run it again, set `enabled: true` for it in `config/config.yaml`.
+  A `run` or `reanalyze` of an existing case that uses a configuration with it off removes its stored
+  result for the artifacts in scope; add `--keep-orphan-sources <reason>` to keep it. To run it again,
+  set `enabled: true` for it in `config/config.yaml`.
 - The ad-hoc `windows.vadregexscan.VadRegExScan` no longer takes `maxsize`, which Volatility 3 2.28.2
   ignores; a request that gives it now fails. Its description, `VadYaraScan`'s and the disk-image guide
   now say what a match value holds, when not to rely on one, and that `has_ads` is the state of the

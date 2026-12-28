@@ -24,7 +24,7 @@ Rejected. No use for the numbers is known.
 
 ## Consequences
 
-The next `run` of an existing case removes the stored result of this capability, as for any runner that is no longer enabled (`--keep-orphan-sources` keeps it).
+A `run` or `reanalyze` of an existing case that uses a configuration with it off removes the stored result of this capability for the artifacts in scope, as for any runner that is no longer enabled (`--keep-orphan-sources <reason>` keeps it).
 
 ## Revisit When
 
