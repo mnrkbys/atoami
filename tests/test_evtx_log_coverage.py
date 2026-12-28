@@ -9,17 +9,22 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import struct
 import subprocess
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from atoami.config import CapabilityMappingConfig
+from atoami.core.case import canonicalize_case_request
+from atoami.core.scheduler import run_case_schedule
 from atoami.runners.base import RunContext
 from atoami.runners.evtx import log_coverage
 from atoami.vocabulary import ArtifactType
-from tests.test_evtx_records import Chunk, build_evtx
+from tests.test_evtx_records import CHUNK, Chunk, build_evtx
 
 T0 = "2026-01-01T00:00:00"
 
@@ -41,6 +46,12 @@ def _event(record_id: int | None, time: str | None = None, *, computer: str | No
     return {"Event": {"System": system}}
 
 
+def _header_number(event: dict[str, Any], place: int) -> int:
+    """The number of the record's header: unsigned, so a record whose EventRecordID is not gets its place."""
+    number = event["Event"]["System"].get("EventRecordID")
+    return number if isinstance(number, int) and number >= 0 else place
+
+
 def _log(events: list[dict[str, Any]], *extra: Chunk) -> bytes:
     """A file whose one chunk states exactly the records given (and any ``extra`` position)."""
     if not events:
@@ -52,7 +63,7 @@ def _log(events: list[dict[str, Any]], *extra: Chunk) -> bytes:
 def _run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    files: dict[str, tuple[bytes, list[dict[str, Any]] | int]],
+    files: dict[str, tuple[bytes, list[dict[str, Any]] | int | str]],
     *,
     exit_codes: dict[str, int] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], RunContext]:
@@ -72,7 +83,14 @@ def _run(
         printed = files[name][1]
         if isinstance(printed, int):
             return subprocess.CompletedProcess(command, printed, "", "cannot read")
-        Path(command[-1]).write_text("".join(f"{json.dumps(event)}\n" for event in printed), encoding="utf-8")
+        assert command[2:5] == ["-o", "json", "--no-indent"]
+        # Each record follows the line that gives its header number, which in a live log is its EventRecordID.
+        lines = (
+            [printed]
+            if isinstance(printed, str)
+            else (f"Record {_header_number(event, place)}\n{json.dumps(event)}\n" for place, event in enumerate(printed, start=1))
+        )
+        Path(command[-1]).write_text("".join(lines), encoding="utf-8")
         code = (exit_codes or {}).get(name, 0)
         return subprocess.CompletedProcess(command, code, "", "some records lost" if code else "")
 
@@ -335,3 +353,222 @@ def test_gaps_that_add_up_to_more_than_a_column_holds_leave_the_count_empty(tmp_
 
     row = rows["Security.evtx"]
     assert (row["missing_record_id_count"], row["record_id_gap_count"]) == (None, 2)
+
+
+_FILE_HEADER = 4096
+
+
+def _filetime(time: str) -> int:
+    since = datetime.fromisoformat(time) - datetime(1601, 1, 1, tzinfo=UTC)
+    return since // timedelta(microseconds=1) * 10
+
+
+def _with_headers(chunks: list[list[tuple[int, int]]], *, free: dict[int, int] | None = None) -> bytearray:
+    """A file whose chunks hold the headers of the records given as ``(number, FILETIME)``, each record of 32 bytes."""
+    specs = [Chunk(numbers=(1, len(records)), identifiers=(min(n for n, _ in records), max(n for n, _ in records))) for records in chunks]
+    data = bytearray(build_evtx(specs))
+    for index, records in enumerate(chunks):
+        base = _FILE_HEADER + index * CHUNK
+        for place, (number, written) in enumerate(records):
+            struct.pack_into("<4sIQQII", data, base + 512 + place * 32, b"**\x00\x00", 32, number, written, 0, 32)
+        struct.pack_into("<I", data, base + 48, (free or {}).get(index, 512 + len(records) * 32))
+    return data
+
+
+def _output(records: list[tuple[int | None, str | None]]) -> str:
+    """The output of ``evtx_dump`` for records given as ``(header number or no Record line, TimeCreated)``."""
+    lines = []
+    for place, (number, time) in enumerate(records, start=1):
+        if number is not None:
+            lines.append(f"Record {number}")
+        # The record's own number is not the header's, as in an exported log.
+        lines.append(json.dumps(_event(1000 + place, time)))
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _compare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: bytes | bytearray, output: str) -> dict[str, Any]:
+    rows, _ = _run(tmp_path, monkeypatch, {"Security.evtx": (bytes(content), output)})
+    return rows["Security.evtx"]
+
+
+def test_a_header_time_a_second_or_more_from_the_body_is_counted_in_both_directions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = _with_headers(
+        [
+            [
+                (1, _filetime(_at(10, "999999"))),  # 999.999 ms later: not counted
+                (2, _filetime(_at(11))),  # 1000 ms later
+                (3, _filetime(_at(1, "998500"))),  # 1001.5 ms earlier
+                (4, _filetime(_at(40))),
+            ],
+        ],
+    )
+    output = _output([(1, _at(10)), (2, _at(10)), (3, _at(3)), (4, _at(40))])
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    assert (row["header_time_compared_count"], row["header_time_gap_count"], row["max_header_time_gap_ms"]) == (4, 2, 1001)
+    assert json.loads(row["header_time_gaps"]) == [
+        {"header_record_id": 2, "record_id": 1002, "time": _at(10), "header_time": _at(11), "milliseconds": 1000},
+        {"header_record_id": 3, "record_id": 1003, "time": _at(3), "header_time": _at(1, "998500"), "milliseconds": -1001},
+    ]
+    assert row["record_count"] == 4
+
+
+def test_no_gap_and_nothing_compared_are_told_apart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    near = _compare(tmp_path / "near", monkeypatch, _with_headers([[(1, _filetime(_at(1, "500000")))]]), _output([(1, _at(1))]))
+    none = _compare(tmp_path / "none", monkeypatch, _with_headers([[(1, 0)]]), _output([(1, _at(1))]))
+
+    columns = ("header_time_compared_count", "header_time_gap_count", "max_header_time_gap_ms", "header_time_gaps")
+    assert [near[column] for column in columns] == [1, 0, None, "[]"]
+    assert [none[column] for column in columns] == [0, None, None, None]
+
+
+def test_records_that_cannot_be_paired_are_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = _filetime(_at(100))
+    content = _with_headers([[(1, late), (2, late), (2, late), (3, late), (4, late), (5, 0), (2**63, late), (8, late), (9, late)]])
+    output = _output(
+        [
+            (1, _at(1)),
+            (None, _at(1)),  # no Record line: the number 1 above is not this record's
+            (2, _at(1)),  # two headers have this number
+            (3, None),  # no TimeCreated
+            (4, _at(1)),
+            (4, _at(1)),  # two records have this number
+            (5, _at(1)),  # the header time is 0
+            (2**63, _at(1)),
+            (8, _at(1)),
+        ],
+    )
+    # A Record line with a blank line after it gives its number to no record.
+    output += f"Record 9\n\n{json.dumps(_event(2000, _at(1)))}\n"
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == [1, 8]
+    assert (row["header_time_compared_count"], row["record_count"]) == (2, 10)
+
+
+def test_a_number_that_two_chunks_claim_is_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = _filetime(_at(100))
+    # The second chunk claims 2 to 3 but its header of the number 2 is not there to be seen twice.
+    content = _with_headers([[(1, late), (2, late)], [(3, late)]])
+    struct.pack_into("<QQ", content, _FILE_HEADER + CHUNK + 24, 2, 3)
+
+    row = _compare(tmp_path, monkeypatch, content, _output([(1, _at(1)), (2, _at(1)), (3, _at(1))]))
+
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == [1, 3]
+
+
+@pytest.mark.parametrize("damage", ["signature", "size", "size_copy", "free_low", "free_high", "cut"])
+def test_damage_leaves_only_what_it_touches_uncompared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str) -> None:
+    late = _filetime(_at(100))
+    first, second = [(1, late), (2, late), (3, late)], [(4, late), (5, late)]
+    free = {"free_low": 511, "free_high": CHUNK + 1}.get(damage)
+    content = _with_headers([first, second], free=None if free is None else {0: free})
+    record = _FILE_HEADER + 512 + 32  # the second record of the first chunk
+    if damage == "signature":
+        content[record] = 0
+    elif damage == "size":
+        struct.pack_into("<I", content, record + 4, 27)
+    elif damage == "size_copy":
+        struct.pack_into("<I", content, record + 28, 31)
+    elif damage == "cut":
+        del content[_FILE_HEADER + CHUNK + 512 + 40 :]
+    output = _output([(number, _at(1)) for number in range(1, 6)])
+
+    row = _compare(tmp_path, monkeypatch, content, output)
+
+    expected = {"free_low": [4, 5], "free_high": [4, 5], "cut": [1, 2, 3, 4]}.get(damage, [1, 4, 5])
+    assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == expected
+
+
+def test_the_listed_header_gaps_stop_at_a_hundred_and_the_count_does_not(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = _with_headers([[(number, _filetime(_at(1000))) for number in range(1, 103)]])
+
+    row = _compare(tmp_path, monkeypatch, content, _output([(number, _at(1)) for number in range(1, 103)]))
+
+    assert (row["header_time_gap_count"], len(json.loads(row["header_time_gaps"]))) == (102, 100)
+    assert log_coverage.EvtxLogCoverageRunner.runner_version == 2
+
+
+@pytest.mark.parametrize(("printed", "status", "unreadable"), [([1, 2, 3], "read", 0), ([1, 3], "partial", 1)])
+def test_an_exported_log_is_counted_by_its_header_numbers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    printed: list[int],
+    status: str,
+    unreadable: int,
+) -> None:
+    content = _with_headers([[(number, _filetime(_at(number))) for number in (1, 2, 3)]])
+    # The export numbered the headers from 1; EventRecordID is the number the record had before.
+    output = "".join(f"Record {number}\n{json.dumps(_event(631_000 + number, _at(number)))}\n" for number in printed)
+
+    rows, context = _run(tmp_path, monkeypatch, {"Security.evtx": (bytes(content), output)})
+
+    row = rows["Security.evtx"]
+    assert (row["status"], row["unreadable_record_count"]) == (status, unreadable)
+    assert bool(context.warnings) == (status == "partial")
+    assert row["first_record_id"] == 631_001
+
+
+@pytest.mark.usefixtures("task_workers_run_in_this_process")
+def test_a_task_completed_before_the_header_comparison_runs_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = bytes(_with_headers([[(1, _filetime(_at(100)))]]))
+    evtx_dir = tmp_path / "evtx"
+    evtx_dir.mkdir()
+    (evtx_dir / "Security.evtx").write_bytes(content)
+    tool = tmp_path / "evtx_dump"
+    tool.write_bytes(b"")
+    tool.chmod(0o755)
+    calls: list[str] = []
+
+    def fake_run_tool(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if command[-1] != "--version":
+            calls.append(command[1])
+            Path(command[-1]).write_text(f"Record 1\n{json.dumps(_event(1, _at(1)))}\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(log_coverage, "run_tool", fake_run_tool)
+    case_id = "IR-LOGCOV-UPGRADE"
+    case_dir = tmp_path / "cases" / case_id
+    case_dir.mkdir(parents=True)
+    manifest = canonicalize_case_request(
+        {
+            "schema_version": "1.0",
+            "case_id": case_id,
+            "name": case_id,
+            "hosts": [{"host_id": "host-1", "os": "windows", "artifacts": [{"artifact_id": "evtx-001", "type": "evtx_dir", "path": str(evtx_dir)}]}],
+        },
+        creation_operation_id="op-create",
+    )
+    runner = {"class": "atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner", "os": ["windows"], "enabled": True}
+    mapping = CapabilityMappingConfig.model_validate(
+        {"capabilities": {"event_log_coverage": {"artifact_types": ["evtx_dir"], "runners": [runner]}}},
+    )
+
+    def run() -> None:
+        run_case_schedule(
+            case_id=case_id,
+            case_dir=case_dir,
+            case_manifest=manifest,
+            capability_mapping=mapping,
+            tool_paths={"evtx_dump": tool},
+            export_normalized_json=False,
+        )
+
+    new_columns = ("header_time_compared_count", "header_time_gap_count", "max_header_time_gap_ms", "header_time_gaps")
+    with monkeypatch.context() as old:
+        old.setattr(log_coverage.EvtxLogCoverageRunner, "runner_version", 1)
+        run()
+    (database,) = case_dir.rglob("*event_log_coverage*/**/*.sqlite")
+    with closing(sqlite3.connect(database)) as conn, conn:
+        # The store a version 1 Runner left has none of the four columns.
+        for column in new_columns:
+            conn.execute(f"ALTER TABLE records DROP COLUMN {column}")
+
+    run()
+
+    assert len(calls) == 2
+    with closing(sqlite3.connect(database)) as conn:
+        assert conn.execute(f"SELECT {', '.join(new_columns[:3])} FROM records").fetchone() == (1, 1, 99_000)
+        assert json.loads(conn.execute("SELECT header_time_gaps FROM records").fetchone()[0])[0]["milliseconds"] == 99_000

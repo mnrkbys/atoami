@@ -756,8 +756,12 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `time_reversal_over_1s_count` | INTEGER | 番号順で、直前の番号より時刻が1秒（1000ミリ秒）を超えて戻る箇所の数。1秒以下の戻りは数えない |
 | `max_time_reversal_ms` | INTEGER | その戻り幅の最大（ミリ秒）。無ければnull |
 | `time_reversals` | TEXT(JSON) | 番号順に100件まで。`{channel, record_id, time, computer, previous_record_id, previous_time, previous_computer, milliseconds}` |
+| `header_time_compared_count` | INTEGER | レコードヘッダーの時刻と`TimeCreated`を比べたレコードの数。下の「ヘッダーの時刻との比較」。`unreadable`では、この4列はすべてnull |
+| `header_time_gap_count` | INTEGER | そのうち、2つの時刻が1秒（1000ミリ秒）以上違うレコードの数。1件も比べていなければnull |
+| `max_header_time_gap_ms` | INTEGER | その差の絶対値の最大（ミリ秒）。無ければnull |
+| `header_time_gaps` | TEXT(JSON) | ヘッダーの番号順に100件まで。`{header_record_id, record_id, time, header_time, milliseconds}`。`milliseconds`はヘッダー−`TimeCreated`で符号を持つ |
 | `chunk_count` / `damaged_chunk_count` / `zero_chunk_count` | INTEGER | レコードの署名を持つ64 KiBの位置の数、署名が無く0でもない位置の数、全部0の位置の数（未使用か、取り出せなかったページ） |
-| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull。`zero_chunk_count`が1以上なら下限である（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」） |
+| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull。`zero_chunk_count`が1以上なら下限である（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」）。ただしレコードは`EventRecordID`ではなくヘッダーの番号でチャンクに割り当てる（下の「チャンクの番号の範囲」） |
 
 `status`は上から順に当てる。
 
@@ -773,6 +777,10 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - **`empty`が示すのは、このファイルにレコードが無いことだけである。** 期間に何も起きなかったことではない
 - **ログを消去した後も`EventRecordID`が続く例がある**（windows-2025で、`wevtutil cl`と`EventLogSession.ClearLog`の後と、循環の上書きの後を確かめた）。消去の後も上書きの後も「1より後から始まり、途中の抜けは無い」という同じ形になる。最初の番号が1より大きいことが示すのは、それより前の番号のレコードがこのファイルに無いことだけである。消去の判断には1102・104等の別の記録が要る。自動で退避したログ（`Archive-<チャネル>-<日時>.evtx`）の後の番号は確かめていない。列の定義はこれに依存せず、退避したファイルは同じチャネルの別のファイルとして1行になる
 
+#### チャンクの番号の範囲
+
+チャンクのヘッダーが示す番号の範囲は、レコードヘッダーの番号の範囲である。`wevtutil epl`で書き出したログや加工したログはヘッダーの番号を1から振り直すので、`EventRecordID`で割り当てると欠けの無いファイルが数えられない（公開の試料で2つの番号が違う586ファイルのうち585）。そこで`Record`の行の番号で割り当てる。番号の抜け・重複・逆行は、これまでどおり`EventRecordID`で比べる（ヘッダーの番号は書き出しで振り直される）
+
 #### 番号を比べる単位
 
 - **比べる単位はファイルの中のチャネルである。** `Computer`では分けない。コンピューター名の変更（セットアップ時の名前、ドメイン参加の前後）で1つのログに複数の名前が並び、番号は変更をまたいで続くためである。参加の前後で2つの名前が交互に現れるログもある（IR04のApplication）
@@ -780,6 +788,20 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - 複数のPCの番号が重ならないログは、機械的には区別できず、`record_id_comparable`は真になる。`computer_count`が2以上の行の抜けや逆行は、1つの系列のものとは限らない。両側の`Computer`が異なる抜けを別に数え（`cross_computer_gap_count`）、抜けと逆行の明細に`Computer`を持たせて、呼び出し側が読めるようにする
 - `channel_count`が2以上のファイルは、チャネルごとに比べて件数を足す。`Channel`の無いレコードも1つの系列として比べる。番号を持つレコードの系列が2つ以上あるファイル（`channel_count`が1でも、`Channel`の無いレコードが混じるもの）は、番号順の両端の4列をnullとする
 - 番号順の比較は次のとおりとする。番号の読めないレコードは比べない。時刻の読めないレコードは時刻の比較に使わず、時刻を持つ前後の番号を比べる。同じ番号のレコードは1つにまとめ、直前の番号の最も遅い時刻と、次の番号の最も早い時刻を比べる（同じ番号の中の順序は決めない）。時刻はミリ秒（`*_unix_ms`と同じ）にしてから差を取る
+
+#### ヘッダーの時刻との比較
+
+各レコードは、本文の`TimeCreated`とは別に、レコードヘッダーに書き込みの時刻（FILETIME）を持つ。片方だけを書き換えた記録は、2つが食い違う。
+
+- **組はヘッダーの番号で作る。** `evtx_dump -o json --no-indent`はレコードの前の行に`Record <ヘッダーの番号>`を出し、レコードは1行のJSONである。`Record`の行の番号は直後の1行のレコードだけに当てる。JSONの行は`{`で始まるので、本文の値と取り違えない。ヘッダーの番号は`EventRecordID`と一致するとは限らない（`wevtutil epl`で書き出したログでは全件が違った）
+- **ヘッダーの時刻はチャンクを走査して読む。** 署名のあるチャンクを、位置512から空き領域の先頭（ヘッダーの48バイト目）まで順に読む。ファイルが途中で切れたチャンクは、残っているバイトまでを範囲とする。空き領域の先頭が512未満か65536を超えるチャンクは読まない
+- **時刻を使うレコードは、次をすべて満たすものだけとする。** レコードの署名があり、大きさが28バイト以上で、全体が上の範囲に収まり、末尾の大きさの写しが先頭の大きさと一致する。満たさないレコードに当たったら、そのチャンクの走査を打ち切る。読めなかったレコードは比べないだけで、行の解析は続ける
+- **次のレコードは比べない。** ヘッダーの番号に対応する時刻が無いもの、ヘッダーの番号が2^63以上のもの、同じヘッダーの番号が2回以上現れるか2つ以上のチャンクの番号の範囲に入るもの、`TimeCreated`が読めないもの、どちらかの時刻が1970年より前（0に近い値を含む）か表せる範囲の外のもの。数は`header_time_compared_count`と`record_count`の差で分かる
+- **差はマイクロ秒で取り、絶対値が1,000,000以上を数える。** 999.999ミリ秒は数えない。`milliseconds`と`max_header_time_gap_ms`はミリ秒未満を0の方向へ切り捨てる
+- `max_header_time_gap_ms`と`header_time_gaps`は、数えた（1秒以上違う）レコードだけから作る。比べたが1件も数えないときは、件数0・最大null・一覧`[]`とする。1件も比べていないときは、比べた数0・件数null・最大null・一覧nullとする
+- 件数は全件のもので、`header_time_gaps`の100件の上限に依らない
+- **改ざんとは判定しない。** 収集や加工の方法によって多数のレコードがずれるログがある。逆に、0件でも時刻が正しいことは示さない。差が1秒未満の書き換え、両方を同じように書き換えた記録、時計を変えて書かせた記録では出ないことがある
+- 比較は`status`と`unreadable_record_count`に影響しない
 
 #### 間隔の統計
 
@@ -790,7 +812,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 - **ファイル単位で出し、チャネルや`Computer`では分けない。** 問うのは、このファイルに記録の無い区間である。分けると、コンピューター名の変更で1つのログが分かれ、区間が実際より長く出る。その代わり、`computer_count`や`channel_count`が2以上の行では、ある1台・1チャネルの空白を別の記録が埋める。そのときは`event_timeline`を`computer`・`channel`で絞って読む
 - 基準を超えた件数、長い順の一覧、異常の印は持たない（ADR-0284）
 
-読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`・`time_min`・`time_max`・`computer_count`・`record_id_comparable`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`cross_computer_gap_count`・`time_reversal_over_1s_count`・`longest_interval_ms`・`longest_interval_start`・`longest_interval_end`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
+読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`・`time_min`・`time_max`・`computer_count`・`record_id_comparable`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`cross_computer_gap_count`・`time_reversal_over_1s_count`・`header_time_gap_count`・`longest_interval_ms`・`longest_interval_start`・`longest_interval_end`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
 
 #### 呼び出し側の読み方
 
