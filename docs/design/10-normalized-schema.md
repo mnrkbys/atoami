@@ -750,7 +750,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `last_record_id` / `last_record_time` | INTEGER / TEXT | 最大の番号と、その番号の最も遅い時刻。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
 | `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数。0以上2^63未満でない番号（負の値と、列に入らない大きな値）を持つレコードも数え、番号の比較から除く |
 | `duplicate_record_id_count` | INTEGER | 同じ番号の2件目以降の数 |
-| `missing_record_id_count` / `record_id_gap_count` | INTEGER | 両側が同じ`Computer`のレコードである抜けの、無い番号の数と範囲の数 |
+| `missing_record_id_count` / `record_id_gap_count` | INTEGER | 両側が同じ`Computer`のレコードである抜けの、無い番号の数と範囲の数。複数のチャネルの番号の数の合計が列に入らなければ、番号の数だけをnullとする（範囲の数は入り、`record_id_comparable`は真。0件でも、比べていないのでもない） |
 | `cross_computer_gap_count` | INTEGER | 両側の`Computer`が異なる抜けの範囲の数。上の2列に含めない |
 | `record_id_gaps` | TEXT(JSON) | 両方の抜けを番号順に100件まで。`{channel, after_record_id, after_time, after_computer, before_record_id, before_time, before_computer, missing}` |
 | `time_reversal_over_1s_count` | INTEGER | 番号順で、直前の番号より時刻が1秒（1000ミリ秒）を超えて戻る箇所の数。1秒以下の戻りは数えない |
