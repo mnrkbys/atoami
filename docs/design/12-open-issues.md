@@ -759,3 +759,17 @@
   - 確かめていないこと: WSLの再起動（`wsl --shutdown`）を挟んで、drvfsのdeviceが変わるか。変わるなら、再起動のたびに1回、大きなファイルを読み直す（安全側。見逃しにはならない）。ネットワーク共有は対象外なので確かめていない
   - Windowsは再利用の対象外（CPythonの`st_ctime_ns`が作成時刻のため）。NTFS・ReFSの変更時刻をWindowsのAPI（`GetFileInformationByHandleEx`の`FileBasicInfo.ChangeTime`）で読めば対象にできる。実装していない
   - 再検討条件: Windowsで再利用したいとき、deviceが再起動で変わると分かったとき（deviceの代わりにマウントのsourceとinodeを使う）、保存先が不変のオブジェクト識別を持つとき、見逃しが報告されたとき
+
+## Volatilityの固定を更新するときに確かめること
+
+版を上げるときに、次の上流の変更が入ったかを確かめ、入っていれば対応する。
+
+| 上流 | 確かめること |
+| ---- | ------------ |
+| [PR #2057](https://github.com/volatilityfoundation/volatility3/pull/2057)（`VadRegExScan`が`maxsize`を使う） | 引数`maxsize`を戻すか（ADR-0287） |
+| [PR #2043](https://github.com/volatilityfoundation/volatility3/pull/2043)（偽の大きいページ。取り込み済みで未リリース） | メモリのプラグインの引数の説明の「値が検索語に合わない一致」の注意を外せるか。`vol_*`の再解析（本章「Volatilityの層が、無効な…」） |
+| [Issue #2065](https://github.com/volatilityfoundation/volatility3/issues/2065)・[PR #2073](https://github.com/volatilityfoundation/volatility3/pull/2073)（`windows.statistics`の数え方と所要時間） | `vol_windows_statistics`の扱い |
+| [PR #2125](https://github.com/volatilityfoundation/volatility3/pull/2125)（タスクの作成と最終実行の時刻の入れ替わり） | ADR-0252の時刻の意味の注記とテストを直す（新しいADR） |
+| [PR #2131](https://github.com/volatilityfoundation/volatility3/pull/2131)（終了していないスレッドの終了時刻） | 1601年より前を欠けた値とする変換（ADR-0275）がこの列に要らなくなるか |
+| [Issue #2114](https://github.com/volatilityfoundation/volatility3/issues/2114)（`max_size`が使われない） | `VadYaraScan`の引数`max_size`を戻すか（本章の該当の項） |
+
