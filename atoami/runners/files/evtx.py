@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from atoami.runners.memory.adhoc import validate_each_argument
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
 
 TOOL = "evtx_dump.records"
@@ -89,14 +89,34 @@ def validate_args(tool: object, args: object) -> None:
 
 
 def build_command(*, evtx_dump_path: Path, target: Path) -> list[str]:
-    """The argv of ``evtx_dump``: one file, one JSON object per record on standard output."""
-    return [str(evtx_dump_path), "-o", "jsonl", str(target)]
+    """The argv of ``evtx_dump``: one file; on standard output a ``Record N`` line and one line of JSON per record."""
+    return [str(evtx_dump_path), "-o", "json", "--no-indent", str(target)]
 
 
 def tool_version(output: str) -> str | None:
     """The first version number in ``evtx_dump --version``'s output (``EVTX Parser 0.15.1``), or ``None`` when it has none."""
     found = _VERSION.search(output)
     return found.group(0) if found else None
+
+
+#: The line ``evtx_dump -o json`` prints before each record, with the number in the record's header.
+_RECORD_LINE = re.compile(r"Record (\d+)\s*")
+
+
+def numbered_lines(lines: Iterable[str]) -> Iterator[tuple[int | None, str]]:
+    """``(header record number, line)`` of each other non-blank line in the output of ``evtx_dump -o json --no-indent``.
+
+    A record is one line that starts with ``{``, so no value in it can be taken for a ``Record`` line. A number belongs to the next
+    line only; a line without one has ``None``.
+    """
+    number: int | None = None
+    for line in lines:
+        if match := _RECORD_LINE.fullmatch(line):
+            number = int(match[1])
+            continue
+        current, number = number, None
+        if line.strip():
+            yield current, line
 
 
 def _attribute(system: dict[str, Any], name: str, key: str) -> Any:  # noqa: ANN401 -- a value of the printed JSON
@@ -289,8 +309,9 @@ def shared_number_ranges(parsed: ChunkScan) -> list[tuple[int, int]]:
 class RecordCounter:
     """The records ``evtx_dump`` printed for one file, held against what its chunks state (06章「結果の網羅性」).
 
-    Each printed record is assigned to the chunk whose identifier range holds its ``record_id``; the number of records a chunk should
-    have comes from its record-number range, which is continuous where the identifiers are not. Memory grows with the chunks.
+    Each printed record is assigned to the chunk whose identifier range holds the number in its record header (the ``Record N`` line),
+    not its ``EventRecordID``: the two differ in an exported log. The number of records a chunk should have comes from its
+    record-number range, which is continuous where the identifiers are not. Memory grows with the chunks.
     """
 
     def __init__(self, parsed: ChunkScan) -> None:
@@ -302,14 +323,14 @@ class RecordCounter:
         self._ends = [chunk.identifiers[1] for chunk in self._by_identifier]
         self._counts = [0] * len(self._by_identifier)
 
-    def add(self, record_id: int | None) -> None:
-        """Count one printed record, assigned to a chunk by its identifier."""
+    def add(self, header_number: int | None) -> None:
+        """Count one printed record, assigned to a chunk by the number in its header."""
         self.returned += 1
-        if record_id is None:
+        if header_number is None:
             self.unattributed += 1
             return
-        index = bisect_right(self._starts, record_id) - 1
-        if index < 0 or record_id > self._ends[index]:
+        index = bisect_right(self._starts, header_number) - 1
+        if index < 0 or header_number > self._ends[index]:
             self.unattributed += 1
             return
         self._counts[index] += 1

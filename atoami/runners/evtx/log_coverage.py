@@ -9,7 +9,6 @@ overwritten, cleared, tampered with or continuous.
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from collections.abc import Container
 from contextlib import closing
@@ -21,7 +20,7 @@ from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
 from atoami.runners.evtx.common import collect_evtx_files, utc_timestamp_and_unix_ms
 from atoami.runners.evtx.evtx_dump import EXIT_RECORDS_UNREADABLE, W_EVTX_RECORDS_UNREADABLE
-from atoami.runners.files.evtx import RecordCounter, header_times, record_of, scan, shared_number_ranges
+from atoami.runners.files.evtx import RecordCounter, header_times, numbered_lines, record_of, scan, shared_number_ranges
 from atoami.runners.tool_exec import require_input_dir, require_tool, require_tool_output, run_tool
 from atoami.vocabulary import ArtifactType
 
@@ -48,8 +47,6 @@ _FLAG_FULL = 0x2
 _BATCH = 5_000
 #: The largest number a column holds. ``EventRecordID`` is unsigned, so a negative or a larger number is not one to compare.
 _MAX_INTEGER = 2**63 - 1
-#: The line ``evtx_dump -o json`` prints before each record, with the number in the record's header.
-_RECORD_LINE = re.compile(r"Record (\d+)\s*")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 #: A FILETIME counts 100 ns from 1601; this many microseconds of it pass before 1970.
 _FILETIME_EPOCH_US = 11_644_473_600 * 1_000_000
@@ -83,24 +80,12 @@ def _header_flags(path: Path) -> int:
 
 
 def _printed_records(output_path: Path) -> Iterator[tuple[int | None, dict[str, Any]]]:
-    """``(header record number, record)`` of each record in the output of ``evtx_dump -o json --no-indent``.
-
-    A record is one line that starts with ``{``, so no value in it can be taken for a ``Record`` line. A number belongs to the next
-    record only.
-    """
-    number: int | None = None
+    """``(header record number, record)`` of each record in the output of ``evtx_dump -o json --no-indent``."""
     with output_path.open(encoding="utf-8-sig") as handle:
-        for line in handle:
-            if match := _RECORD_LINE.fullmatch(line):
-                number = int(match[1])
-                continue
-            # The number is used up by the line that follows it, whatever that line is.
-            current, number = number, None
-            if not line.strip():
-                continue
+        for number, line in numbered_lines(handle):
             value = json.loads(line)
             if isinstance(value, dict):
-                yield current, value
+                yield number, value
 
 
 def _record_rows(
