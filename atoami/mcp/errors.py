@@ -111,6 +111,10 @@ ERROR_CODES: frozenset[str] = frozenset(
         "E_ARTIFACT_REQUIRES_EXTRACT",
         "E_SECRETS_FILE_UNREADABLE",
         "E_SECRETS_FILE_INVALID",
+        "E_IMAGE_OPEN_FAILED",
+        "E_IMAGE_UNSUPPORTED_CONTAINER",
+        "E_EXTRACT_PROFILE_INVALID",
+        "E_EXTRACT_IO_FAILED",
         # Resources
         "E_DISK_FULL",
         "E_RESOURCE_EXHAUSTED",
