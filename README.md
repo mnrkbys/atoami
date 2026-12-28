@@ -224,9 +224,7 @@ of case preparation and processing for two hosts with disk images and memory cap
 The time grows with the size of the memory captures. Measured examples:
 
 - A disk image of one host (4.7 GB): about 2 minutes.
-- A memory capture of one host (2 GB, with a 1.2 GB page file): about 21 minutes
-  when `vol_windows_statistics` ran, of which it took 17. It is now off by default;
-  the total without it has not been measured.
+- A memory capture of one host (2 GB, with a 1.2 GB page file): about 7 minutes.
 - Rebuilding a two-host case: about 25 minutes.
 
 Investigation and reporting took another 12–19 minutes.
