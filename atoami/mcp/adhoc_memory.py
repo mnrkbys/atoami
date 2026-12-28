@@ -1174,7 +1174,7 @@ def _plugin_arguments_note() -> str:
         "file は当該 memory_dir の主イメージかページファイルの相対パス、file_offset は非負の整数（0〜9223372036854775807）。文字列そのものは渡さない）、"
         "pid（integer[]、1〜256件、0〜4294967295）\n"
         "- windows.vadregexscan.VadRegExScan: pattern*（string、1024バイト以下）、pid（integer[]、1〜256件、0〜4294967295）。"
-        "結果の Hex は16進の文字列で、一致した部分を位置から128バイトまで返す（長い一致は切れる。先は start_adhoc_derivation の windows.vadinfo.VadInfo で領域を書き出して見る）。"
+        "結果の Hex は16進の文字列である。Offset から128バイトを読み直してパターンが一致すれば一致した部分を、一致しなければ（128バイトを超える一致、後読み等）その128バイト全体を返す（一致より後の内容も含む）。先は start_adhoc_derivation の windows.vadinfo.VadInfo で領域を書き出して見る。"
         "pattern はバイト列の正規表現で、文字列をUTF-8のバイト列にして照合する。UTF-16LEのうちASCIIの文字列は、文字の間に `\\x00` を入れる（`h\\x00t\\x00t\\x00p\\x00`。NUL文字そのものは渡せないので、バックスラッシュ・x・0・0の4文字で書く）か、"
         "windows.vadyarascan.VadYaraScan の wide（true）とテキストの yara_string を使う（wide もASCII以外の文字は変換しない）。ASCII以外のUTF-16LEの文字列は、そのバイトを `\\xNN` で並べるか、16進文字列の yara_string で探す。"
         "ヒット0件は、走査できたバイトに一致が無かったことを表す。メモリにも解決できるページファイルにも無いページは走査されず、VadYaraScan は1 GiBを超えるVADを走査しない（固定値で、引数では変えられない）。読めなかったバイトや走査されなかった領域は、一致が存在しないことの証明ではない\n"

@@ -36,7 +36,7 @@ def test_the_memory_plugin_arguments_explain_utf16_and_zero_hits_for_vadregexsca
 
 
 def test_the_memory_plugin_arguments_say_what_a_match_value_holds_and_when_not_to_rely_on_it() -> None:
-    """TDN-007: values are hexadecimal, VadRegExScan's stop at 128 bytes, and a value unlike the search term is no evidence."""
+    """TDN-008: values are hexadecimal, VadRegExScan's come from a 128-byte reread, and a value unlike the search term is no evidence."""
     note = adhoc_memory.START_MEMORY_PLUGIN_TOOL.properties["args"]["description"]
     lines = {entry.split(":")[0]: entry for entry in note.split("\n") if entry.startswith("- windows.vad")}
     regex = lines["- windows.vadregexscan.VadRegExScan"]

@@ -2179,8 +2179,8 @@ Volatilityによるファイルのダンプ（`docs/mcp/06-evidence-access.md`�
 | TDN-004 | `query_records`・`get_adhoc_result`の`where`の説明: 1カラムの複数の演算子はAND結合で、範囲の例を示す | 両方の説明に「複数の演算子を書くとAND結合」と`gte`・`lt`の例を含む |
 | TDN-005 | `windows.pedump.PEDump`の`pid`は1つのプロセスでも配列: 説明が`{"pid": [4]}`を示し、整数を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに配列の形と呼び出し側の値（`[1234]`）を示す。配列が受け付けない範囲外の整数では、その値の例を示さず要素の範囲を示す | 説明に`{"pid": [4]}`を含み、整数の`pid`の拒否は`field`が`pid`、メッセージに`array of integers`と`[1234]`を含み、`-1`・`4294967296`では`[値]`を含まず`between 0 and 4294967295`を含む |
 | TDN-006 | メモリのプラグインの引数の説明: プラグインごとの項目が実際の改行で区切られ、`windows.vadyarascan.VadYaraScan`の項目に`max_size`が無い | 各項目が行頭から始まり、文字どおりの`\n`を含まず、`VadYaraScan`の引数に`max_size`が無い |
-| TDN-007 | メモリのプラグインの引数の説明: `VadRegExScan`の値は16進の文字列で位置から128バイトまで、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
 | TDN-007 | `windows.vadinfo.VadInfo`・`memprocfs.vad_dump`の`pid`は整数1つ: 説明が配列でないことと領域ごとに1回の依頼を示し、ガイドが`memprocfs.pe_headers`（配列）との違いを示す。配列を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに整数1つの形を示す。整数1つを含む配列ではその値（`1234`）を示し、要素が2つ以上か範囲外のときは値の例を示さない | 説明の2つの項目に`整数1つ`と`1回依頼`を含み、拒否は`field`が`pid`、メッセージに`one integer, not an array`を含み、`[1234]`では`give 1234, not [1234]`を含み、`[1, 2]`・`[-1]`では`give`を含まない |
+| TDN-008 | メモリのプラグインの引数の説明: `VadRegExScan`の値は16進の文字列で、位置から読み直した128バイトの中の一致か128バイト全体、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
 
 MDP-020とMDP-022(h)以外はCIで実行する。
 

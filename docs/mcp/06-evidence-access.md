@@ -981,7 +981,7 @@ RECmdをキー指定または検索モードで起動し、レジストリの任
 - 配列の値は`--<option>`の後に要素ごとに並べる。要素は上記の検証で`-`で始まらない
 - `vadregexscan`の`pattern`はPythonの正規表現としてVolatilityの中で評価される。病的なパターンへの対策はジョブのタイムアウト（`mcp.adhoc.memory.timeout_seconds`）であり、超えたらプロセスごと止める
 - `vadregexscan`の`pattern`はバイト列の正規表現で、Volatilityが文字列をUTF-8のバイト列にして照合する（Volatility 3 2.28.2は`bytes(pattern, "UTF-8")`）。UTF-16LEのうちASCIIの文字列は、文字の間に`\x00`を入れて書くか（`h\x00t\x00t\x00p\x00`。引数はNUL文字を受け付けないので、バックスラッシュ・`x`・`0`・`0`の4文字で書く）、`vadyarascan`の`wide`（`true`）とテキストの`yara_string`で探す（`wide`も文字の間にNULを入れるだけで、ASCII以外の文字は変換されない）。ASCII以外のUTF-16LEの文字列は、そのバイトを`\xNN`で並べて書くか、16進文字列の`yara_string`で探す。ヒット0件は、走査できたバイトに一致が無かったことを表す。走査はVADの範囲のうち読めるページだけを対象とし（ページファイルを渡していれば、解決できたページも読む）、メモリにも解決できるページファイルにも無いページは走査されない。`vadyarascan`は1 GiBを超えるVADを走査せず（Volatility 3 2.28.2は固定値で、引数では変えられない。`max_size`は受け付けない）、読めないバイトは0として扱われる。読めなかったバイトや走査されなかった領域は、一致が存在しないことの証明にはならない
-- `vadregexscan`は`maxsize`を受け付けない。Volatility 3 2.28.2は`maxsize`を宣言するが使わず、値は常に一致した位置から128バイトまでである（ADR-0287）
+- `vadregexscan`は`maxsize`を受け付けない。Volatility 3 2.28.2は`maxsize`を宣言するが使わず、値は一致した位置から読み直した128バイトでパターンが一致すればその一致した部分、一致しなければ（128バイトを超える一致、後読み等）128バイト全体である（ADR-0287）
 - `vadregexscan`・`vadyarascan`の一致の値は16進の文字列である。値が検索語に合わない一致は、Volatility 3 2.28.2の層の不具合で無関係な場所を読んだ可能性がある（`docs/design/12-open-issues.md`）。行は出力のまま返し、引数の説明で根拠にしないよう示す
 
 起動の形は解析時と同じとする（`docs/design/08-runner-contract.md`「MEMORY_DIRの処理方針（Volatility Runner）」）。
