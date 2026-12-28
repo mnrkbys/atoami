@@ -35,6 +35,19 @@ def test_the_memory_plugin_arguments_explain_utf16_and_zero_hits_for_vadregexsca
     assert "証明ではない" in line
 
 
+def test_the_memory_plugin_arguments_say_what_a_match_value_holds_and_when_not_to_rely_on_it() -> None:
+    """TDN-008: values are hexadecimal, VadRegExScan's come from a 128-byte reread, and a value unlike the search term is no evidence."""
+    note = adhoc_memory.START_MEMORY_PLUGIN_TOOL.properties["args"]["description"]
+    lines = {entry.split(":")[0]: entry for entry in note.split("\n") if entry.startswith("- windows.vad")}
+    regex = lines["- windows.vadregexscan.VadRegExScan"]
+    assert "16進" in regex
+    assert "128バイト" in regex
+    assert "maxsize" not in regex
+    yara = lines["- windows.vadyarascan.VadYaraScan"]
+    assert "16進" in yara
+    assert "根拠にせず" in yara
+
+
 def test_start_adhoc_derivation_shows_the_input_ref_shapes_start_adhoc_analysis_shows() -> None:
     """TDN-003: both descriptions carry the one shared text of the ``record`` / ``adhoc`` / ``registry`` shapes."""
     assert adhoc_memory.INPUT_REF_SHAPES in adhoc_derivation.START_ADHOC_DERIVATION_TOOL.description

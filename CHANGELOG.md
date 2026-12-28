@@ -19,6 +19,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- The ad-hoc `windows.vadregexscan.VadRegExScan` no longer takes `maxsize`, which Volatility 3 2.28.2
+  ignores; a request that gives it now fails. Its description, `VadYaraScan`'s and the disk-image guide
+  now say what a match value holds, when not to rely on one, and that `has_ads` is the state of the
+  `$MFT` read ([ADR-0287](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0287-do-not-take-maxsize-for-vadregexscan.md)).
 - The `forensic-triage` skill now checks which parts of the requested period the logs cover
   before reporting no matches or the first occurrence. It uses `event_log_coverage` for
   Windows event logs when available.
