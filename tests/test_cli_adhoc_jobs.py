@@ -8,6 +8,7 @@ The jobs are written the way acceptance and the worker write them, and a live wo
 from __future__ import annotations
 
 import json
+import re
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -119,7 +120,9 @@ def test_status_lists_the_waiting_and_running_jobs_oldest_first(tmp_path: Path, 
         with _running(case_dir, "e-finishing"):
             with adhoc_jobs.accept_lock(case_dir):
                 adhoc_jobs.update_job(case_dir, "e-finishing", finished_at=datetime.now(UTC))
+            asked_from = datetime.now(UTC)
             table = _status_table(case_dir, capsys)
+            asked_until = datetime.now(UTC)
             document, err = _status_json(case_dir, capsys)
 
     assert err == ""
@@ -131,7 +134,11 @@ def test_status_lists_the_waiting_and_running_jobs_oldest_first(tmp_path: Path, 
     assert lines[header - 2].startswith("Tasks ")
     assert lines[header + 1].split() == ["OPERATION", "ID", "STATE", "HOST", "ARTIFACT", "TOOL", "ACCEPTED", "ELAPSED"]
     assert lines[header + 2].split()[:5] == ["b-running", "running", "mem01", "mem", "windows.mftscan.MFTScan"]
-    assert lines[header + 2].split()[-2:] == ["2m", "00s"]
+    # ELAPSED counts from acceptance, up to whenever the table was made: the job was accepted 120 s before it started.
+    minutes, seconds = re.fullmatch(r"(\d+)m (\d{2})s", " ".join(lines[header + 2].split()[-2:])).groups()
+    accepted = datetime.fromisoformat(document["adhoc_jobs"][0]["accepted_at"])
+    assert int((asked_from - accepted).total_seconds()) <= int(minutes) * 60 + int(seconds) <= int((asked_until - accepted).total_seconds())
+    assert int(minutes) >= 2
     assert lines[header + 4] == f"  Stop one with: atoami cancel --case-id {CASE_ID} --operation-id <OPERATION ID>"
     assert lines[: header - 1] + lines[header + 5 :] == before.splitlines()
     status_json = case_dir / "status.json"
