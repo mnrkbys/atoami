@@ -18,6 +18,9 @@ from typing import Any
 
 import pytest
 
+from atoami.config import CapabilityMappingConfig
+from atoami.core.case import canonicalize_case_request
+from atoami.core.scheduler import run_case_schedule
 from atoami.runners.base import RunContext
 from atoami.runners.evtx import log_coverage
 from atoami.vocabulary import ArtifactType
@@ -436,11 +439,13 @@ def test_records_that_cannot_be_paired_are_not_compared(tmp_path: Path, monkeypa
             (8, _at(1)),
         ],
     )
+    # A Record line with a blank line after it gives its number to no record.
+    output += f"Record 4\n\n{json.dumps(_event(2000, _at(1)))}\n"
 
     row = _compare(tmp_path, monkeypatch, content, output)
 
     assert [gap["header_record_id"] for gap in json.loads(row["header_time_gaps"])] == [1, 8]
-    assert (row["header_time_compared_count"], row["record_count"]) == (2, 9)
+    assert (row["header_time_compared_count"], row["record_count"]) == (2, 10)
 
 
 def test_a_number_that_two_chunks_claim_is_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -504,3 +509,66 @@ def test_an_exported_log_is_counted_by_its_header_numbers(
     assert (row["status"], row["unreadable_record_count"]) == (status, unreadable)
     assert bool(context.warnings) == (status == "partial")
     assert row["first_record_id"] == 631_001
+
+
+@pytest.mark.usefixtures("task_workers_run_in_this_process")
+def test_a_task_completed_before_the_header_comparison_runs_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = bytes(_with_headers([[(1, _filetime(_at(100)))]]))
+    evtx_dir = tmp_path / "evtx"
+    evtx_dir.mkdir()
+    (evtx_dir / "Security.evtx").write_bytes(content)
+    tool = tmp_path / "evtx_dump"
+    tool.write_bytes(b"")
+    tool.chmod(0o755)
+    calls: list[str] = []
+
+    def fake_run_tool(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if command[-1] != "--version":
+            calls.append(command[1])
+            Path(command[-1]).write_text(f"Record 1\n{json.dumps(_event(1, _at(1)))}\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(log_coverage, "run_tool", fake_run_tool)
+    case_id = "IR-LOGCOV-UPGRADE"
+    case_dir = tmp_path / "cases" / case_id
+    case_dir.mkdir(parents=True)
+    manifest = canonicalize_case_request(
+        {
+            "schema_version": "1.0",
+            "case_id": case_id,
+            "name": case_id,
+            "hosts": [{"host_id": "host-1", "os": "windows", "artifacts": [{"artifact_id": "evtx-001", "type": "evtx_dir", "path": str(evtx_dir)}]}],
+        },
+        creation_operation_id="op-create",
+    )
+    runner = {"class": "atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner", "os": ["windows"], "enabled": True}
+    mapping = CapabilityMappingConfig.model_validate(
+        {"capabilities": {"event_log_coverage": {"artifact_types": ["evtx_dir"], "runners": [runner]}}},
+    )
+
+    def run() -> None:
+        run_case_schedule(
+            case_id=case_id,
+            case_dir=case_dir,
+            case_manifest=manifest,
+            capability_mapping=mapping,
+            tool_paths={"evtx_dump": tool},
+            export_normalized_json=False,
+        )
+
+    new_columns = ("header_time_compared_count", "header_time_gap_count", "max_header_time_gap_ms", "header_time_gaps")
+    with monkeypatch.context() as old:
+        old.setattr(log_coverage.EvtxLogCoverageRunner, "runner_version", 1)
+        run()
+    (database,) = case_dir.rglob("*event_log_coverage*/**/*.sqlite")
+    with closing(sqlite3.connect(database)) as conn, conn:
+        # The store a version 1 Runner left has none of the four columns.
+        for column in new_columns:
+            conn.execute(f"ALTER TABLE records DROP COLUMN {column}")
+
+    run()
+
+    assert len(calls) == 2
+    with closing(sqlite3.connect(database)) as conn:
+        assert conn.execute(f"SELECT {', '.join(new_columns[:3])} FROM records").fetchone() == (1, 1, 99_000)
+        assert json.loads(conn.execute("SELECT header_time_gaps FROM records").fetchone()[0])[0]["milliseconds"] == 99_000

@@ -94,12 +94,13 @@ def _printed_records(output_path: Path) -> Iterator[tuple[int | None, dict[str, 
             if match := _RECORD_LINE.fullmatch(line):
                 number = int(match[1])
                 continue
+            # The number is used up by the line that follows it, whatever that line is.
+            current, number = number, None
             if not line.strip():
                 continue
             value = json.loads(line)
             if isinstance(value, dict):
-                yield number, value
-            number = None
+                yield current, value
 
 
 def _record_rows(
@@ -141,6 +142,8 @@ def _header_rows(evtx_file: Path, parsed: ChunkScan) -> Iterator[tuple[int, int 
 
 def _header_comparison(conn: sqlite3.Connection, shared: list[tuple[int, int]]) -> dict[str, Any]:
     """The record header times against ``TimeCreated``, paired by the header's record number (10章「ヘッダーの時刻との比較」)."""
+    # Without it each shared range is a scan of every header.
+    conn.execute("CREATE INDEX headers_by_number ON headers (header_id)")
     conn.executemany(
         "DELETE FROM headers WHERE header_id BETWEEN ? AND ?",
         [(first, min(last, _MAX_INTEGER)) for first, last in shared if first <= _MAX_INTEGER],
