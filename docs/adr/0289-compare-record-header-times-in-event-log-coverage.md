@@ -19,7 +19,7 @@ Measured:
 
 **`event_log_coverage` compares the header time and `TimeCreated` of every record of a file** and holds the number compared, the number at least one second apart, the largest gap and up to 100 examples.
 
-**Records are paired by the header record number**, printed by `evtx_dump -o json --no-indent` before each record and read with the time from the chunks. A number that could name two records is not compared.
+**Records are paired by the header record number**, printed by `evtx_dump -o json --no-indent` before each record and read with the time from the chunks. A number that could name two records is not compared. The Runner's version goes to 2, so that completed tasks run again.
 
 **It makes no judgment.** A gap does not show tampering, and no gap does not show that times are right.
 

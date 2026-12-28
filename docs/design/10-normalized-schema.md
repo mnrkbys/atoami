@@ -756,7 +756,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `time_reversal_over_1s_count` | INTEGER | 番号順で、直前の番号より時刻が1秒（1000ミリ秒）を超えて戻る箇所の数。1秒以下の戻りは数えない |
 | `max_time_reversal_ms` | INTEGER | その戻り幅の最大（ミリ秒）。無ければnull |
 | `time_reversals` | TEXT(JSON) | 番号順に100件まで。`{channel, record_id, time, computer, previous_record_id, previous_time, previous_computer, milliseconds}` |
-| `header_time_compared_count` | INTEGER | レコードヘッダーの時刻と`TimeCreated`を比べたレコードの数。下の「ヘッダーの時刻との比較」 |
+| `header_time_compared_count` | INTEGER | レコードヘッダーの時刻と`TimeCreated`を比べたレコードの数。下の「ヘッダーの時刻との比較」。`unreadable`では、この4列はすべてnull |
 | `header_time_gap_count` | INTEGER | そのうち、2つの時刻が1秒（1000ミリ秒）以上違うレコードの数。1件も比べていなければnull |
 | `max_header_time_gap_ms` | INTEGER | その差の絶対値の最大（ミリ秒）。無ければnull |
 | `header_time_gaps` | TEXT(JSON) | ヘッダーの番号順に100件まで。`{header_record_id, record_id, time, header_time, milliseconds}`。`milliseconds`はヘッダー−`TimeCreated`で符号を持つ |
@@ -790,9 +790,11 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 各レコードは、本文の`TimeCreated`とは別に、レコードヘッダーに書き込みの時刻（FILETIME）を持つ。片方だけを書き換えた記録は、2つが食い違う。
 
 - **組はヘッダーの番号で作る。** `evtx_dump -o json --no-indent`はレコードの前の行に`Record <ヘッダーの番号>`を出し、レコードは1行のJSONである。`Record`の行の番号は直後の1行のレコードだけに当てる。JSONの行は`{`で始まるので、本文の値と取り違えない。ヘッダーの番号は`EventRecordID`と一致するとは限らない（`wevtutil epl`で書き出したログでは全件が違った）
-- **ヘッダーの時刻はチャンクを走査して読む。** 署名のあるチャンクの、ヘッダーが示す空き領域の先頭までのレコードを読み、大きさの壊れたレコードでそのチャンクを打ち切る
-- **次のレコードは比べない。** ヘッダーの番号に対応する時刻が無いもの、同じヘッダーの番号が2回以上現れるか2つ以上のチャンクの番号の範囲に入るもの、`TimeCreated`が読めないもの、どちらかの時刻が1970年より前（0に近い値を含む）か表せる範囲の外のもの。数は`header_time_compared_count`と`record_count`の差で分かる
+- **ヘッダーの時刻はチャンクを走査して読む。** 署名のあるチャンクを、位置512から空き領域の先頭（ヘッダーの48バイト目）まで順に読む。ファイルが途中で切れたチャンクは、残っているバイトまでを範囲とする。空き領域の先頭が512未満か65536を超えるチャンクは読まない
+- **時刻を使うレコードは、次をすべて満たすものだけとする。** レコードの署名があり、大きさが28バイト以上で、全体が上の範囲に収まり、末尾の大きさの写しが先頭の大きさと一致する。満たさないレコードに当たったら、そのチャンクの走査を打ち切る。読めなかったレコードは比べないだけで、行の解析は続ける
+- **次のレコードは比べない。** ヘッダーの番号に対応する時刻が無いもの、ヘッダーの番号が2^63以上のもの、同じヘッダーの番号が2回以上現れるか2つ以上のチャンクの番号の範囲に入るもの、`TimeCreated`が読めないもの、どちらかの時刻が1970年より前（0に近い値を含む）か表せる範囲の外のもの。数は`header_time_compared_count`と`record_count`の差で分かる
 - **差はマイクロ秒で取り、絶対値が1,000,000以上を数える。** 999.999ミリ秒は数えない。`milliseconds`と`max_header_time_gap_ms`はミリ秒未満を0の方向へ切り捨てる
+- `max_header_time_gap_ms`と`header_time_gaps`は、数えた（1秒以上違う）レコードだけから作る。比べたが1件も数えないときは、件数0・最大null・一覧`[]`とする。1件も比べていないときは、比べた数0・件数null・最大null・一覧nullとする
 - 件数は全件のもので、`header_time_gaps`の100件の上限に依らない
 - **改ざんとは判定しない。** 収集や加工の方法によって多数のレコードがずれるログがある。逆に、0件でも時刻が正しいことは示さない。両方を書き換えた記録と、時計を変えて記録させた場合は、ずれが出ない
 - 比較は`status`と`unreadable_record_count`に影響しない
