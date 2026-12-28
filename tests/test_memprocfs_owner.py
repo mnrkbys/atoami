@@ -633,6 +633,7 @@ def test_the_owner_subcommand_is_dispatched_and_opens_memprocfs_with_the_argumen
         def close(self) -> None:
             closed.append(True)
 
+    monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.8")
     monkeypatch.setattr(
         memprocfs_driver, "open_vmm", lambda arguments: opened.append(arguments) or Closing([(0, 4 * PAGE)], base.memory._pages, {}, {})
     )

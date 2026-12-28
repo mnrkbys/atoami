@@ -1146,7 +1146,7 @@ def test_both_tools_declare_what_they_do() -> None:
         )
     assert "データ" in specs["get_investigation_record"].description
     assert "機密値" in specs["record_investigation"].description
-    assert len(TOOLS) == 28
+    assert len(TOOLS) == 29
 
 
 # --- review follow-ups ----------------------------------------------------------------------------------------------

@@ -22,16 +22,18 @@ import sys
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from atoami.atomic_io import replace_with_retry
 from atoami.cli import extract_report
 from atoami.cli._common import (
     _extract_error_code,
+    count_search_results_of,
     drop_adhoc_jobs_of,
     format_error_text,
     print_json,
     refuse_active_jobs_on_extracted,
+    search_results_impact,
 )
 from atoami.cli.artifact_commands import downstream_ids, drop_downstream_files
 from atoami.cli.background import _aggregate_warning, begin_case_operation
@@ -890,16 +892,25 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
             print(f"WARNING: {link_warning}", file=sys.stderr)
 
         if args.dry_run:
-            print_json(
-                extract_report.dry_run_payload(
-                    plan,
-                    host,
-                    request,
-                    longest_path=longest_path,
-                    existing_manifest=existing_manifest,
-                    integrity=preview_integrity(source, case_dir, args.host_id, image.members),
-                ),
+            preview = extract_report.dry_run_payload(
+                plan,
+                host,
+                request,
+                longest_path=longest_path,
+                existing_manifest=existing_manifest,
+                integrity=preview_integrity(source, case_dir, args.host_id, image.members),
             )
+            impact = cast("dict[str, object]", preview["impact"])
+            if dropped := cast("list[str]", impact.get("would_drop_artifact_ids") or []):
+                searches = count_search_results_of(
+                    case_dir,
+                    case_id=request.case_id,
+                    actor_username=actor_username,
+                    host_id=request.host_id,
+                    artifact_ids={*dropped, *downstream_ids(host, set(dropped))},
+                )
+                impact.update(search_results_impact(searches))
+            print_json(preview)
             return 0
 
         if reconcile.is_noop(
@@ -919,6 +930,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
                 hashes_reused=hashes.reuse_summary(),
             )
 
+        dropped_searches: list[str] = []
         extract_manifest = _materialize_and_publish(
             image,
             plan=plan,
@@ -933,6 +945,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
             actor_username=actor_username,
             clock=clock,
             hashes=hashes,
+            dropped_searches=dropped_searches,
         )
 
     # A withdrawal that regenerates nothing has no extraction to report; one that does
@@ -950,6 +963,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
             integrity=integrity,
             stages=clock.as_details(),
             hashes_reused=hashes.reuse_summary(),
+            dropped_searches=len(dropped_searches),
         )
 
     return extract_report.report_extraction(
@@ -964,6 +978,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
         integrity=integrity,
         stages=clock.as_details(),
         hashes_reused=hashes.reuse_summary(),
+        dropped_searches=len(dropped_searches),
     )
 
 
@@ -982,6 +997,7 @@ def _materialize_and_publish(  # noqa: PLR0913 -- the run, both manifests, and t
     actor_username: str,
     clock: StageClock,
     hashes: TreeHashes,
+    dropped_searches: list[str],
 ) -> ExtractManifest:
     """Write the plan into staging and publish it, or leave the previous run in place.
 
@@ -1042,7 +1058,7 @@ def _materialize_and_publish(  # noqa: PLR0913 -- the run, both manifests, and t
         # reuse one; a commit that fails then leaves definitions whose files are gone, which ``delete-artifact`` removes.
         removed = defined_before - {derived.artifact_id for volume in extract_manifest.volumes for derived in volume.derived_artifacts}
         downstream = downstream_ids(host, removed)
-        drop_adhoc_jobs_of(
+        dropped_searches += drop_adhoc_jobs_of(
             request.case_dir, case_id=request.case_id, actor_username=actor_username, host_id=request.host_id, artifact_ids={*removed, *downstream}
         )
         drop_downstream_files(downstream, case_dir=request.case_dir, case_id=request.case_id, host_id=request.host_id, removed=removed)

@@ -681,6 +681,7 @@ def _vmm_with(search: _Search, calls: list[tuple[str, tuple[Any, ...]]]) -> Any:
 def _leechcore_stub(monkeypatch: pytest.MonkeyPatch) -> None:
     """The driver loads LeechCore before it imports ``memprocfs`` (ADR-0210); neither exists outside the MemProcFS venv."""
     monkeypatch.setattr(memprocfs_driver, "load_leechcore", lambda: None)
+    monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.8")
 
 
 def test_the_driver_loads_leechcore_first_so_that_a_missing_os_library_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -837,8 +838,6 @@ def test_either_linux_library_alone_counts_for_the_venv_check_and_for_the_driver
     package = tmp_path / "venv" / "lib" / "python3.13" / "site-packages" / "memprocfs"
     (package / name).write_bytes(b"")
     monkeypatch.setattr(memprocfs_driver.sys, "platform", "linux")
-    # Not what is checked here, and Windows has no time.tzset() for a platform that only says it is Linux.
-    monkeypatch.setattr(memprocfs_driver, "use_utc_as_local_time", lambda: None)
     monkeypatch.setattr(memprocfs_driver, "distribution", lambda _name: types.SimpleNamespace(locate_file=lambda item: package.parent / item))
     monkeypatch.setattr(memprocfs_driver, "version", lambda _name: "5.19.4")
 

@@ -32,6 +32,8 @@ from atoami.cli._common import (
     refuse_unremovable_adhoc_jobs,
     require_confirm,
     require_withdrawal_operation_id,
+    search_results_impact,
+    search_results_note,
     write_withdrawal_record,
 )
 from atoami.cli.status_view import render_case_status
@@ -619,7 +621,7 @@ def delete_case(
         # before the preview, and no job is removed or abandoned until the confirmation requirement
         # is passed. The sweep's own log entries land in the audit archive the withdrawal below keeps.
         if args.dry_run:
-            refuse_unremovable_adhoc_jobs(
+            searches = refuse_unremovable_adhoc_jobs(
                 case_dir,
                 case_id=args.case_id,
                 actor_username=actor_username,
@@ -629,12 +631,14 @@ def delete_case(
                 action="delete-case",
                 case_id=args.case_id,
                 extra={"audit_archive_dir": str(_audit_archive_dir(args.cases_dir, args.case_id, timestamp, operation_id))},
-                impact=_case_delete_impact(args.cases_dir, args.case_id),
+                impact={**_case_delete_impact(args.cases_dir, args.case_id), **search_results_impact(searches)},
             )
             print_json(preview)
             return 0
 
-        require_confirm(args, operation="deletion")
+        if not args.confirm:
+            searches = refuse_unremovable_adhoc_jobs(case_dir, case_id=args.case_id, actor_username=actor_username, dry_run=True)
+            require_confirm(args, operation="deletion", note=search_results_note(searches))
 
         refuse_unremovable_adhoc_jobs(
             case_dir,

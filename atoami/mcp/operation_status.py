@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from atoami.mcp.context import McpContext
 
 OperationState = Literal["accepted", "running", "completed", "failed", "canceled", "indeterminate"]
-OperationName = Literal["run", "reanalyze", "extract", "verify-artifact", "adhoc_analysis", "adhoc_derivation"]
+OperationName = Literal["run", "reanalyze", "extract", "verify-artifact", "adhoc_analysis", "adhoc_derivation", "indicator_search"]
 
 #: The entries that start and end each operation, by the operation's name (docs/design/09-result-store.md「enum規約」).
 _END_EVENT = {
@@ -54,6 +54,7 @@ _END_EVENT = {
     "verify-artifact": "case_verify",
     "adhoc_analysis": "adhoc_analysis_finish",
     "adhoc_derivation": "adhoc_derivation_finish",
+    "indicator_search": "indicator_search_finish",
 }
 _START_EVENT = {
     "run": "case_run_start",
@@ -62,6 +63,7 @@ _START_EVENT = {
     "verify-artifact": "case_verify_start",
     "adhoc_analysis": "adhoc_analysis_start",
     "adhoc_derivation": "adhoc_derivation_start",
+    "indicator_search": "indicator_search_start",
 }
 _ABORTED_EVENT = "operation_aborted"
 #: The operations that are jobs: they take the job lock of ``adhoc/<operation_id>/``, not the case run lock (07-tool-catalog.md「状態の導出」).
@@ -508,7 +510,7 @@ async def _get_operation_status(context: McpContext, arguments: dict[str, Any]) 
 GET_OPERATION_STATUS_TOOL = ToolSpec(
     name="get_operation_status",
     description=(
-        "`start_analysis` / `start_extraction` / `start_verification` / `start_adhoc_analysis` / `start_adhoc_derivation` が返した `operation_id` を `operation_ids` に並べて指定し、**それらの操作**の現在状態を返す。\n"
+        "`start_analysis` / `start_extraction` / `start_verification` / `start_adhoc_analysis` / `start_adhoc_derivation` / `start_indicator_search` が返した `operation_id` を `operation_ids` に並べて指定し、**それらの操作**の現在状態を返す。\n"
         "受理・実行中・完了・失敗・キャンセルを区別し、対象範囲と時刻、警告、終端エラーを含む。\n"
         "**渡した中で、呼び出しの時点でまだ終わっていない操作のどれか1つが終わる（`completed` / `failed` / `canceled` / `indeterminate`）まで、最大 `wait_seconds` 秒（既定20秒、最大30秒）待ってから返す。** 呼び出しの時点で既に終わっていた操作は待たず、状態だけを返す。渡した操作がすべて既に終わっていれば待たずに返す。\n"
         "完了を待つ操作が複数あるときは、1つずつ呼ばずに `operation_ids` にまとめて渡す（1回に16件まで。それより多ければ分けて渡す）。終わった操作は次の呼び出しで外してよいが、外さなくても待ちはまだ終わっていない操作だけを見る。今の状態だけをすぐ知りたいときは `wait_seconds: 0` を指定する。\n"

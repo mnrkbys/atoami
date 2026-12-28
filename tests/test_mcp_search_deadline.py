@@ -187,7 +187,7 @@ def test_an_enumeration_that_outlasts_the_deadline_and_finds_nothing_is_a_timeou
     """SRS-014: the listing answers to the deadline too; nothing was read to its end, so ``items: []`` would pass for "not found"."""
     context, _, _ = evidence_case(tmp_path, _files(2))
     context = with_rg(context, tmp_path)
-    real_files = search_module._artifact_files  # noqa: SLF001
+    real_files = search_module.artifact_files  # noqa: SLF001
     listed = False
 
     def listing(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 -- the module's own signature
@@ -206,7 +206,7 @@ def test_an_enumeration_that_outlasts_the_deadline_and_finds_nothing_is_a_timeou
         def monotonic() -> float:
             return time.monotonic() + (60 if listed else 0)
 
-    monkeypatch.setattr(search_module, "_artifact_files", listing)
+    monkeypatch.setattr(search_module, "artifact_files", listing)
     monkeypatch.setattr(search_module, "time", Clock())
 
     body = error(context, "search_strings", _arguments("HIT", glob="*.missing"))
@@ -297,20 +297,20 @@ def test_the_deadline_in_the_verification_of_the_next_artifact_ends_the_page_bef
 def test_the_deadline_in_the_listing_of_the_next_artifact_ends_the_page_before_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """SRS-014/019: the cursor names the artifact that was being listed, and the next page lists it again."""
     server, clock = _two_artifacts(tmp_path, monkeypatch)
-    real = search_module._artifact_files  # noqa: SLF001
+    real = search_module.artifact_files  # noqa: SLF001
 
     def listing(target: Any, arguments: Any, budget: Any) -> Any:  # noqa: ANN401 -- the module's own signature
         clock.over = clock.over or target.artifact_id == "file_collection-002"
         return real(target, arguments, budget)
 
-    monkeypatch.setattr(search_module, "_artifact_files", listing)
+    monkeypatch.setattr(search_module, "artifact_files", listing)
     first = _all(server)
     assert {item["artifact_id"] for item in first["items"]} == {"file_collection-001"}
     assert len(first["items"]) == 2
     assert first["page"]["next_cursor"] is not None
 
     clock.over = False
-    monkeypatch.setattr(search_module, "_artifact_files", real)
+    monkeypatch.setattr(search_module, "artifact_files", real)
     rest = _all(server, cursor=first["page"]["next_cursor"])
     assert [(item["artifact_id"], item["path"]) for item in rest["items"]] == [("file_collection-002", "a.txt"), ("file_collection-002", "b.txt")]
     assert rest["page"]["next_cursor"] is None
@@ -319,13 +319,13 @@ def test_the_deadline_in_the_listing_of_the_next_artifact_ends_the_page_before_i
 def test_the_deadline_in_the_listing_with_nothing_read_is_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """SRS-014: no unit was read to its end, so there is no point to end the page at."""
     server, clock = _two_artifacts(tmp_path, monkeypatch)
-    real = search_module._artifact_files  # noqa: SLF001
+    real = search_module.artifact_files  # noqa: SLF001
 
     def listing(target: Any, arguments: Any, budget: Any) -> Any:  # noqa: ANN401 -- the module's own signature
         clock.over = True
         return real(target, arguments, budget)
 
-    monkeypatch.setattr(search_module, "_artifact_files", listing)
+    monkeypatch.setattr(search_module, "artifact_files", listing)
 
     assert error(server, "search_strings", {"case_id": CASE_ID, "host_id": HOST_ID, "pattern": "HIT"})["error_code"] == "E_EVIDENCE_SEARCH_TIMEOUT"
 

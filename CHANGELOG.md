@@ -14,9 +14,16 @@ When updating from 2026.12.0a3:
 
 - Run `uv run atoami setup-tools install --tool hayabusa`. AtoAmi now needs Hayabusa 4.6 or
   later, and `event_timeline` analysis fails with an older one.
+- Run `uv run atoami setup-tools install --tool memprocfs`. On Linux, MemProcFS analysis and
+  scans now need 5.19.8 or later and fail with an older one.
 
 ### Added
 
+- The MCP tool `start_indicator_search` looks for up to 1,000 indicators (IP addresses,
+  domains, URLs, hashes, file names, paths and other strings) across every host of a case: the
+  normalized results, the extracted strings and the text files of file collections, gzip,
+  bzip2 and xz ones included. Each value is answered as found, not found, not searchable or
+  partial, and the result says which sources were not searched and why.
 - `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
   `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
   its conversation no longer needs an MCP client to be stopped.
@@ -25,9 +32,14 @@ When updating from 2026.12.0a3:
 
 - Hayabusa is pinned to 4.6.0. It is run with `-L`, so the Sigma rules that need file or
   registry auditing (SACLs), which 4.6.0 leaves off by default, are still used.
+- MemProcFS is pinned to 5.19.8, which converts times correctly on Linux, so it is no longer
+  run with `TZ=UTC0`. Upstream replaced the 5.19.7 files, so 2026.12.0a3 and earlier can no
+  longer install MemProcFS.
 
 ### Fixed
 
+- When a file the setup lock pins answers HTTP 404, because upstream replaced or removed the
+  release, `setup-tools` now says what to do next.
 - When a `run`, `reanalyze` or their background worker was killed, the process of the task
   that was running kept going, with its external tool, and could write the same files as the
   next run. It now ends with its parent, usually within a second.

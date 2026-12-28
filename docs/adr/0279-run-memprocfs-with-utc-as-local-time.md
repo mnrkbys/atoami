@@ -1,6 +1,6 @@
 # ADR-0279: Run MemProcFS with UTC as Local Time
 
-- Status: Accepted
+- Status: Superseded by ADR-0283
 - Date: 2026-12-25
 - Scope: `docs/design/08-runner-contract.md`「起動」
 

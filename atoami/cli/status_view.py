@@ -96,7 +96,15 @@ def _adhoc_job_section(jobs: Sequence[ActiveJob], case_id: str, now: datetime) -
     for job in jobs:
         accepted = datetime.fromisoformat(job.accepted_at)
         rows.append(
-            [job.operation_id, job.state, job.host_id, job.artifact_id, job.tool, _format_timestamp(accepted), _format_duration(accepted, now)]
+            [
+                job.operation_id,
+                job.state,
+                job.host_id or "-",
+                job.artifact_id or "-",
+                job.tool,
+                _format_timestamp(accepted),
+                _format_duration(accepted, now),
+            ]
         )
     return [
         "",

@@ -186,6 +186,7 @@ STATE_CHANGING = {
     "query_registry_adhoc",
     "start_adhoc_analysis",
     "start_adhoc_derivation",
+    "start_indicator_search",
     "get_adhoc_result",
 }
 

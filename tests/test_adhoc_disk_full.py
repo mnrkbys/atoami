@@ -166,7 +166,7 @@ def test_a_failed_unpacking_tool_with_a_full_unpack_directory_is_e_disk_full_tem
     _low(monkeypatch, unpack)
     details: dict[str, Any] = {}
 
-    code, message = adhoc_worker._classify_failure(RuntimeError(_PYI), tool=tool, case_dir=case, details=details)  # noqa: SLF001
+    code, message = adhoc_worker.classify_failure(RuntimeError(_PYI), tool=tool, case_dir=case, details=details)  # noqa: SLF001
 
     assert code == "E_DISK_FULL"
     assert details == {"location": "temp"}
@@ -178,7 +178,7 @@ def test_the_criterion_is_the_space_not_the_tools_words(tmp_path: Path, monkeypa
     case, unpack, _ = _bootloader_env(tmp_path, monkeypatch)
     _low(monkeypatch, unpack)
 
-    code, _ = adhoc_worker._classify_failure(RuntimeError("E_TOOL_EXEC_FAILED: capa exited with code 2: unrelated"), tool="capa.scan", case_dir=case)  # noqa: SLF001
+    code, _ = adhoc_worker.classify_failure(RuntimeError("E_TOOL_EXEC_FAILED: capa exited with code 2: unrelated"), tool="capa.scan", case_dir=case)  # noqa: SLF001
 
     assert code == "E_DISK_FULL"
 
@@ -188,7 +188,7 @@ def test_the_same_output_with_room_in_the_unpack_directory_stays_a_tool_failure(
     case, _, _ = _bootloader_env(tmp_path, monkeypatch)
     _low(monkeypatch)
 
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
 
 
 def test_a_full_directory_the_bootloader_does_not_choose_is_not_the_cause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -196,7 +196,7 @@ def test_a_full_directory_the_bootloader_does_not_choose_is_not_the_cause(tmp_pa
     case, _, python_temp = _bootloader_env(tmp_path, monkeypatch)
     _low(monkeypatch, python_temp)
 
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
 
 
 def test_with_tmpdir_unset_the_bootloader_unpacks_under_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -207,7 +207,7 @@ def test_with_tmpdir_unset_the_bootloader_unpacks_under_temp(tmp_path: Path, mon
     monkeypatch.setenv(_SECONDARY, str(alternate))
     _low(monkeypatch, alternate)
 
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="floss.strings", case_dir=case)[0] == "E_DISK_FULL"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="floss.strings", case_dir=case)[0] == "E_DISK_FULL"  # noqa: SLF001
 
 
 def test_with_both_places_low_and_no_file_named_the_unpacking_tool_answers_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,7 +215,7 @@ def test_with_both_places_low_and_no_file_named_the_unpacking_tool_answers_temp(
     _low(monkeypatch, unpack, case)
     details: dict[str, Any] = {}
 
-    adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
+    adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
 
     assert details["location"] == "temp"
 
@@ -226,7 +226,7 @@ def test_a_named_enospc_outranks_the_heuristic(tmp_path: Path, monkeypatch: pyte
     details: dict[str, Any] = {}
     named = OSError(errno.ENOSPC, "No space left on device", str(case / "output.json"))
 
-    code, _ = adhoc_worker._classify_failure(named, tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
+    code, _ = adhoc_worker.classify_failure(named, tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
 
     assert code == "E_DISK_FULL"
     assert details["location"] == "case"
@@ -236,7 +236,7 @@ def test_other_tools_do_not_probe_the_unpack_directory(tmp_path: Path, monkeypat
     case, unpack, _ = _bootloader_env(tmp_path, monkeypatch)
     _low(monkeypatch, unpack)
 
-    code, _ = adhoc_worker._classify_failure(RuntimeError(_PYI), tool="yara_x.scan", case_dir=case)  # noqa: SLF001
+    code, _ = adhoc_worker.classify_failure(RuntimeError(_PYI), tool="yara_x.scan", case_dir=case)  # noqa: SLF001
 
     assert code == "E_TOOL_EXEC_FAILED"
 
@@ -275,7 +275,7 @@ def test_a_root_where_the_bootloader_cannot_make_its_directory_is_skipped_like_t
 
     if os.name != "nt":
         assert pyinstaller_temp_directory() == alternate
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
 
 
 def test_a_root_where_making_the_directory_runs_out_of_space_is_skipped_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -295,7 +295,7 @@ def test_a_root_where_making_the_directory_runs_out_of_space_is_skipped_too(tmp_
     monkeypatch.setattr("atoami.core.failure.tempfile.mkdtemp", mkdtemp)
 
     assert pyinstaller_temp_directory() == alternate
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
 
 
 def test_with_no_root_the_bootloader_can_use_the_opaque_exit_keeps_the_tool_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -309,7 +309,7 @@ def test_with_no_root_the_bootloader_can_use_the_opaque_exit_keeps_the_tool_erro
     monkeypatch.setattr("atoami.core.failure.tempfile.mkdtemp", mkdtemp)
 
     assert pyinstaller_temp_directory() is None
-    assert adhoc_worker._classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
+    assert adhoc_worker.classify_failure(RuntimeError(_PYI), tool="capa.scan", case_dir=case)[0] == "E_TOOL_EXEC_FAILED"  # noqa: SLF001
 
 
 def test_a_named_enospc_under_a_configured_root_still_names_it_when_a_fresh_probe_fails_there(
@@ -325,7 +325,7 @@ def test_a_named_enospc_under_a_configured_root_still_names_it_when_a_fresh_prob
     details: dict[str, Any] = {}
     named = OSError(errno.ENOSPC, "No space left on device", str(unpack / "_MEIabc" / "lib.so"))
 
-    code, _ = adhoc_worker._classify_failure(named, tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
+    code, _ = adhoc_worker.classify_failure(named, tool="capa.scan", case_dir=case, details=details)  # noqa: SLF001
 
     assert code == "E_DISK_FULL"
     assert details["location"] == "temp"
@@ -338,7 +338,7 @@ def test_a_named_enospc_under_the_unpack_root_is_temp_whatever_the_exit(tmp_path
     details: dict[str, Any] = {}
     named = OSError(errno.ENOSPC, "No space left on device", str(unpack / "_MEIabc" / "lib.so"))
 
-    code, _ = adhoc_worker._classify_failure(named, tool="floss.strings", case_dir=case, details=details)  # noqa: SLF001
+    code, _ = adhoc_worker.classify_failure(named, tool="floss.strings", case_dir=case, details=details)  # noqa: SLF001
 
     assert code == "E_DISK_FULL"
     assert details["location"] == "temp"

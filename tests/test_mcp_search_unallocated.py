@@ -356,7 +356,7 @@ def test_uns_014_a_tsv_replaced_under_a_new_registration_of_the_same_id_is_a_cha
 def test_uns_014_a_tsv_regenerated_while_a_page_is_read_is_not_returned(
     published: _Published, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    real = search_module._tsv_targets  # noqa: SLF001 -- the read starts here
+    real = search_module.tsv_targets  # noqa: SLF001 -- the read starts here
     done: list[bool] = []
 
     def regenerating(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 -- the function's own signature
@@ -366,7 +366,7 @@ def test_uns_014_a_tsv_regenerated_while_a_page_is_read_is_not_returned(
             published.regenerate(NEW_LINES)
         return found
 
-    monkeypatch.setattr(search_module, "_tsv_targets", regenerating)
+    monkeypatch.setattr(search_module, "tsv_targets", regenerating)
 
     _assert_changed(_failure(_ctx(published, tmp_path, rg=None), artifact_id=ARTIFACT, path=ASCII_TSV, offset_from=0, offset_to=99_999))
 

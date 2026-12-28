@@ -23,7 +23,7 @@ from atoami.core.file_stamp import utc_text
 from atoami.core.integrity import integrity_table_path, scan_tree, tree_sha256
 from atoami.mcp import evidence_target, search_strings
 from atoami.mcp.errors import ToolFailure
-from atoami.mcp.search_strings import _Verifier  # noqa: PLC2701 -- the verifier is the thing under test
+from atoami.mcp.search_strings import FileVerifier  # noqa: PLC2701 -- the verifier is the thing under test
 from atoami.vocabulary import ArtifactType
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, artifact_entry, evidence_case
 from tests.mcp_harness import make_context, write_case
@@ -177,12 +177,12 @@ def test_the_search_verifier_refreshes_what_it_read_whole(tmp_path: Path, reads:
         def check(self) -> None:
             return None
 
-    verifier = _Verifier(target, _Budget())  # type: ignore[arg-type]
+    verifier = FileVerifier(target, _Budget())  # type: ignore[arg-type]
     reads.clear()
     assert verifier.check(root / "image.mem", "image.mem") == hashlib.sha256(FILES["image.mem"]).hexdigest()
     assert reads["image.mem"] == 1
     reads.clear()
-    assert _Verifier(target, _Budget()).check(root / "image.mem", "image.mem")  # type: ignore[arg-type]
+    assert FileVerifier(target, _Budget()).check(root / "image.mem", "image.mem")  # type: ignore[arg-type]
     assert reads["image.mem"] == 0
 
 

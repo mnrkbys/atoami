@@ -87,6 +87,10 @@ def _request(url: str, *, authenticated: bool, accept: str | None = None) -> Req
     return request
 
 
+class _NotFoundError(RuntimeError):
+    """``E_SETUP_DOWNLOAD_FAILED`` for a URL that answers HTTP 404."""
+
+
 def _failed(url: str, detail: str) -> RuntimeError:
     return RuntimeError(f"E_SETUP_DOWNLOAD_FAILED: {url}: {detail}")
 
@@ -99,7 +103,8 @@ def _http_failure(url: str, error: HTTPError, *, sent_token: bool) -> RuntimeErr
             detail += _rate_limit_advice(error.headers.get("X-RateLimit-Reset"), sent_token=sent_token)
         elif error.code == HTTPStatus.UNAUTHORIZED and sent_token:
             detail += f"; GitHub did not accept the token in {GITHUB_TOKEN_ENV}"
-    return _failed(url, detail)
+    failure = _failed(url, detail)
+    return _NotFoundError(str(failure)) if error.code == HTTPStatus.NOT_FOUND else failure
 
 
 def _rate_limit_advice(reset: str | None, *, sent_token: bool) -> str:
@@ -150,6 +155,22 @@ def download_file(url: str, target_path: Path) -> None:
     target_path.write_bytes(_fetch_bytes(url, timeout=_DOWNLOAD_TIMEOUT_SECONDS))
 
 
+def download_pinned(url: str, target_path: Path, *, tool: str) -> None:
+    """:func:`download_file` for a URL the lock pins: a 404 also says what to do, as upstream can replace or remove a release."""
+    try:
+        download_file(url, target_path)
+    except _NotFoundError as exc:
+        msg = (
+            f"{exc}. The file the lock pins is no longer served; upstream may have replaced or removed the release. "
+            "Update AtoAmi and run this command again. If no update fixes it, "
+            f"`atoami setup-tools pin --tool {tool}` pins the latest release, which AtoAmi may not have been tested with; "
+            "then install again. If this command was given --setup-lock or --setup-config, give the same ones to both. "
+            "`pin` rewrites that lock file (config/setup-tools.lock.yaml unless --setup-lock names another), "
+            "so restore it before updating AtoAmi later."
+        )
+        raise RuntimeError(msg) from None
+
+
 def sha256_of_file(path: Path) -> str:
     """The SHA-256 of ``path`` as lowercase hex."""
     digest = hashlib.sha256()
@@ -187,7 +208,7 @@ def download_verified(url: str, target_path: Path, *, expected_sha256: str, tool
     The caller unpacks or runs ``target_path`` itself, never a second fetch: what was
     checked is what is used (docs/design/11-entrypoints.md「`setup-tools`仕様」).
     """
-    download_file(url, target_path)
+    download_pinned(url, target_path, tool=tool)
     actual = sha256_of_file(target_path)
     if actual != expected_sha256:
         raise RuntimeError(

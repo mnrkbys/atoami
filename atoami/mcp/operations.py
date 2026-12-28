@@ -519,7 +519,7 @@ def _require_current_cancelable_holder(case_dir: Path, case_id: str, operation_i
 CANCEL_ANALYSIS_TOOL = ToolSpec(
     name="cancel_analysis",
     description=(
-        "自分が投入した操作（`start_adhoc_analysis` / `start_adhoc_derivation` のジョブを含む）を `operation_id` で指定して中断する。中断要求は非同期に受理され、本ツールは\n"
+        "自分が投入した操作（`start_adhoc_analysis` / `start_adhoc_derivation` / `start_indicator_search` のジョブを含む）を `operation_id` で指定して中断する。中断要求は非同期に受理され、本ツールは\n"
         "停止の完了を待たない。停止したかどうかは `get_operation_status` でその操作の要素の `state` が `canceled` になることで確認する。\n"
         "**`operation_id` は必須であり、指定した操作が現在の実行でない場合は何も中断せずに拒否する。**\n"
         "**実行中のタスクを停止し、生成途中の一時ファイルを破棄する。** 状態を戻すだけの操作ではないため、\n"

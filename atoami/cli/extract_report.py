@@ -184,6 +184,15 @@ def report_noop(  # noqa: PLR0913 -- the run, who to log it as, and how its sour
     return 0
 
 
+def _dropped_search_details(count: int) -> dict[str, int]:
+    return {"deleted_indicator_search_count": count} if count else {}
+
+
+def _print_dropped_searches(count: int) -> None:
+    if count:
+        print(f"deleted {count} indicator search result(s) that read a removed artifact")
+
+
 def report_withdrawal(  # noqa: PLR0913 -- the run, what it withdrew from, and who to log it as
     request: ExtractRequest,
     *,
@@ -196,6 +205,7 @@ def report_withdrawal(  # noqa: PLR0913 -- the run, what it withdrew from, and w
     integrity: dict[str, str],
     stages: dict[str, float],
     hashes_reused: dict[str, object] | None,
+    dropped_searches: int,
 ) -> int:
     """Log and report a run that produced nothing and removed records (15.9節).
 
@@ -214,6 +224,7 @@ def report_withdrawal(  # noqa: PLR0913 -- the run, what it withdrew from, and w
             "withdrawn_file_count": withdrawn_file_count,
             "dropped_artifact_ids": dropped_artifact_ids,
             "warnings": [*plan_warnings(plan), *plan.run_warnings],
+            **_dropped_search_details(dropped_searches),
         },
         integrity=integrity,
         stages=stages,
@@ -222,6 +233,7 @@ def report_withdrawal(  # noqa: PLR0913 -- the run, what it withdrew from, and w
     print(f"withdrew {withdrawn_file_count} ad-hoc file record(s); {len(dropped_artifact_ids)} derived artifact(s) dropped")
     for artifact_id in dropped_artifact_ids:
         print(f"  {artifact_id}")
+    _print_dropped_searches(dropped_searches)
     return 0
 
 
@@ -238,6 +250,7 @@ def report_extraction(  # noqa: PLR0913 -- the run, both manifests it spans, and
     integrity: dict[str, str],
     stages: dict[str, float],
     hashes_reused: dict[str, object] | None,
+    dropped_searches: int,
 ) -> int:
     """Log and report a run that published new output."""
     # Counted from this run's own scope: the manifest also carries the volumes and the
@@ -256,6 +269,7 @@ def report_extraction(  # noqa: PLR0913 -- the run, both manifests it spans, and
         "skipped_volume_count": skipped,
         "derived_artifact_ids": [derived.artifact_id for _, derived in produced],
         "warnings": [*plan_warnings(plan), *plan.run_warnings],
+        **_dropped_search_details(dropped_searches),
     }
     withdrawn_file_count = 0
     if request.withdraws_adhoc:
@@ -279,6 +293,7 @@ def report_extraction(  # noqa: PLR0913 -- the run, both manifests it spans, and
         print(f"withdrew {withdrawn_file_count} ad-hoc file record(s)")
     for volume_record, derived in produced:
         print(f"  {volume_record.volume.partition_key}  {derived.artifact_id:<20} {len(derived.files)} file(s)")
+    _print_dropped_searches(dropped_searches)
     return 0
 
 

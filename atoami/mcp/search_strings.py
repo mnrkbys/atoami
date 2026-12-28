@@ -31,7 +31,7 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from itertools import accumulate, islice
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol
 
 from pydantic import ConfigDict
 
@@ -109,7 +109,7 @@ W_MEMORY_ASCII_ONLY = "W_EVIDENCE_SEARCH_MEMORY_ASCII_ONLY"
 
 #: The artifact type whose two TSVs are read as strings, and their names (docs/design/03-data-model.md 3.1.13).
 UNALLOCATED_TYPE = "unallocated_strings"
-_UNALLOCATED_TSVS = ("strings-ascii.tsv", "strings-utf16le-ascii.tsv")
+UNALLOCATED_TSVS = ("strings-ascii.tsv", "strings-utf16le-ascii.tsv")
 #: The list of ranges given to pstrings, kept in an ``unallocated_strings`` artifact as a work record: offsets and lengths, not evidence text (ADR-0182).
 _UNALLOCATED_SEGMENTS = "segments.tsv"
 _EXTRACT_MANIFEST = "extract_manifest.json"
@@ -201,6 +201,12 @@ class _Target:
 
 class _Expired(ToolFailure):
     """The deadline passed. Alone it is ``E_EVIDENCE_SEARCH_TIMEOUT``; while pages are being read, :func:`_scan` ends the page at the last point it read to instead."""
+
+
+class Checked(Protocol):
+    """What listing and verification ask of their caller: stop here if the deadline has come."""
+
+    def check(self) -> None: ...
 
 
 @dataclass(slots=True)
@@ -322,7 +328,7 @@ class _Run:
     tsv_read: bool = False
     #: Where the next page starts when this one ended on the byte budget: the file and the position in it.
     resume: tuple[tuple[str, str], int] | None = None
-    verifiers: dict[str, _Verifier] = field(default_factory=dict)
+    verifiers: dict[str, FileVerifier] = field(default_factory=dict)
     #: The start of the unit being read (a file read alone, a part of the direct scan); the page ends here at the deadline.
     point: _Point | None = None
     #: A unit was read to its end in this page, so a page that ends at :attr:`point` is not empty-handed.
@@ -332,10 +338,10 @@ class _Run:
     resume_skip: int = 0
 
 
-class _Verifier:
+class FileVerifier:
     """Checks the files of one artifact against what was recorded, each before it is read (ADR-0002, ADR-0041)."""
 
-    def __init__(self, target: EvidenceTarget, budget: _Budget) -> None:
+    def __init__(self, target: EvidenceTarget, budget: Checked) -> None:
         self._target = target
         self._budget = budget
         self._ready = False
@@ -663,7 +669,7 @@ def _fingerprint_of(targets: list[EvidenceTarget]) -> str:
     return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()
 
 
-def _extract_record(target: EvidenceTarget) -> tuple[str, dict[str, int], dict[str, str]] | None:
+def extract_record(target: EvidenceTarget) -> tuple[str, dict[str, int], dict[str, str]] | None:
     """The extract manifest's ``sha256`` of an ``unallocated_strings`` artifact and the ``size`` and ``sha256`` of each of its files, or ``None`` when it cannot be had.
 
     ``None`` is a manifest that is not there, cannot be read or does not name the artifact: nothing then says what the TSVs must be.
@@ -694,7 +700,7 @@ def _manifest_hashes(target: EvidenceTarget) -> dict[str, str]:
     A record is trusted when the hashes together make the directory hash ``case.yaml`` registered, and the directory holds exactly the files
     recorded: the same check a table gets (:func:`trusted_table`), made without reading the TSVs.
     """
-    record = _extract_record(target)
+    record = extract_record(target)
     if record is None:
         return {}
     hashes = record[2]
@@ -716,7 +722,7 @@ def _check_published(targets: list[EvidenceTarget], detected_at: str) -> None:
     for target in targets:
         if target.artifact_type != UNALLOCATED_TYPE:
             continue
-        record = _extract_record(target)
+        record = extract_record(target)
         if record is not None and record[0] != target.expected_sha256:
             raise _targets_changed(detected_at)
 
@@ -732,7 +738,7 @@ def _glob_matches(target: EvidenceTarget, glob: str) -> set[str]:
     return found
 
 
-def _tsv_targets(context: McpContext, arguments: dict[str, Any], eligible: list[EvidenceTarget]) -> dict[tuple[str, str], _Target]:
+def tsv_targets(context: McpContext, arguments: dict[str, Any], eligible: list[EvidenceTarget]) -> dict[tuple[str, str], _Target]:
     """The files of the scope that have a TSV, by ``(artifact_id, path)``, each with its TSV path (not yet checked)."""
     found: dict[tuple[str, str], _Target] = {}
     wanted = "/".join(check_relative_path(arguments["path"])) if "path" in arguments else None
@@ -774,11 +780,11 @@ def _tsv_targets(context: McpContext, arguments: dict[str, Any], eligible: list[
 
 
 def _bound_targets(context: McpContext, arguments: dict[str, Any], eligible: list[EvidenceTarget]) -> dict[tuple[str, str], _Target]:
-    """:func:`_tsv_targets`, refusing a search bound to an analysis (``store_id``) that has no such strings any more.
+    """:func:`tsv_targets`, refusing a search bound to an analysis (``store_id``) that has no such strings any more.
 
     Analyzed again without them, an empty page would say that nothing matches.
     """
-    targets = _tsv_targets(context, arguments, eligible)
+    targets = tsv_targets(context, arguments, eligible)
     if "store_id" in arguments and not targets:
         raise _store_replaced(arguments["artifact_id"], arguments["path"])
     return targets
@@ -822,9 +828,9 @@ def _unallocated_targets(arguments: dict[str, Any], eligible: list[EvidenceTarge
     for target in eligible:
         if target.artifact_type != UNALLOCATED_TYPE:
             continue
-        record = _extract_record(target)
+        record = extract_record(target)
         matches = _glob_matches(target, arguments["glob"]) if "glob" in arguments else None
-        for name in _UNALLOCATED_TSVS:
+        for name in UNALLOCATED_TSVS:
             if (wanted is not None and name != wanted) or (matches is not None and name not in matches):
                 continue
             size = -1 if record is None else record[1].get(name, -1)
@@ -832,10 +838,10 @@ def _unallocated_targets(arguments: dict[str, Any], eligible: list[EvidenceTarge
     return found
 
 
-def _walk(real_root: Path, budget: _Budget) -> Iterator[tuple[str, str | None]]:
+def _walk(real_root: Path, budget: Checked) -> Iterator[tuple[str, str | None]]:
     """Every file under ``real_root`` as ``(path, name)``; a directory that cannot be listed raises instead of being passed over (ADR-0115).
 
-    ``name`` is the file's name inside the artifact when the path is its own real path, so that :func:`_artifact_files` need not resolve
+    ``name`` is the file's name inside the artifact when the path is its own real path, so that :func:`artifact_files` need not resolve
     it: ``real_root`` is already a real path, every directory on the way here was listed by this walk as neither a symbolic link nor
     (on Windows) a junction, and the entry itself is neither, so no component of the path is a link. Otherwise ``name`` is ``None``
     and the path is resolved. As ``os.walk`` does, a link to a directory is not entered, and a junction is.
@@ -865,7 +871,7 @@ def _walk(real_root: Path, budget: _Budget) -> Iterator[tuple[str, str | None]]:
                     yield entry.path, None
 
 
-def _subdirectories(directory: Path, budget: _Budget) -> Iterator[Path]:
+def _subdirectories(directory: Path, budget: Checked) -> Iterator[Path]:
     """``directory`` and the directories under it, links not followed (``**``); one that cannot be listed is passed over, as ``Path.glob`` does."""
     pending = [directory]
     while pending:
@@ -881,7 +887,7 @@ def _segments(glob: str) -> tuple[str, ...]:
     return () if glob.endswith("/") else tuple(part for part in glob.split("/") if part not in {"", "."})
 
 
-def _files_below(directory: Path, budget: _Budget) -> Iterator[Path]:
+def _files_below(directory: Path, budget: Checked) -> Iterator[Path]:
     """The entries that are not directories under ``directory``, links not followed, in one walk that checks the deadline in every directory."""
     pending = [directory]
     while pending:
@@ -894,7 +900,7 @@ def _files_below(directory: Path, budget: _Budget) -> Iterator[Path]:
                     yield Path(entry.path)
 
 
-def _globbed(directory: Path, segments: tuple[str, ...], budget: _Budget) -> Iterator[Path]:
+def _globbed(directory: Path, segments: tuple[str, ...], budget: Checked) -> Iterator[Path]:
     """What ``directory.glob`` names for ``segments``, going only where they lead, and checking the deadline in every directory it lists.
 
     ``Path.glob`` gives nothing until something matches, so it cannot be stopped at the deadline while it visits directories that do not.
@@ -918,7 +924,7 @@ def _globbed(directory: Path, segments: tuple[str, ...], budget: _Budget) -> Ite
         yield directory / head
 
 
-def _globbed_listing(directory: Path, pattern: str, rest: tuple[str, ...], budget: _Budget) -> Iterator[Path]:
+def _globbed_listing(directory: Path, pattern: str, rest: tuple[str, ...], budget: Checked) -> Iterator[Path]:
     """The entries of ``directory`` that fit ``pattern`` (and what ``rest`` names under those that are directories)."""
     with contextlib.suppress(OSError), os.scandir(directory) as entries:
         for entry in entries:
@@ -931,7 +937,7 @@ def _globbed_listing(directory: Path, pattern: str, rest: tuple[str, ...], budge
                 yield from _globbed(Path(entry.path), rest, budget)
 
 
-def _artifact_files(target: EvidenceTarget, arguments: dict[str, Any], budget: _Budget) -> dict[str, Path]:
+def artifact_files(target: EvidenceTarget, arguments: dict[str, Any], budget: Checked) -> dict[str, Path]:
     """The regular files of one artifact that the request names, by their name inside it, whose real path stays inside it.
 
     A file reached through a link inside the artifact is the same file: it is searched, counted and reported once, under its real name.
@@ -984,7 +990,7 @@ def _entries(
         page.run.point = _Point(((target.artifact_id, _WHOLE), 0), len(page.hits))
         # Only the store's strings are asked for: the rows name them, and no file is walked (a named path is still checked).
         store_only = "offset_space" in page.arguments
-        files = {} if store_only and "path" not in arguments else _artifact_files(target, arguments, page.search.budget)
+        files = {} if store_only and "path" not in arguments else artifact_files(target, arguments, page.search.budget)
         if store_only:
             files = {}
         owned = {file: row for (artifact_id, file), row in tsv.items() if artifact_id == target.artifact_id}
@@ -1462,7 +1468,7 @@ def _scan_text(page: _Page, entry: _Entry, text: TextFile, resume: int) -> bool:
         run.resume = (entry.key, window.start)
         return True
     assert entry.path is not None  # noqa: S101 -- classified, so on disk
-    sha256 = run.verifiers.setdefault(entry.target.artifact_id, _Verifier(entry.target, search.budget)).check(entry.path, entry.relative)
+    sha256 = run.verifiers.setdefault(entry.target.artifact_id, FileVerifier(entry.target, search.budget)).check(entry.path, entry.relative)
     search.budget.check()
     before = run.scanned
 
@@ -1665,7 +1671,7 @@ def _scan_binary(page: _Page, entry: _Entry, resume: int) -> bool:
     if room <= 0:  # the budget is spent: the next page starts here
         run.resume = (entry.key, position)
         return True
-    sha256 = run.verifiers.setdefault(entry.target.artifact_id, _Verifier(entry.target, search.budget)).check(entry.path, entry.relative)
+    sha256 = run.verifiers.setdefault(entry.target.artifact_id, FileVerifier(entry.target, search.budget)).check(entry.path, entry.relative)
     overlap = search.needle.longest - 1
     with unreadable_as_failure(entry.target, fallback=entry.path), entry.path.open("rb") as handle:
         while position < end:
@@ -1730,7 +1736,7 @@ def _scan_binary_regex(page: _Page, entry: _Entry, resume: int, skip: int) -> bo
     if room <= 0:  # the budget is spent: the next page starts here
         run.resume = (entry.key, position)
         return True
-    sha256 = run.verifiers.setdefault(entry.target.artifact_id, _Verifier(entry.target, search.budget)).check(entry.path, entry.relative)
+    sha256 = run.verifiers.setdefault(entry.target.artifact_id, FileVerifier(entry.target, search.budget)).check(entry.path, entry.relative)
     # The line that holds the last byte of the range is read to its end (or to the end of its piece).
     reach = min(size, end + PART_BYTES)
     first = True
@@ -1886,7 +1892,7 @@ def _batch_of(page: _Page, first: _Entry, entries: _Entries) -> list[_Member]:
     for member in members if len(members) >= _MIN_BATCH else []:
         assert member.entry.path is not None  # noqa: S101 -- a member is on disk
         try:
-            member.sha256 = run.verifiers.setdefault(member.entry.target.artifact_id, _Verifier(member.entry.target, search.budget)).check(
+            member.sha256 = run.verifiers.setdefault(member.entry.target.artifact_id, FileVerifier(member.entry.target, search.budget)).check(
                 member.entry.path, member.entry.relative
             )
         except _Expired:
@@ -2162,7 +2168,7 @@ def _scan(page: _Page, entry_source: Iterator[_Entry], start: tuple[tuple[str, s
 
 def store_target(context: McpContext, arguments: dict[str, Any], artifact: EvidenceTarget) -> _Target:
     """The compression-store TSV of ``path``, verified; ``E_QUERY_INVALID_PARAM`` when the file has none."""
-    found = _tsv_targets(context, arguments, [artifact])
+    found = tsv_targets(context, arguments, [artifact])
     target = found.get((artifact.artifact_id, "/".join(check_relative_path(arguments["path"])) + _STORE_MARK))
     if target is None:
         raise invalid_param(message="path has no compression-store strings", field="path")
