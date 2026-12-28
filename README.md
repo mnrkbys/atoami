@@ -225,6 +225,8 @@ The time grows with the size of the memory captures. Measured examples:
 
 - A disk image of one host (4.7 GB): about 2 minutes.
 - A memory capture of one host (2 GB, with a 1.2 GB page file): about 7 minutes.
+  `windows.desktops` failed in that run, a
+  [known limitation](docs/design/12-open-issues.md) (in Japanese) with this capture.
 - Rebuilding a two-host case: about 25 minutes.
 
 Investigation and reporting took another 12–19 minutes.
