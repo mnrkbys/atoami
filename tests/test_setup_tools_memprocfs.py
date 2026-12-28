@@ -298,7 +298,7 @@ def test_an_archive_that_cannot_be_used_restores_the_venv_and_records_nothing(
     before = _tree(setup.tools_root)
     recorded = setup.config_path.read_text(encoding="utf-8")
     # The lock still pins the digest of the good archive, so the bad one is handed over past the digest check.
-    monkeypatch.setattr(handler_module, "download_verified", lambda _url, target, *, expected_sha256, tool: target.write_bytes(archive))  # noqa: ARG005
+    monkeypatch.setattr(handler_module, "download_pinned_or_replaced", lambda _artifact, _key, target, *, tool: target.write_bytes(archive) and None)  # noqa: ARG005
 
     with pytest.raises(RuntimeError, match=message):
         setup.install("update")
@@ -326,19 +326,19 @@ def test_the_old_installation_stays_usable_while_the_new_one_is_fetched_and_chec
     setup.install()
     (setup.package / "earlier").write_bytes(b"the installation in use")
     seen: list[str] = []
-    download = handler_module.download_verified
+    download = handler_module.download_pinned_or_replaced
     load_check = handler_module.run_setup_step
 
-    def _download(url: str, target: Path, *, expected_sha256: str, tool: str) -> None:
+    def _download(artifact: Any, key: str, target: Path, *, tool: str) -> None:  # noqa: ANN401 -- the lock's artifact
         assert (setup.package / "earlier").is_file()
         seen.append("download")
-        download(url, target, expected_sha256=expected_sha256, tool=tool)
+        download(artifact, key, target, tool=tool)
 
     def _check(command: list[str], **kwargs: str) -> None:
         seen.append("old in place" if (setup.package / "earlier").is_file() else "new in place")
         load_check(command, **kwargs)
 
-    monkeypatch.setattr(handler_module, "download_verified", _download)
+    monkeypatch.setattr(handler_module, "download_pinned_or_replaced", _download)
     monkeypatch.setattr(handler_module, "run_setup_step", _check)
 
     setup.install("update")
