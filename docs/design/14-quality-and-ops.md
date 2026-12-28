@@ -2201,6 +2201,7 @@ Volatilityによるファイルのダンプ（`docs/mcp/06-evidence-access.md`�
 | TDN-005 | `windows.pedump.PEDump`の`pid`は1つのプロセスでも配列: 説明が`{"pid": [4]}`を示し、整数を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに配列の形と呼び出し側の値（`[1234]`）を示す。配列が受け付けない範囲外の整数では、その値の例を示さず要素の範囲を示す | 説明に`{"pid": [4]}`を含み、整数の`pid`の拒否は`field`が`pid`、メッセージに`array of integers`と`[1234]`を含み、`-1`・`4294967296`では`[値]`を含まず`between 0 and 4294967295`を含む |
 | TDN-006 | メモリのプラグインの引数の説明: プラグインごとの項目が実際の改行で区切られ、`windows.vadyarascan.VadYaraScan`の項目に`max_size`が無い | 各項目が行頭から始まり、文字どおりの`\n`を含まず、`VadYaraScan`の引数に`max_size`が無い |
 | TDN-007 | `windows.vadinfo.VadInfo`・`memprocfs.vad_dump`の`pid`は整数1つ: 説明が配列でないことと領域ごとに1回の依頼を示し、ガイドが`memprocfs.pe_headers`（配列）との違いを示す。配列を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに整数1つの形を示す。整数1つを含む配列ではその値（`1234`）を示し、要素が2つ以上か範囲外のときは値の例を示さない | 説明の2つの項目に`整数1つ`と`1回依頼`を含み、拒否は`field`が`pid`、メッセージに`one integer, not an array`を含み、`[1234]`では`give 1234, not [1234]`を含み、`[1, 2]`・`[-1]`では`give`を含まない |
+| TDN-008 | メモリのプラグインの引数の説明: `VadRegExScan`の値は16進の文字列で、位置から読み直した128バイトの中の一致か128バイト全体、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
 
 MDP-020とMDP-022(h)以外はCIで実行する。
 
@@ -3254,7 +3255,7 @@ ADR-0208の変更を検証する。MemProcFSの実物を要する観点（MPF-02
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
 | MPF-001 | カタログの静的検証: 10.12節の38のCSVがすべて載る、Capability名が`mpfs_<CSV名>`、列名の変換と`mpfs_`の接頭辞、型の語彙、接頭辞を付けても予約カラムと重なる列 | すべて満たす。重なる列を持つCSVはカタログの読み込みで拒否する |
-| MPF-002 | 語彙と設定: `Capability` enum・同梱の`config.yaml`・カタログの一致、同梱のエントリの`enabled`、`memprocfs`ブロックの値がエントリごとに違う設定、`tools.memprocfs`の無い環境で同梱の設定の`run` | 一致する。同梱の`mpfs_*`エントリはすべて`enabled: true`（無効で同梱されるのはmftscanの3つだけ）。違う値は`E_CONFIG_CAPABILITIES_INVALID`。`tools.memprocfs`が無い同梱の設定の`run`は`E_CONFIG_TOOL_MEMPROCFS_REQUIRED`で始まらない。`mpfs_*`を除くか`enabled: false`にした同梱の設定は始まり、Volatility等の解析が完了する |
+| MPF-002 | 語彙と設定: `Capability` enum・同梱の`config.yaml`・カタログの一致、同梱のエントリの`enabled`、`memprocfs`ブロックの値がエントリごとに違う設定、`tools.memprocfs`の無い環境で同梱の設定の`run` | 一致する。同梱の`mpfs_*`エントリはすべて`enabled: true`。違う値は`E_CONFIG_CAPABILITIES_INVALID`。`tools.memprocfs`が無い同梱の設定の`run`は`E_CONFIG_TOOL_MEMPROCFS_REQUIRED`で始まらない。`mpfs_*`を除くか`enabled: false`にした同梱の設定は始まり、Volatility等の解析が完了する |
 | MPF-003 | 導出: パターンA/B（時刻の列が0・1・2・3）、`time_field`、`HEX_COLUMNS`等、クエリプロファイル（`docs/mcp/08-capability-query-profile.md`「MemProcFS系Capabilityのプロファイル」）、`capability_tags`が無いこと | 10.12節と同章の規則どおり |
 | MPF-004 | 列の変換: `integer`・`hex_integer`（`d`・`0x`付き・大文字）・`address`（短い16進・大文字・`0x`の無いもの）・`datetime`（宣言した3つの書き方、宣言と違う書き方の値、時刻の無い値の宣言（`net`の`Time`の`1970-01-01 00:00:00 UTC`、`amcache_files`の`LinkDate`の`01/01/1970 00:00:00`））・`boolean`、空の値、型として読めない値 | `hex_integer`は16進として読んだ整数、`address`は`0x`と16桁の小文字、`datetime`はISO 8601と`*_unix_ms`、空と時刻の無い値はNULL、読めない値はNULLと`details.unparsed.<列名>` |
 | MPF-005 | 見出し行の照合と欠けたCSV: 一致、列名の違い、列の増減・並びの違い、見出し行だけのCSV、`optional`のCSVが無い（build 6000未満の代用の出力: 10.12節の20の`optional`がすべて無い。build 9200以上10240未満: `amcache_*`・`timeline_amcache`・`yara`だけが無い）、`optional`でないCSVが無い | 違えば`E_TOOL_OUTPUT_SCHEMA_MISMATCH`で行を格納しない。見出し行だけ・`optional`のCSVが無ければ0行で完了。`optional`でないCSVが無ければ作り直しが失敗する（MPF-009） |

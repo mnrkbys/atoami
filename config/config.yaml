@@ -17,7 +17,8 @@ capabilities:
   # Memory capabilities (vol_*): the plugin catalog decides which plugins each runs (docs/design/10-normalized-schema.md 10.1),
   # so an entry only switches the capability on and may set the `volatility` block (plugin_workers, timeout_seconds).
   # Remove an entry, or set enabled: false, to stop running that capability. The three mftscan capabilities take
-  # 480 to 935 seconds each on the reference image (14.1 scale S), so they ship disabled.
+  # 480 to 935 seconds each on the reference image (14.1 scale S), so they ship disabled. vol_windows_statistics
+  # ships disabled because Volatility 3 2.28.2 counts wrongly there and can take minutes (ADR-0288).
 
   vol_windows_bigpools:
     artifact_types: [memory_dir]
@@ -458,7 +459,7 @@ capabilities:
     runners:
       - class: atoami.runners.memory.volatility.VolatilityRunner
         os: [windows]
-        enabled: true
+        enabled: false
 
   vol_windows_suspended_threads:
     artifact_types: [memory_dir]

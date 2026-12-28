@@ -294,6 +294,8 @@
 | 0284 | [Report What Each Event Log File Covers](0284-report-what-each-event-log-file-covers.md) |
 | 0285 | [Use a Re-dated File of the Same Version When the Pinned One Is Gone](0285-use-a-redated-file-of-the-same-version-when-the-pinned-one-is-gone.md) |
 | 0286 | [Answer a Failed Extraction Preview with Its Own Error Code](0286-answer-an-extraction-preview-failure-with-its-own-code.md) |
+| 0287 | [Do Not Take `maxsize` for `VadRegExScan`](0287-do-not-take-maxsize-for-vadregexscan.md) |
+| 0288 | [Ship `vol_windows_statistics` Disabled](0288-ship-windows-statistics-disabled.md) |
 | 0289 | [Compare Record Header Times in Event Log Coverage](0289-compare-record-header-times-in-event-log-coverage.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
