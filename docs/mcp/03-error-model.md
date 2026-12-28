@@ -257,7 +257,7 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 | `E_IMAGE_OPEN_FAILED`                    | `start_extraction`の`dry_run`で、ディスクイメージを開けない（壊れている、読めない、形式が名前と合わない等） |
 | `E_IMAGE_UNSUPPORTED_CONTAINER`          | `start_extraction`の`dry_run`で、ディスクイメージのコンテナ形式に対応していない |
 | `E_EXTRACT_PROFILE_INVALID`              | `start_extraction`の`dry_run`で、抽出プロファイルを使えない（未知の`profile`、定義の不備） |
-| `E_EXTRACT_IO_FAILED`                    | `start_extraction`の`dry_run`で、イメージの中身か以前の抽出の記録（`extract_manifest.json`）を読めない |
+| `E_EXTRACT_IO_FAILED`                    | `start_extraction`の`dry_run`で、計画中のI/Oに失敗した（イメージの中身か以前の抽出の記録`extract_manifest.json`を読めない、ケースディレクトリで出力の名前を確かめる準備ができない） |
 
 `E_OPERATION_NOT_CURRENT`は、`details`に現在の実行の`current_operation_id`（保持者が無い場合は`null`）を
 必ず含める。呼び出し側が「自分の操作は既に終わっており、いま走っているのは別の操作である」と判別できる
@@ -285,8 +285,8 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 再投入すれば解消しうる失敗と、成果物を確認しなければ何も言えない結末不明とを、同じ状態に
 まとめない。`operation_aborted`の追記自体が失敗した場合にのみ`indeterminate`となる。
 
-`start_extraction`の`dry_run`は、抽出を実行せずに計画するだけなので、失敗をその場で`error_code`に返す。上の4コードと`E_INPUT_NOT_FOUND`（登録したパスにイメージが無い）を返し、
-`details`に`host_id`と`artifact_id`を含める。`message`はコードごとの固定の文で、サーバのパスを含めない。原因はサーバのログに残す。
+`start_extraction`の`dry_run`は、抽出を実行せずに計画するだけなので、失敗をその場で`error_code`に返す。上の4コードと`E_INPUT_NOT_FOUND`（ケースに登録した入力が登録したパスに無い。指定したイメージのほか、同じケースの別の入力でも返る）を返し、
+`details`に`host_id`と`artifact_id`を含める。この2つは依頼した抽出の対象を示し、失敗した入力を示すとは限らない。`message`はコードごとの固定の文で、サーバのパスを含めない。原因はサーバのログに残す。
 容量不足は「資源」の`E_DISK_FULL`とする。これら以外の失敗は`E_INTERNAL`とする。本抽出の失敗は`get_operation_status`が返す（ADR-0286）。
 
 投入系は`docs/design/14-quality-and-ops.md` 14.2節の`TaskResult.error_code`分類とコードを共有するが、

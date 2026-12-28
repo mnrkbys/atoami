@@ -353,11 +353,11 @@ def _parse_extract(context: McpContext, case_id: str, options: list[str], *, dry
 #: The dry run's failures that keep their code (docs/mcp/03-error-model.md「投入系」, ADR-0286). The sentences are fixed
 #: because the underlying messages name paths on this server.
 _PREVIEW_FAILURES = {
-    "E_INPUT_NOT_FOUND": "the disk image is not at its registered path; ask the investigator to restore it",
+    "E_INPUT_NOT_FOUND": "a registered input of this case, the disk image asked for or another, is not at its registered path; ask the investigator to restore it",
     "E_IMAGE_OPEN_FAILED": "the disk image could not be opened: it may be damaged, unreadable or not the format its name says",
     "E_IMAGE_UNSUPPORTED_CONTAINER": "the disk image is in a container format that is not supported",
     "E_EXTRACT_PROFILE_INVALID": "the extraction profiles cannot be used: check the profile name, or ask the investigator to check the definitions",
-    "E_EXTRACT_IO_FAILED": "the disk image or the record of an earlier extraction could not be read",
+    "E_EXTRACT_IO_FAILED": "planning the extraction failed on I/O: reading the image or the record of an earlier extraction, or preparing the output in the case directory",
 }
 
 
