@@ -56,7 +56,7 @@ Not built now. For renumbering, the number in the record header cannot simply be
 
 ## Consequences
 
-- Each analysis reads the event logs one more time: 1.7 seconds for 101 MB and 126,259 records on IR04.
+- Each analysis reads the event logs one more time. A prototype without the temporary SQLite and the interval statistics took 1.7 seconds for 101 MB and 126,259 records on IR04; the implementation is to be measured again.
 - A missing record number is not by itself a gap in time, and the descriptions say so.
 - No gap in the numbers does not show that nothing was removed: stopping only the logging writes no record and takes no number, and records may be renumbered. The investigation guide says so.
 - A long interval also comes from a powered-off, sleeping or unused machine; the guide has it checked against the power records.
