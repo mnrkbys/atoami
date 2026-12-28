@@ -425,7 +425,7 @@ def test_no_gap_and_nothing_compared_are_told_apart(tmp_path: Path, monkeypatch:
 
 def test_records_that_cannot_be_paired_are_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     late = _filetime(_at(100))
-    content = _with_headers([[(1, late), (2, late), (2, late), (3, late), (4, late), (5, 0), (2**63, late), (8, late)]])
+    content = _with_headers([[(1, late), (2, late), (2, late), (3, late), (4, late), (5, 0), (2**63, late), (8, late), (9, late)]])
     output = _output(
         [
             (1, _at(1)),
@@ -440,7 +440,7 @@ def test_records_that_cannot_be_paired_are_not_compared(tmp_path: Path, monkeypa
         ],
     )
     # A Record line with a blank line after it gives its number to no record.
-    output += f"Record 4\n\n{json.dumps(_event(2000, _at(1)))}\n"
+    output += f"Record 9\n\n{json.dumps(_event(2000, _at(1)))}\n"
 
     row = _compare(tmp_path, monkeypatch, content, output)
 
