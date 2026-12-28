@@ -503,8 +503,8 @@ def test_the_recovery_of_an_interrupted_publication_drops_the_definitions_of_the
         def die(*_args: object, **_kwargs: object) -> None:
             raise _CrashError
 
-        crashed.setattr("atoami.cli.extract_command.commit_case_manifest", die)
-        crashed.setattr("atoami.cli.extract_command._restore_publication_backup", lambda *_args, **_kwargs: None)
+        crashed.setattr("atoami.extract.publication.commit_case_manifest", die)
+        crashed.setattr("atoami.extract.publication._restore_publication_backup", lambda *_args, **_kwargs: None)
         with pytest.raises(_CrashError):
             _extract(case_dir.parent, "--drop-adhoc", "--confirm")
     assert _chain_state(case_dir, source) == _CHAIN_FILES_GONE

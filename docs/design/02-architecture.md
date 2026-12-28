@@ -61,7 +61,7 @@ atoami/
 │   │   ├── artifact_commands.py     # add-artifact / delete-artifact / replace-artifact
 │   │   ├── run_command.py           # run / cancel
 │   │   ├── reanalyze_command.py     # reanalyze
-│   │   ├── extract_command.py       # extractの実行フローと公開機構（staging→backup→入れ替え・復旧）
+│   │   ├── extract_command.py       # extractの引数解釈・操作の予約・失敗の記録・表示
 │   │   ├── extract_report.py        # extractのdry-run応答・監査記録・標準出力・--list-adhoc
 │   │   ├── prune_command.py         # prune-extracted
 │   │   ├── setup_command.py         # setup-tools
@@ -98,6 +98,7 @@ atoami/
 │   │   ├── unallocated.py           # 生成型ターゲット`unallocated_strings`: `$Bitmap`の未使用区間・pstringsへの区間の表と入力・TSVの検証（15.4節「未確保領域の文字列」）
 │   │   ├── request.py               # 抽出要求の検証とad-hocパターン演算（15.9節）
 │   │   ├── reconcile.py             # マニフェスト/case.yaml定義/実体の整合とno-op判定（15.9節・15.10節）
+│   │   ├── publication.py           # extractの公開機構（staging→backup→入れ替え・復旧）と抽出マニフェストの書き出し
 │   │   └── manifest.py              # extract_manifest.jsonの生成・読み込み（15.6節）
 │   ├── mcp/                         # MCPサーバ（docs/mcp/）。起動口は`cli/mcp_command.py`。`mcp/`は`cli/`のコマンド実装とケース識別子・操作者名の規則（`core/`）を使い、`cli/`のパッケージ初期化は`mcp/`を読み込まない（依存の向きは`mcp/`→`cli/`のみ。どのモジュールを最初に読み込んでも循環しない）
 │   │   ├── server.py                # ツール列挙・呼び出しの振り分け・結果表現（structuredContentとTextContent）

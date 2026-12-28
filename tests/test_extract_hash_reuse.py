@@ -14,8 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from atoami.cli import extract_command, main
+from atoami.cli import main
 from atoami.core import file_stamp, integrity
+from atoami.extract import publication
+from atoami.extract.extractor import ExtractError
+from atoami.extract.tree_hashes import TreeHashes
 from tests.synthetic_image import WINDOWS_VOLUME_FILES, build_disk_image, build_tar_filesystem
 from tests.test_extract_command import CASE_ID, HOST_ID, _extract_argv, _prepare_case
 
@@ -140,7 +143,7 @@ def test_a_copied_file_has_no_verification_to_carry(tmp_path, hashed, monkeypatc
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise OSError(errno.EXDEV, "cross-device link")
 
-    monkeypatch.setattr(extract_command.os, "link", refuse)
+    monkeypatch.setattr(publication.os, "link", refuse)
     _run(cases_dir, SMALL)
 
     assert hashed.count("big.bin") == 1
@@ -173,9 +176,9 @@ def test_a_failed_extraction_still_says_which_hashes_it_took_from_records(tmp_pa
 
     def refuse(*_args: object, **_kwargs: object) -> None:
         error = "E_EXTRACT_IO_FAILED: injected publish failure"
-        raise extract_command.ExtractError(error)
+        raise ExtractError(error)
 
-    monkeypatch.setattr(extract_command, "_publish_staging", refuse)
+    monkeypatch.setattr(publication, "_publish_staging", refuse)
     assert main(_extract_argv(cases_dir, "--path", SMALL, "--partition", "p2")) == 1
 
     with sqlite3.connect(cases_dir / CASE_ID / "operations_log.sqlite") as connection:
@@ -200,10 +203,10 @@ def test_only_a_linked_file_may_have_its_ctime_absorbed_after_publishing(tmp_pat
     for path in (linked, untouched):
         path.chmod(0o600)  # moves ctime only
         path.chmod(0o644)
-    hashes = extract_command.TreeHashes()
+    hashes = TreeHashes()
     hashes.mark_linked(tmp_path, "linked", linked)
 
-    by_name = {entry.path: entry for entry in extract_command._restamped(tmp_path, entries, hashes)}
+    by_name = {entry.path: entry for entry in publication._restamped(tmp_path, entries, hashes)}
 
     assert by_name["linked"].verified is not None
     assert by_name["linked"].verified.at == "2026-12-14T00:00:00.000000Z"
@@ -214,7 +217,7 @@ def test_a_linked_name_that_was_replaced_by_another_file_gets_no_exception(tmp_p
     """The mark is bound to the file that was linked: another file under the same name is not covered."""
     path = tmp_path / "file"
     path.write_bytes(b"x" * (LARGE * 2))
-    hashes = extract_command.TreeHashes()
+    hashes = TreeHashes()
     hashes.mark_linked(tmp_path, "file", path)
     other = tmp_path / "other"
     other.write_bytes(b"y" * (LARGE * 2))
@@ -223,7 +226,7 @@ def test_a_linked_name_that_was_replaced_by_another_file_gets_no_exception(tmp_p
     path.chmod(0o600)
     path.chmod(0o644)
 
-    (result,) = extract_command._restamped(tmp_path, [entry], hashes)
+    (result,) = publication._restamped(tmp_path, [entry], hashes)
 
     assert result.verified is None
 
@@ -231,7 +234,7 @@ def test_a_linked_name_that_was_replaced_by_another_file_gets_no_exception(tmp_p
 def test_a_name_this_run_wrote_again_is_forgotten_even_if_it_got_the_old_inode(tmp_path):
     path = tmp_path / "file"
     path.write_bytes(b"x" * (LARGE * 2))
-    hashes = extract_command.TreeHashes()
+    hashes = TreeHashes()
     hashes.mark_linked(tmp_path, "file", path)
 
     hashes.forget_link(tmp_path, "file")
@@ -249,15 +252,15 @@ def test_a_kept_file_keeps_its_link_mark_and_a_written_one_loses_it(tmp_path):
     artifact = SimpleNamespace(artifact_type="registry_dir", files=[kept, written])
     plan = SimpleNamespace(planned_artifacts=lambda: [(SimpleNamespace(volume=volume), artifact)])
     root = tmp_path / "root"
-    base = extract_command.artifact_output_dir(root, volume, "registry_dir")
+    base = publication.artifact_output_dir(root, volume, "registry_dir")
     base.mkdir(parents=True)
     for name in ("SYSTEM", "SAM"):
         (base / name).write_bytes(b"x" * LARGE)
-    hashes = extract_command.TreeHashes()
+    hashes = TreeHashes()
     for name in ("SYSTEM", "SAM"):
         hashes.mark_linked(base, name, base / name)
 
-    extract_command._forget_links_of_written_files(plan, root, hashes)
+    publication._forget_links_of_written_files(plan, root, hashes)
 
     assert hashes.was_linked(base, "SYSTEM", base / "SYSTEM")
     assert not hashes.was_linked(base, "SAM", base / "SAM")

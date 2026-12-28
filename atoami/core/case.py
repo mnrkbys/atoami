@@ -40,7 +40,7 @@ from atoami.core.manifest_lock import manifest_lock
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -1335,6 +1335,32 @@ def extraction_source_id(artifact: ArtifactEntry) -> str | None:
     and no others, and neither writes nor removes the rest.
     """
     return derived_source_id(artifact) if is_extraction_derived(artifact.metadata) else None
+
+
+def downstream_of(host: HostEntry, artifact_id: str) -> list[ArtifactEntry]:
+    """Return the artifacts derived from ``artifact_id``, and from those in turn, along ``metadata.derived_from`` (4.8節).
+
+    A disk image has its extractions; a memory_dir, a derived_files and a directly registered file_collection have the
+    derived_files that jobs wrote from them, each of which may have more. The order is that of the host's artifacts.
+    """
+    reached = {artifact_id}
+    pending = [artifact_id]
+    while pending:
+        source = pending.pop()
+        for artifact in host.artifacts:
+            if artifact.artifact_id not in reached and derived_source_id(artifact) == source:
+                reached.add(artifact.artifact_id)
+                pending.append(artifact.artifact_id)
+    reached.discard(artifact_id)
+    return [artifact for artifact in host.artifacts if artifact.artifact_id in reached]
+
+
+def downstream_ids(host: HostEntry, artifact_ids: Collection[str]) -> list[str]:
+    """The ``artifact_id``s derived from any of ``artifact_ids`` (and from those in turn), not counting ``artifact_ids`` themselves."""
+    reached: dict[str, None] = {}
+    for artifact_id in artifact_ids:
+        reached.update(dict.fromkeys(derived.artifact_id for derived in downstream_of(host, artifact_id)))
+    return [artifact_id for artifact_id in reached if artifact_id not in artifact_ids]
 
 
 def reaches_extraction(metadata: Mapping[str, Any], metadata_of: Callable[[str], Mapping[str, Any] | None]) -> bool:
