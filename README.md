@@ -1,10 +1,10 @@
-# AtoAmi
+# AtoAmi (跡編み)
 
 AtoAmi follows an intruder's trail through the traces left on disk and in memory, and
 helps you weave them into a single timeline. Every finding can cite the exact records
 behind it.
 
-The name (ah-toh-ah-mee) comes from the Japanese *ato* (trace) and *ami* (weaving).
+The name (跡編み, ah-toh-ah-mee) comes from the Japanese *ato* (跡, trace) and *ami* (編み, weaving).
 
 Turn disk images, memory captures and collected files into a searchable forensic case.
 Run the analysis locally, then use a Model Context Protocol (MCP) client to investigate
