@@ -288,6 +288,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `logfile_records`        | —                                   | `logfile_transactions` | ログレコードは時刻を持たない                        |
 | `ntfs_security_descriptors`          | —                                   | —                  | SecurityId索引の参照テーブル                            |
 | `ntfs_security_aces`     | —                                   | —                  | ACEの参照テーブル。`security_id`で`ntfs_security_descriptors`と結合  |
+| `event_log_coverage`     | —                                   | —                  | ファイル1つの参照テーブル。期間で絞ってから抜けを計算させない |
 | `volume_info`            | —                                   | —                  | ボリューム1件の参照テーブル                             |
 
 `mft_entries`が`time_field`を持たないのは、どの時刻を「その行の時刻」とするかを設計が選べないためである。
@@ -658,6 +659,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `logfile_records`        | `lsn` `transaction_id` `redo_operation` `undo_operation` `attribute_type` `attribute_name` `mft_entry` `sequence` `file_name`                    |
 | `ntfs_security_descriptors`          | `security_id` `owner_sid` `group_sid` `dacl_ace_count` `dacl_ace_types`                                                                          |
 | `ntfs_security_aces`     | `security_id` `acl` `ace_index` `ace_type` `ace_flags` `access_rights` `sid`                                                                     |
+| `event_log_coverage`     | `channel` `channel_from` `status` `record_count` `zero_chunk_count` `time_unknown_count` `time_min` `time_max` `computer_count` `record_id_comparable` `first_record_id` `last_record_id` `missing_record_id_count` `cross_computer_gap_count` `time_reversal_over_1s_count` `longest_interval_ms` `longest_interval_start` `longest_interval_end` `source_file` |
 | `volume_info`            | `file_system` `cluster_size` `total_sectors` `volume_serial`                                                                                     |
 
 選定にあたっての規約を次に示す。
@@ -717,6 +719,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `logfile_records`        | `record_type` `redo_operation` `undo_operation` `attribute_type` `attribute_name` `mft_entry_source` `sequence_source`                                 |
 | `ntfs_security_descriptors`          | `owner_sid` `group_sid` `control_flags` `dacl_ace_types` `sacl_ace_types`                                                                              |
 | `ntfs_security_aces`     | `acl` `ace_type` `ace_flags` `access_rights` `sid`                                                                                                     |
+| `event_log_coverage`     | `channel` `status` |
 | `volume_info`            | `file_system` `cluster_size`                                                                                                                           |
 
 パターンBのCapabilityの件数（`COUNT(*)`）は子の行、つまり時刻を数え、子の無い親は1件と数える（`docs/mcp/02-query-contract.md`「パターンBの読み取り」）。`time_kind`を持つパターンBでは1つの記録がその時刻の数だけ数えられる（`srum_vfu`の1記録は最大3件、`vol_windows_processes`の終了したプロセスは2件）。記録の数を数えるときは`time_kind`を1つに絞り、時刻の無い行も含めるなら`time_kind`の`is_null`を加える（`docs/design/10-normalized-schema.md`「パターンB」、ADR-0073・ADR-0082）。
@@ -762,6 +765,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `logfile_transactions`   | `...disk.ntfs_logfile.runners.LogFileEventsRunner`           | `detection_filtered` | 絞り込みなし                                         |
 | `ntfs_security_descriptors`          | `...disk.sds.SdsDescriptorRunner`                         | `full`               | 絞り込みなし                                         |
 | `ntfs_security_aces`     | `...disk.sds.SdsAceRunner`                              | `full`               | 絞り込みなし                                         |
+| `event_log_coverage`     | `...evtx.log_coverage.EvtxLogCoverageRunner`            | `full`               | 絞り込みなし                                         |
 | `volume_info`            | `...disk.boot_sector.VolumeInfoRunner`                  | `full`               | 絞り込みなし                                         |
 | `wmi_subscriptions`      | `...wmi.dissect_cim.DissectCimRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | `ccm_recently_used_apps` | `...wmi.ccm_rua.CcmRecentlyUsedAppsRunner`              | `full`               | 絞り込みなし                                         |

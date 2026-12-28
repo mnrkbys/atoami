@@ -18,7 +18,7 @@ from atoami.mcp.tools import READ_ONLY_ANNOTATIONS, ToolSpec
 if TYPE_CHECKING:
     from atoami.mcp.context import McpContext
 
-Topic = Literal["overview", "memory", "memory_code", "windows_artifacts", "disk_image", "memory_and_disk", "adhoc", "evidence_access"]
+Topic = Literal["overview", "memory", "memory_code", "windows_artifacts", "event_logs", "disk_image", "memory_and_disk", "adhoc", "evidence_access"]
 TOPICS: tuple[str, ...] = get_args(Topic)
 
 
@@ -41,7 +41,7 @@ GET_INVESTIGATION_GUIDE_TOOL = ToolSpec(
         'フォレンジック調査の進め方の手引きを返す。調査を始めるときに `topic="overview"` を読み、そこで示される topic を必要に応じて読む。\n'
         "手引きはこのサーバのツールでの調べ方の出発点であり、全手順ではない。手引きに無い観点でも、証拠が示す方向を優先すること。\n"
         "`topic` は `overview`（全体の進め方と、登録された証拠の種類ごとの入口）、`memory`（メモリイメージの調べ方）、`memory_code`（メモリイメージの注入されたコードの調べ方）、"
-        "`windows_artifacts`（ディスク由来のアーティファクトの調べ方）、`disk_image`（ディスクイメージに固有のこと）、`memory_and_disk`（メモリとディスクの突き合わせ）、`adhoc`（アドホックジョブの使い方）、`evidence_access`（証拠のファイルを直接読む・探す）。"
+        "`windows_artifacts`（ディスク由来のアーティファクトの調べ方）、`event_logs`（イベントログに記録が無い期間の確かめ方）、`disk_image`（ディスクイメージに固有のこと）、`memory_and_disk`（メモリとディスクの突き合わせ）、`adhoc`（アドホックジョブの使い方）、`evidence_access`（証拠のファイルを直接読む・探す）。"
     ),
     properties={"topic": {"type": "string", "enum": list(TOPICS), "description": "手引きの観点（列挙）"}},
     required=("topic",),

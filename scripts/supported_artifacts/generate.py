@@ -33,6 +33,7 @@ RUNNER_TOOLS = {
     "CcmRecentlyUsedAppsRunner": "In-house",
     "DissectCimRunner": "In-house",
     "EvtxDumpRunner": "evtx_dump",
+    "EvtxLogCoverageRunner": "evtx_dump",
     "HayabusaRunner": "Hayabusa",
     "JLECmdRunner": "JLECmd (EZ Tools)",
     "LECmdRunner": "LECmd (EZ Tools)",
@@ -63,6 +64,7 @@ RUNNER_TOOLS = {
 RUNNER_ROWS = {
     "HayabusaRunner": ("Hayabusa", "Event logs, matched against detection rules: one row per match"),
     "EvtxDumpRunner": ("evtx_dump", "Event logs: every event record"),
+    "EvtxLogCoverageRunner": ("Event log coverage (in-house, with evtx_dump)", "Event logs: what each file holds"),
     "RECmdRunner": ("RECmd", "Registry hives, through RECmd batches and plugins"),
     "ShellBagRunner": ("ShellBags", "ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items"),
     "SccaPrefetchRunner": ("Prefetch", "Prefetch files, including the compressed files of Windows 10 and 11"),
@@ -106,6 +108,7 @@ RUNNER_ROWS = {
 #: What each capability that has its own row reads.
 READS = {
     "event_timeline": "Windows event log records: one row per detection-rule match (Hayabusa) and one per event record (evtx_dump)",
+    "event_log_coverage": "Each event log file: what was read of it, record number gaps, time reversals and the intervals between records",
     "registry_entries": "Registry keys and values of the system and user hives, through RECmd batches and plugins (for example AppCompatCache and UserAssist)",
     "shellbag_access": "ShellBags (BagMRU) of NTUSER.DAT and UsrClass.dat, with the shell items decoded",
     "prefetch_execution": "Prefetch files: executable, run count, run times, volumes, loaded files",
@@ -171,7 +174,7 @@ FAMILIES = {
 
 #: The groups of the capability tables, in order: id, heading, the capabilities (exact names or prefixes ending in ``_``).
 GROUPS = (
-    ("event-logs", "Event logs", ("event_timeline",)),
+    ("event-logs", "Event logs", ("event_timeline", "event_log_coverage")),
     ("registry", "Registry", ("registry_entries", "shellbag_access")),
     (
         "ntfs",

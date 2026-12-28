@@ -10,17 +10,29 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Added
+
+- A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
+  read, gaps and duplicates of record numbers, times that go backwards and the intervals
+  between records, so that no record in a period is not taken to mean that nothing happened.
+  It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
+
 ### Changed
 
 - The ad-hoc `windows.vadregexscan.VadRegExScan` no longer takes `maxsize`, which Volatility 3 2.28.2
   ignores; a request that gives it now fails. Its description, `VadYaraScan`'s and the disk-image guide
   now say what a match value holds, when not to rely on one, and that `has_ads` is the state of the
-  `$MFT` read ([ADR-0287](docs/adr/0287-do-not-take-maxsize-for-vadregexscan.md)).
-
+  `$MFT` read ([ADR-0287](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0287-do-not-take-maxsize-for-vadregexscan.md)).
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested
   with it (`W_SETUP_PINNED_FILE_REPLACED`). The lock is not changed.
+
+### Fixed
+
+- A failed MCP `start_extraction` dry run now answers with the cause's error code (`E_INPUT_NOT_FOUND`,
+  `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
+  `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).
 
 ## [2026.12.0a4] - 2026-12-28
 

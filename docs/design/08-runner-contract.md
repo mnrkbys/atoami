@@ -50,9 +50,20 @@ EZ Toolsは2026.10から、失敗したときに終了コード1を返す。失�
 - ad-hocのジョブは、3のファイルを失敗にせず、読めた行を格納する。読めなかった数はファイルのチャンクとの突き合わせ（`records.missing`）が示す（終了コードから作らない）。そのファイルは問題のあるファイルとして数え（`coverage.summary.with_problems`、`W_ADHOC_INPUT_INCOMPLETE`）、ファイルの`tool_exit_code`は`3`で、`tool_messages[]`の先頭が`evtx_dump exited with code 3: some records or chunks could not be read`、続けてツール自身の行になる
 - `EvtxDumpRunner.runner_version`は6である。6は`event_timeline`の送信元・宛先の列と`target_resource`である（ADR-0267）。5では、完全なログの行は変わらないが、壊れたログは0.15より多くのレコードを返す（切り詰めたSecurity.evtxで615→653）ので、再実行で揃える（ADR-0060）
 
+### event_log_coverage（EvtxLogCoverageRunner）
+
+`atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner`が、`evtx_dir`の`.evtx`（`EvtxDumpRunner`と同じ集め方）を1ファイルずつ読み、10.2節`event_log_coverage`の行を作る。外部ツールは`evtx_dump`で、`event_timeline`と同じ`tools.evtx_dump`を使う。
+
+- ファイルごとに、チャンクの走査と件数の突き合わせ（`runners/files/evtx.py`の`scan`・`RecordCounter`。ad-hocの`evtx_dump.records`と共有する）と、`evtx_dump -o jsonl`の出力の読み取りを行う。出力は逐次に読み、レコードごとのチャネル・番号・時刻・`Computer`だけを、ファイルごとの一時SQLite（`raw/`の下。そのファイルの行を作ったら消す）へ入れ、索引の順に読んで比べる。行はファイルを読むたびに統合へ渡す。メモリには書き込みの1バッチ分と、各列の明細の上限（100件）までを持つ（本章「ツール出力の逐次処理とメモリ」の例外を増やさない）。所要時間は本節の末尾の実測値を参照する
+- 間隔の統計は、一時SQLiteの正規化した時刻（小数6桁の固定幅）を昇順に読む問い合わせで差を作り、百分位と最大を取る。間隔の一覧はメモリに持たない
+- 1つのファイルの失敗（終了コード1・2・その他、ヘッダーが無い）は、その行の`unreadable`とし、ほかのファイルを続ける。終了コード3は`partial`とする。`unreadable`と`partial`のファイルには、1件ずつ`W_EVTX_RECORDS_UNREADABLE`を記録する（形式と標準エラーの所在は14.2節「warning code定義（EvtxDumpRunner）」）
+- `evtx_dump`の出力は`event_timeline`の生出力と同じ内容なので、行を作ったら消し、終了コードが0でないときの標準エラーだけを残す。起動できないツールは、すべてのファイルを`unreadable`にせずタスクの失敗とするため、最初に`--version`を1回走らせる
+- 出力を消すと空きが戻り、下記「外部ツールの出力と空き容量」のWorkerの確かめを通り抜ける。ツールが戻るたびに、出力を消す前に同じ閾値で空きを確かめ、下回ればタスクを`E_DISK_FULL`で失敗させる
+- `event_timeline`の行からは作らない。空のファイルと読めないファイルが行に現れず、Capabilityの間に順序の依存ができるためである。`evtx_dump`をもう1回走らせる費用は、IR04の266ファイル（101 MB、126,259件）で集計を含めて4.3秒である（試作は1.7秒）
+
 ### 外部ツールの出力と空き容量
 
-外部ツールは書き込めなくなっても終了コード0で終わることがある（MFTECmdで確認）。JSON Lines・CSV・TSVには終わりの印が無く、行の境目で切れた出力は書式からは完全な出力と区別できない。そこでWorkerは、Runnerが戻った後（成功・失敗とも）にCapabilityディレクトリのあるファイルシステムの空きを確かめ、16 MiB未満ならタスクを`E_DISK_FULL`で失敗させる（14.2節「容量不足の判定」、ADR-0089）。Runnerは分岐を持たない。
+外部ツールは書き込めなくなっても終了コード0で終わることがある（MFTECmdで確認）。JSON Lines・CSV・TSVには終わりの印が無く、行の境目で切れた出力は書式からは完全な出力と区別できない。そこでWorkerは、Runnerが戻った後（成功・失敗とも）にCapabilityディレクトリのあるファイルシステムの空きを確かめ、16 MiB未満ならタスクを`E_DISK_FULL`で失敗させる（14.2節「容量不足の判定」、ADR-0089）。Runnerは分岐を持たない。例外は`EvtxLogCoverageRunner`で、ファイルごとに出力を消すため、消す前に自分でも確かめる（本章「event_log_coverage（EvtxLogCoverageRunner）」）。
 
 - 成功として戻ったRunnerがコミットした行は残るが、タスクは失敗として記録され、完了マーカーは`failed`になる。読み手は`W_QUERY_SOURCE_NOT_COMPLETED`を受け、次の差分実行が再実行する
 - 空きがほとんど無い状態では、出力が完全でも失敗になる。空きを作って再実行すれば解消する
