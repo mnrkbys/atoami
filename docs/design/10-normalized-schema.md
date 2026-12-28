@@ -748,7 +748,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `record_id_comparable` | INTEGER | 番号の比較を行ったか（真偽）。偽は、同じ番号を異なる`Computer`が持つので比べなかったことを示す。真はその衝突が無いので比べたことだけを示し、番号が1つの系列であることは確認していない。下の「番号を比べる単位」 |
 | `first_record_id` / `first_record_time` | INTEGER / TEXT | `EventRecordID`が最小の番号と、その番号の最も早い時刻 |
 | `last_record_id` / `last_record_time` | INTEGER / TEXT | 最大の番号と、その番号の最も遅い時刻。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
-| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数。列に入らない2^63以上の番号を持つレコードも数え、番号の比較から除く |
+| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数。0以上2^63未満でない番号（負の値と、列に入らない大きな値）を持つレコードも数え、番号の比較から除く |
 | `duplicate_record_id_count` | INTEGER | 同じ番号の2件目以降の数 |
 | `missing_record_id_count` / `record_id_gap_count` | INTEGER | 両側が同じ`Computer`のレコードである抜けの、無い番号の数と範囲の数 |
 | `cross_computer_gap_count` | INTEGER | 両側の`Computer`が異なる抜けの範囲の数。上の2列に含めない |

@@ -45,7 +45,7 @@ _FLAGS_OFFSET = 120
 _FLAG_DIRTY = 0x1
 _FLAG_FULL = 0x2
 _BATCH = 5_000
-#: The largest number a column holds; ``EventRecordID`` is unsigned, so a file can state a larger one.
+#: The largest number a column holds. ``EventRecordID`` is unsigned, so a negative or a larger number is not one to compare.
 _MAX_INTEGER = 2**63 - 1
 
 
@@ -87,7 +87,7 @@ def _record_rows(output_path: Path, source_file: str, counter: RecordCounter) ->
             except ValueError:
                 time = unix_ms = None
         number = record["record_id"]
-        if number is not None and number > _MAX_INTEGER:
+        if number is not None and not 0 <= number <= _MAX_INTEGER:
             number = None
         yield record["channel"] or "", number, time, unix_ms, record["computer"] or ""
 
@@ -220,7 +220,8 @@ def _numbers(conn: sqlite3.Connection) -> dict[str, Any]:
         "last_record_id": last[0] if ends and last else None,
         "last_record_time": last[1] if ends and last else None,
         "duplicate_record_id_count": duplicates,
-        "missing_record_id_count": missing,
+        # The ranges of several channels can add up to more than a column holds.
+        "missing_record_id_count": missing if missing <= _MAX_INTEGER else None,
         "record_id_gap_count": gap_count,
         "cross_computer_gap_count": cross_count,
         "record_id_gaps": _json(gaps),

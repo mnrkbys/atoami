@@ -317,3 +317,21 @@ def test_a_disk_that_the_output_filled_fails_the_task(tmp_path: Path, monkeypatc
 
     with pytest.raises(RuntimeError, match="E_DISK_FULL"):
         _run(tmp_path, monkeypatch, {"Security.evtx": (_log(events), events)}, exit_codes={"Security.evtx": exit_code})
+
+
+def test_a_negative_number_is_counted_as_unknown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    events = [_event(-(2**64 - 1)), _event(-1), _event(5)]
+
+    rows, _ = _run(tmp_path, monkeypatch, {"Security.evtx": (_log([_event(5)]), events)})
+
+    row = rows["Security.evtx"]
+    assert (row["record_id_unknown_count"], row["first_record_id"], row["last_record_id"]) == (2, 5, 5)
+
+
+def test_gaps_that_add_up_to_more_than_a_column_holds_leave_the_count_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    events = [_event(number, channel=channel) for channel in ("Security", "System") for number in (1, 2**63 - 1)]
+
+    rows, _ = _run(tmp_path, monkeypatch, {"Security.evtx": (_log(events), events)})
+
+    row = rows["Security.evtx"]
+    assert (row["missing_record_id_count"], row["record_id_gap_count"]) == (None, 2)
