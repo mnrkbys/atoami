@@ -3731,7 +3731,7 @@ ADR-0283を検証する。`memprocfs`パッケージの版の表記と実行環�
 
 | ID      | 観点 | 期待結果 |
 | ------- | ---- | -------- |
-| DLF-001 | 固定した配布物がHTTP 404（`memprocfs`の代わりのファイルを使えた場合を除く。14.103節） | `E_SETUP_DOWNLOAD_FAILED`のURLとステータスに続けて、AtoAmiの更新と`setup-tools pin --tool <ツール>`、および`--setup-lock`・`--setup-config`の指定を引き継ぐことを案内する |
+| DLF-001 | 固定した配布物がHTTP 404で、代わりのファイルを探す対象でない（対象のURLは14.103節） | `E_SETUP_DOWNLOAD_FAILED`のURLとステータスに続けて、AtoAmiの更新と`setup-tools pin --tool <ツール>`、および`--setup-lock`・`--setup-config`の指定を引き継ぐことを案内する |
 | DLF-002 | 固定した配布物が403・500 | 案内を添えない |
 | DLF-003 | `pin`の取得と、lockに無い取得（YARA Forge）が404 | 案内を添えない |
 
