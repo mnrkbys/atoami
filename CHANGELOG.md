@@ -43,9 +43,16 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested
   with it (`W_SETUP_PINNED_FILE_REPLACED`). The lock is not changed.
+- Before leaving a question that could change the response unconfirmed or partially answered,
+  the forensic triage skill checks what case evidence can answer, follows up on observed leads,
+  and cites the results in the report.
 
 ### Fixed
 
+- The ad-hoc `evtx_dump.records` tool can now count the records of an exported event log
+  (for example one written by `wevtutil epl`). It reported `records.reliable: false`
+  (`record_id_unattributed`) because it matched `EventRecordID`, rather than the number in
+  each record's header, against the chunk headers.
 - A failed MCP `start_extraction` dry run now answers with the cause's error code (`E_INPUT_NOT_FOUND`,
   `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
   `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).

@@ -14,10 +14,12 @@ import pytest
 
 from atoami.mcp import search_strings as search_module
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, evidence_case, installed_rg, with_rg
-from tests.mcp_harness import error, ok
+from tests.mcp_harness import error, ok, with_client
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from mcp import Client
 
 ARTIFACT = "file_collection-001"
 pytestmark = pytest.mark.skipif(installed_rg() is None, reason="ripgrep is not installed (setup-tools install --tool rg, or set ATOAMI_RG)")
@@ -37,15 +39,28 @@ def _search(server: Any, pattern: str, **arguments: Any) -> dict[str, Any]:  # n
 
 
 def _drain(server: Any, pattern: str, **arguments: Any) -> list[dict[str, Any]]:  # noqa: ANN401 -- see _search
-    items: list[dict[str, Any]] = []
-    cursor = None
-    for _ in range(1000):
-        body = _search(server, pattern, **arguments, **({"cursor": cursor} if cursor else {}))
-        items += body["items"]
-        cursor = body["page"]["next_cursor"]
-        if cursor is None:
-            return items
-    pytest.fail("paging did not terminate")
+    """Every page of a search, asked over one client session.
+
+    A session per page would start an event loop per page, and on Windows each loop opens a loopback socket pair: enough of them
+    in a short time can fail with WinError 10055.
+    """
+    asked = {"case_id": CASE_ID, "host_id": HOST_ID, "artifact_id": ARTIFACT, "pattern": pattern, **arguments}
+
+    async def pages(client: Client) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        cursor = None
+        for _ in range(1000):
+            result = await client.call_tool("search_strings", {**asked, **({"cursor": cursor} if cursor else {})})
+            assert not result.is_error, result.structured_content
+            body = result.structured_content
+            assert body is not None
+            items += body["items"]
+            cursor = body["page"]["next_cursor"]
+            if cursor is None:
+                return items
+        pytest.fail("paging did not terminate")
+
+    return with_client(server, pages)
 
 
 def test_ascii_is_found_as_utf8_and_as_utf16le_with_the_printable_text_around_it(tmp_path: Path) -> None:

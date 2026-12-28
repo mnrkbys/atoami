@@ -120,6 +120,11 @@ with open(plan["runs"], "a", encoding="utf-8") as handle:
 name = os.path.basename(args[-1])
 file_plan = plan["files"].get(name, plan["files"].get("*", {}))
 for line in file_plan.get("lines", []):
+    if not isinstance(line, str):
+        # As ``evtx_dump -o json --no-indent``: the header number (here EventRecordID, as in a log nobody exported) before the record.
+        number = ((line.get("Event") or {}).get("System") or {}).get("EventRecordID") if isinstance(line, dict) else None
+        if isinstance(number, int):
+            print(f"Record {number}")
     print(line if isinstance(line, str) else json.dumps(line))
     sys.stdout.flush()
 for text in file_plan.get("stderr", []):
@@ -291,14 +296,14 @@ def test_a_record_is_one_row_with_the_values_where_evtx_dump_prints_them(tmp_pat
 
 
 def test_the_run_is_one_argv_in_the_job_directory_and_no_output_file_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MFR-015: ``evtx_dump -o jsonl <file>``; nothing of the output stays in the job directory but ``result.jsonl``."""
+    """MFR-015: ``evtx_dump -o json --no-indent <file>``; nothing of the output stays in the job directory but ``result.jsonl``."""
     context, case_dir, operation_id, end, runs = _accept_and_run(
         tmp_path, monkeypatch, {"A.evtx": build_evtx([Chunk(numbers=(1, 3))])}, {"*": {"lines": _events([1, 2, 3])}}
     )
     assert end.end is AdhocJobEnd.COMPLETED
     run = _runs(runs)[-1]
-    assert run["argv"][1:3] == ["-o", "jsonl"]
-    assert run["argv"][3].endswith("A.evtx")
+    assert run["argv"][1:4] == ["-o", "json", "--no-indent"]
+    assert run["argv"][4].endswith("A.evtx")
     assert Path(run["cwd"]).name == job_dir(case_dir, operation_id).name
     assert not (job_dir(case_dir, operation_id) / "output.json").exists()
     assert not (job_dir(case_dir, operation_id) / "output.jsonl").exists()
@@ -438,12 +443,26 @@ def test_ranges_that_contradict_each_other_or_the_rows_give_no_count(
     assert result["warnings"] == ["W_ADHOC_INPUT_INCOMPLETE"]
 
 
-def test_a_row_with_no_record_id_is_kept_and_unattributed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    lines = [_event(1), _event(2, system={"EventRecordID": None})]
+def test_a_row_with_no_record_line_is_kept_and_unattributed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = [_event(1), json.dumps(_event(2))]
     result, rows, _runs_ = _run(tmp_path, monkeypatch, {"A.evtx": build_evtx([Chunk(numbers=(1, 2))])}, {"*": {"lines": lines}})
-    assert [row["record_id"] for row in rows] == [1, None]
+    assert [row["record_id"] for row in rows] == [1, 2]
     records = _file_entry(result)["records"]
     assert (records["reliable"], records["reason"], records["unattributed"]) == (False, "record_id_unattributed", 1)
+
+
+@pytest.mark.parametrize(("printed", "missing"), [((1, 2, 3), 0), ((1, 3), 1)])
+def test_an_exported_log_is_counted_by_its_header_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, printed: tuple[int, ...], missing: int
+) -> None:
+    """MFR-033: the headers number the records from 1; EventRecordID stays what it was in the source log, or is absent."""
+    ids = {1: 631_001, 2: None, 3: 631_003}
+    lines = [line for number in printed for line in (f"Record {number}", json.dumps(_event(0, system={"EventRecordID": ids[number]})))]
+    result, rows, _runs_ = _run(tmp_path, monkeypatch, {"A.evtx": build_evtx([Chunk(numbers=(1, 3))])}, {"*": {"lines": lines}})
+    assert [row["record_id"] for row in rows] == [ids[number] for number in printed]
+    records = _file_entry(result)["records"]
+    assert (records["reliable"], records["expected"], records["returned"], records["missing"]) == (True, 3, len(printed), missing)
+    assert ("W_ADHOC_INPUT_INCOMPLETE" in json.dumps(result)) == bool(missing)
 
 
 # --- MFR-006: a file with no header; MFR-022: what a file's failure means ----------------------------------------------------
@@ -808,13 +827,13 @@ def test_a_failed_file_reports_the_unattributed_rows_it_kept_and_its_first_stder
     good = build_evtx([Chunk(numbers=(1, 3))])
     lines = ["the reason comes first"] + [f"trace {index}" for index in range(210)]
     plan = {
-        "a.evtx": {"lines": [_event(1, system={"EventRecordID": None})], "stderr": lines, "exit_code": 1},
+        "a.evtx": {"lines": [json.dumps(_event(1))], "stderr": lines, "exit_code": 1},
         "b.evtx": {"lines": _events([1, 2, 3])},
     }
     result, rows, _runs_ = _run(tmp_path, monkeypatch, {"a.evtx": good, "b.evtx": good}, plan, path=None)
     entry = next(entry for entry in result["coverage"]["files"] if entry["source_file"] == "a.evtx")
     assert entry["rows"] == {"returned": 1, "stored": 1}
-    assert [row["record_id"] for row in rows if row["source_file"] == "a.evtx"] == [None]
+    assert [row["record_id"] for row in rows if row["source_file"] == "a.evtx"] == [1]
     assert entry["records"] == {"reliable": False, "reason": "tool_failed", "unattributed": 1}
     assert entry["message"].startswith("evtx_dump exited with code 1: the reason comes first; trace 0")
     assert entry["tool_messages"][0] == "the reason comes first"

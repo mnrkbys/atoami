@@ -279,7 +279,7 @@ class _EvtxReading:
         broken: list[str] = []
 
         def consume(lines: Iterator[str]) -> bool:
-            for line in lines:
+            for number, line in evtx.numbered_lines(lines):
                 try:
                     event = json.loads(line)
                 except ValueError:
@@ -290,7 +290,7 @@ class _EvtxReading:
                     broken.append(line[:200])
                     return True
                 record = evtx.record_of(event, run.source_file)
-                self._counter.add(record["record_id"])
+                self._counter.add(number)
                 emit(record)
             return False
 
