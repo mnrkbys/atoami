@@ -257,13 +257,13 @@ def test_the_shipped_config_runs_every_catalog_capability_with_the_volatility_ru
     assert memory_in_config == set(load_catalog().names)
 
 
-def test_the_three_mftscan_capabilities_are_the_only_ones_shipped_disabled() -> None:
+def test_only_the_mftscan_and_statistics_capabilities_are_shipped_disabled() -> None:
     config = load_runtime_config(CONFIG_PATH)
 
     disabled = {capability.value for capability, entry in config.capabilities.items() if not entry.runners[0].enabled}
     memory = {name for name in disabled if name.startswith("vol_")}
 
-    assert memory == {"vol_windows_mftscan_ads", "vol_windows_mftscan_mft_scan", "vol_windows_mftscan_resident_data"}
+    assert memory == {"vol_windows_mftscan_ads", "vol_windows_mftscan_mft_scan", "vol_windows_mftscan_resident_data", "vol_windows_statistics"}
     assert memory <= set(load_catalog().names)
     # The MemProcFS entries ship enabled like Volatility's (docs/design/05-configuration.md, ADR-0215); a host without the tool stops at the run's tool check.
     assert disabled == memory
