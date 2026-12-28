@@ -10,6 +10,13 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ## [Unreleased]
 
+### Added
+
+- A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
+  read, gaps and duplicates of record numbers, times that go backwards and the intervals
+  between records, so that no record in a period is not taken to mean that nothing happened.
+  It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
+
 ### Changed
 
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the

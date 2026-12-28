@@ -246,8 +246,10 @@ def test_every_public_key_keeps_a_column_that_identifies_the_row() -> None:
     for capability in CAPABILITY_UNIQUE_COLUMNS:
         key = query_profile.key_columns(capability)
         if key:
-            assert set(key) - set(query_profile.OMISSIBLE_KEY_COLUMNS), capability
+            assert query_profile.identifying_columns(capability), capability
     assert query_profile.key_columns("volume_info") == []
+    # One row per file: the file is the row, though elsewhere ``source_file`` only says where a row came from.
+    assert query_profile.identifying_columns("event_log_coverage") == ["source_file"]
 
 
 def test_a_row_without_a_public_key_is_cited_by_an_ordinary_column(tmp_path: Path) -> None:

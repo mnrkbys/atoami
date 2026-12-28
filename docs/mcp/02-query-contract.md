@@ -517,7 +517,7 @@ Runnerは自分の`_source`の行を実行の最後に1トランザクション�
 
 ### 行を識別する列
 
-パターンAのCapabilityで、公開する一意キー（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`を除いた列を、**行を識別する列**という（`record_id`・`row_index`・`row_id`・`usn`など）。観測の引用でモデルが書く列である（`docs/mcp/07-tool-catalog.md`「観測の`locator`」）。一意キーの宣言（`CapabilitySpec`）から導き、Capabilityごとに別の一覧は持たない。
+パターンAのCapabilityで、公開する一意キー（`_`で始まる内部の列を除く）のうち、`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`を除いた列を、**行を識別する列**という（`record_id`・`row_index`・`row_id`・`usn`など）。観測の引用でモデルが書く列である（`docs/mcp/07-tool-catalog.md`「観測の`locator`」）。一意キーの宣言（`CapabilitySpec`）から導き、Capabilityごとに別の一覧は持たない。除くと1列も残らないCapability（`event_log_coverage`。1ファイル1行で、`source_file`が行そのものを指す）は、公開する一意キーの全部を行を識別する列とする。
 
 - **行を返す照会は、この列を常に返す。** `query_records`は、`fields`や`default_fields`が含まなくても射影へ加える（要求した列の後ろに、一意キーの順。要求に含まれていれば要求の位置のまま）。加えた列も`applied_fields`に載る。`query_by_intent`は`record`の既定射影の後ろに加える。`summarize_records`と`count_only`は行を返さないので変わらない。
 - **結果の集合・総件数・順序と、カーソルの解釈は変わらない。** 足した列は応答の大きさの上限（本章「応答の大きさ」）に数えるので、上限で終わるページは、載る行数と終わる位置が変わりうる。

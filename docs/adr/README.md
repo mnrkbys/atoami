@@ -291,6 +291,7 @@
 | 0281 | [Require Hayabusa 4.6 and Keep Its SACL Rules Enabled](0281-require-hayabusa-4-6-and-keep-its-sacl-rules-enabled.md) |
 | 0282 | [Search Indicators Across a Case as a Background Job](0282-search-indicators-across-a-case-as-a-background-job.md) |
 | 0283 | [Require MemProcFS 5.19.8 Outside Windows Instead of Running It in UTC](0283-require-memprocfs-5-19-8-outside-windows.md) |
+| 0284 | [Report What Each Event Log File Covers](0284-report-what-each-event-log-file-covers.md) |
 | 0285 | [Use a Re-dated File of the Same Version When the Pinned One Is Gone](0285-use-a-redated-file-of-the-same-version-when-the-pinned-one-is-gone.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

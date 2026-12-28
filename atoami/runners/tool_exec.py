@@ -31,7 +31,7 @@ from atoami.core.child_lifetime import PR_SET_PDEATHSIG
 from atoami.core.operation_control import current_operation_canceled
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
     from pathlib import Path
     from typing import IO
 
@@ -291,7 +291,7 @@ def run_tool(  # noqa: PLR0913 -- the command and its five keyword options
     *,
     tool_name: str,
     timeout_seconds: float | None = None,
-    accepted_exit_codes: Collection[int] = (0,),
+    accepted_exit_codes: Container[int] = (0,),
     cwd: Path | None = None,
     keep_line_ends: bool = False,
 ) -> subprocess.CompletedProcess[str]:
@@ -1128,7 +1128,7 @@ def _raise_for_returncode(
     tool_name: str,
     detail: str,
     fallback_detail: str = "",
-    accepted_exit_codes: Collection[int] = (0,),
+    accepted_exit_codes: Container[int] = (0,),
 ) -> None:
     """Translate an exit that is not accepted into the documented E_TOOL_EXEC_FAILED failure.
 

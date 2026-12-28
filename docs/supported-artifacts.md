@@ -102,6 +102,7 @@ by name under one description.
 
 | Capability | Reads | Artifact type | Tool | Host OS | Note |
 | --- | --- | --- | --- | --- | --- |
+| `event_log_coverage` | Each event log file: what was read of it, record number gaps, time reversals and the intervals between records | `evtx_dir` | evtx_dump | Windows |  |
 | `event_timeline` | Windows event log records: one row per detection-rule match (Hayabusa) and one per event record (evtx_dump) | `evtx_dir` | Hayabusa; evtx_dump | Windows | Both tools write to the same table |
 
 <!-- END generated:event-logs -->
@@ -240,6 +241,7 @@ parser of this repository; the others drive an external tool.
 | --- | --- | --- | --- |
 | Hayabusa | Event logs, matched against detection rules: one row per match | Hayabusa | `event_timeline` |
 | evtx_dump | Event logs: every event record | evtx_dump | `event_timeline` |
+| Event log coverage (in-house, with evtx_dump) | Event logs: what each file holds | evtx_dump | `event_log_coverage` |
 | RECmd | Registry hives, through RECmd batches and plugins | RECmd (EZ Tools) | `registry_entries` |
 | ShellBags | ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items | In-house | `shellbag_access` |
 | Prefetch | Prefetch files, including the compressed files of Windows 10 and 11 | In-house | `prefetch_execution` |

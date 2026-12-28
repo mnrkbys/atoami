@@ -476,7 +476,7 @@ Hayabusaの出力を基準に定義する。行の同一性・`source_file`・`r
 
 1行の同一性は「どのEVTXレコードを、どの観点で観測したか」で決まる。`(source_file, record_id)`がEVTXレコード自身を指し、`rule_id`が同一レコードに対する複数の検知ルール一致を分離する。Hayabusaは検知ルール1件につき1行を出力するため、同一レコードが複数ルールに一致すると`rule_title`・`rule_id`・`level`のみが異なる複数行になる。
 
-レコードを`channel`ではなく`source_file`で区別するのは、同じチャネルのEVTXファイルが1つのアーティファクトに複数ありうるためである（`Security.evtx`とアーカイブの`Archive-Security-*.evtx`等）。ログを消去するとレコード番号は1から振り直されるため、消去前のアーカイブと現在のログで`record_id`が重なる。`channel`で区別すると、その一方が重複として失われる。検知ルールを`rule_title`ではなく`rule_id`で区別するのは、題名の同じ別のルールがありうるためである。
+レコードを`channel`ではなく`source_file`で区別するのは、同じチャネルのEVTXファイルが1つのアーティファクトに複数ありうるためである（`Security.evtx`とアーカイブの`Archive-Security-*.evtx`等）。`record_id`はファイルをまたいで一意とは限らない（同じログの写しや切り出し、別のPCから集めたログ）。`channel`で区別すると、番号が重なる一方が重複として失われる。windows-2025の2つの消去方法では、消去の後も番号が続いた（`event_log_coverage`の節）。ほかの版やログの作り直しは確かめていないので、番号がファイル間で重ならないことは前提にしない。検知ルールを`rule_title`ではなく`rule_id`で区別するのは、題名の同じ別のルールがありうるためである。
 
 `timestamp`・`event_id`・`computer`・`channel`はレコードの属性であって識別子ではないため、キーに含めない。Windowsは同一の100ns刻みに複数レコードを書き込むことがあり（例: `4624`と`4672`の対、連続する`4648`）、これらをキーとすると別レコードが誤って1行へ潰れる。
 
@@ -722,6 +722,94 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 | `target_resource`                | 末尾の`$`を含むコンピューターアカウント名、SPN形式（`cifs/DC01.corp.local`）ともに生値を保持する |
 
 `target_user`の大文字小文字を畳まないのは、Windowsのアカウント名照合は大文字小文字を区別しない一方、正規化して保存すると元の表記が失われ証拠性が落ちるためである。SQLiteの`COLLATE NOCASE`で照合できるため、保存側で畳む必要がない。
+
+### event_log_coverage
+
+`evtx_dir`の`.evtx` 1ファイルにつき1行。**そのホストのそのチャネルで、対象のUTCの区間を調べられるか**を呼び出し側が判断するための事実と、機械的な比較の結果だけを持つ。レコードが0件のファイルも、読めなかったファイルも1行にする。「古い記録が残っていない」「上書きされた」「監査が止まった」「連続している」「疑わしい」等の判断は持たない（ADR-0284）。パターンAで、時刻軸（`time_field`）は持たない。期間で絞ってから抜けを計算させないためである。
+
+名前の`coverage`は、ログのファイルがどの期間と番号の記録を持つかを指す。`list_capabilities`の`coverage`（ソースが何を返すか）や、ad-hocの結果の`coverage`（ツールが入力をどこまで読めたか）とは別のものである。欠けを調べる主な手がかりは番号の抜けと重複で、間隔の統計は原記録を開く区間を選ぶために使う。どちらからも改ざんや途切れとは判定しない。
+
+| カラム名 | 型 | 備考 |
+| --- | --- | --- |
+| `source_file` | TEXT | アーティファクト内の相対パス。`event_timeline`の`source_file`と同じ値で、`query_records`の条件にそのまま使える |
+| `channel` | TEXT | レコードの`Channel`。レコードが無ければファイル名から作る（`.evtx`を除き`%4`を`/`に戻す）。複数のチャネルのレコードを持つファイルはnull |
+| `channel_from` | TEXT | `records` / `file_name` |
+| `channel_count` | INTEGER | レコードの`Channel`の種類の数 |
+| `status` | TEXT | `empty`・`read`・`partial`・`unreadable`（下の表） |
+| `file_size` | INTEGER | バイト数 |
+| `header_dirty` / `header_full` | INTEGER | ファイルヘッダーのフラグ（真偽）。ヘッダーの次のレコード番号は、閉じていないログでは実際より古いので持たない |
+| `record_count` | INTEGER | 出力できたレコードの数 |
+| `computer_count` / `computers` | INTEGER / TEXT(JSON) | レコードの`Computer`の種類の数と、名前ごとの`{computer, count, first_record_id, last_record_id}`を100件まで |
+| `time_min` / `time_min_unix_ms` / `time_max` / `time_max_unix_ms` | TEXT / INTEGER | `TimeCreated`の最小と最大 |
+| `time_unknown_count` | INTEGER | 時刻の読めないレコードの数 |
+| `interval_median_ms` / `interval_p95_ms` / `interval_p99_ms` | INTEGER | 時刻順（番号順ではない）に並べた隣り合うレコードの間隔の、中央値・95%点・99%点（ミリ秒）。下の「間隔の統計」 |
+| `longest_interval_ms` | INTEGER | その間隔の最大（ミリ秒） |
+| `longest_interval_start` / `longest_interval_end` | TEXT | 最長の区間の前後のレコードの時刻 |
+| `record_id_comparable` | INTEGER | 番号の比較を行ったか（真偽）。偽は、同じ番号を異なる`Computer`が持つので比べなかったことを示す。真はその衝突が無いので比べたことだけを示し、番号が1つの系列であることは確認していない。下の「番号を比べる単位」 |
+| `first_record_id` / `first_record_time` | INTEGER / TEXT | `EventRecordID`が最小の番号と、その番号の最も早い時刻 |
+| `last_record_id` / `last_record_time` | INTEGER / TEXT | 最大の番号と、その番号の最も遅い時刻。番号順の両端の時刻は、`time_min`・`time_max`と一致するとは限らない（時計の変更） |
+| `record_id_unknown_count` | INTEGER | 番号の読めないレコードの数。0以上2^63未満でない番号（負の値と、列に入らない大きな値）を持つレコードも数え、番号の比較から除く |
+| `duplicate_record_id_count` | INTEGER | 同じ番号の2件目以降の数 |
+| `missing_record_id_count` / `record_id_gap_count` | INTEGER | 両側が同じ`Computer`のレコードである抜けの、無い番号の数と範囲の数。複数のチャネルの番号の数の合計が列に入らなければ、番号の数だけをnullとする（範囲の数は入り、`record_id_comparable`は真。0件でも、比べていないのでもない） |
+| `cross_computer_gap_count` | INTEGER | 両側の`Computer`が異なる抜けの範囲の数。上の2列に含めない |
+| `record_id_gaps` | TEXT(JSON) | 両方の抜けを番号順に100件まで。`{channel, after_record_id, after_time, after_computer, before_record_id, before_time, before_computer, missing}` |
+| `time_reversal_over_1s_count` | INTEGER | 番号順で、直前の番号より時刻が1秒（1000ミリ秒）を超えて戻る箇所の数。1秒以下の戻りは数えない |
+| `max_time_reversal_ms` | INTEGER | その戻り幅の最大（ミリ秒）。無ければnull |
+| `time_reversals` | TEXT(JSON) | 番号順に100件まで。`{channel, record_id, time, computer, previous_record_id, previous_time, previous_computer, milliseconds}` |
+| `chunk_count` / `damaged_chunk_count` / `zero_chunk_count` | INTEGER | レコードの署名を持つ64 KiBの位置の数、署名が無く0でもない位置の数、全部0の位置の数（未使用か、取り出せなかったページ） |
+| `unreadable_record_count` | INTEGER | チャンクのヘッダーが示す数に対して出力されなかったレコードの数。数えられなければnull。`zero_chunk_count`が1以上なら下限である（`evtx_dump.records`の`coverage.records`と同じ突き合わせ。`docs/mcp/06-evidence-access.md`「結果の網羅性」） |
+
+`status`は上から順に当てる。
+
+| 値 | 条件 |
+| --- | --- |
+| `unreadable` | EVTXのファイルヘッダーが無い、または`evtx_dump`が失敗した。件数と番号の列はnull |
+| `partial` | `evtx_dump`が終了コード3、壊れた・途中で切れたチャンクがある、または`unreadable_record_count`が1以上か数えられない |
+| `empty` | レコードが0件で、64 KiBの位置が1つ以上あり、そのすべてがレコードの署名を持ち、どれもレコードを持たない |
+| `partial` | レコードが0件で、上の`empty`の条件を満たさない（全部0の位置がある、位置が無い） |
+| `read` | それ以外 |
+
+- **番号の抜けは、時間帯の欠けとは限らない。** 読めなかったチャンクでも抜けになる。`status`と併せて読む
+- **`empty`が示すのは、このファイルにレコードが無いことだけである。** 期間に何も起きなかったことではない
+- **ログを消去した後も`EventRecordID`が続く例がある**（windows-2025で、`wevtutil cl`と`EventLogSession.ClearLog`の後と、循環の上書きの後を確かめた）。消去の後も上書きの後も「1より後から始まり、途中の抜けは無い」という同じ形になる。最初の番号が1より大きいことが示すのは、それより前の番号のレコードがこのファイルに無いことだけである。消去の判断には1102・104等の別の記録が要る。自動で退避したログ（`Archive-<チャネル>-<日時>.evtx`）の後の番号は確かめていない。列の定義はこれに依存せず、退避したファイルは同じチャネルの別のファイルとして1行になる
+
+#### 番号を比べる単位
+
+- **比べる単位はファイルの中のチャネルである。** `Computer`では分けない。コンピューター名の変更（セットアップ時の名前、ドメイン参加の前後）で1つのログに複数の名前が並び、番号は変更をまたいで続くためである。参加の前後で2つの名前が交互に現れるログもある（IR04のApplication）
+- **同じチャネルで、`Computer`の異なるレコードが同じ番号を持つファイルは、番号を比べない**（`record_id_comparable`が偽）。複数のPCから集めたログの番号は、PCごとの系列である。番号順に由来する列（`first_record_id`から`time_reversals`まで。`record_id_unknown_count`を除く）はnullとする
+- 複数のPCの番号が重ならないログは、機械的には区別できず、`record_id_comparable`は真になる。`computer_count`が2以上の行の抜けや逆行は、1つの系列のものとは限らない。両側の`Computer`が異なる抜けを別に数え（`cross_computer_gap_count`）、抜けと逆行の明細に`Computer`を持たせて、呼び出し側が読めるようにする
+- `channel_count`が2以上のファイルは、チャネルごとに比べて件数を足す。`Channel`の無いレコードも1つの系列として比べる。番号を持つレコードの系列が2つ以上あるファイル（`channel_count`が1でも、`Channel`の無いレコードが混じるもの）は、番号順の両端の4列をnullとする
+- 番号順の比較は次のとおりとする。番号の読めないレコードは比べない。時刻の読めないレコードは時刻の比較に使わず、時刻を持つ前後の番号を比べる。同じ番号のレコードは1つにまとめ、直前の番号の最も遅い時刻と、次の番号の最も早い時刻を比べる（同じ番号の中の順序は決めない）。時刻はミリ秒（`*_unix_ms`と同じ）にしてから差を取る
+
+#### 間隔の統計
+
+- **時刻の読めるレコードすべてを時刻順に並べ、隣り合う差を間隔とする。** 番号の有無・重複・`record_id_comparable`・チャネル・`Computer`によらない。並べる順は正規化した時刻（マイクロ秒まで）で決め、隣り合う2件の時刻をそれぞれミリ秒（`*_unix_ms`と同じ）にしてから差を取る。同じミリ秒の中でも順は変わらず、最長の区間の両端は実際に隣り合うレコードになる。時刻の読めないレコードは除く
+- **百分位は最近順位法で、補間しない。** 間隔がm個なら、昇順の⌈p×m/100⌉番目（1始まり。p=50・95・99）を取る。中央値も同じで、偶数個なら小さい方になる。同じ値は別々の要素として数える。mが1なら3つとも同じ値で、mが100未満なら99%点は最大値になる
+- 最長の区間が同じ長さで複数あれば、開始が最も早いものを返す
+- 時刻の読めるレコードが0件か1件なら、6列はnullとする。`unreadable`もnullである。`partial`は読めた分だけから計算するので、長い区間は読めなかったレコードの区間のこともある
+- **ファイル単位で出し、チャネルや`Computer`では分けない。** 問うのは、このファイルに記録の無い区間である。分けると、コンピューター名の変更で1つのログが分かれ、区間が実際より長く出る。その代わり、`computer_count`や`channel_count`が2以上の行では、ある1台・1チャネルの空白を別の記録が埋める。そのときは`event_timeline`を`computer`・`channel`で絞って読む
+- 基準を超えた件数、長い順の一覧、異常の印は持たない（ADR-0284）
+
+読み取り側の宣言（実装で`docs/mcp/08-capability-query-profile.md`の表へ足す）: `time_field`は持たない。`default_fields`は`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`・`time_min`・`time_max`・`computer_count`・`record_id_comparable`・`first_record_id`・`last_record_id`・`missing_record_id_count`・`cross_computer_gap_count`・`time_reversal_over_1s_count`・`longest_interval_ms`・`longest_interval_start`・`longest_interval_end`・`source_file`。`summarizable_fields`は`channel`・`status`。ソース単位の絞り込みは無く、網羅特性は`full`。
+
+#### 呼び出し側の読み方
+
+1. 重要な否定や初回の判断の前に、資料（`artifact_id`）の単位で一度、`event_log_coverage`を**`channel`の条件を付けずに**`source_file`・`channel`・`channel_from`・`status`・`record_count`・`zero_chunk_count`・`time_unknown_count`の射影で全ページ読み、以後はそれを使い回す。`channel`で絞った結果だけを読むと、複数のチャネルを持つ行（`channel`がnull）と、空・読めない退避ファイルでファイル名から作った名前が`Archive-…`になる行を落とす。同じチャネルの通常のファイルが1件当たると、落としたことに気付けない。対応に疑問があるときだけ`list_evidence_files`の相対パスと突き合わせる（`vss`は除く）。一覧にあって行が無ければ、未解析か対応不明である。`channel`がnullの行の中身は`event_timeline`で確かめる
+   - 対象のファイルは`source_file`で引き直し、`time_min`・`time_max`・`record_id_comparable`を射影する。番号を比べた行では`missing_record_id_count`・`duplicate_record_id_count`・`cross_computer_gap_count`も、間隔を見るときは`interval_p99_ms`と最長区間の長さ・両端も射影する。比べていないときのnullを0と読まない
+2. 解析が完了しているかは、行の有無にかかわらず、`event_log_coverage`と`event_timeline`（`source`に`EvtxDumpRunner`を明示）の`incomplete_sources`を別々に確かめる。2つは独立に実行されるので、本Capabilityが`read`でも`event_timeline`は未解析になりうる。`incomplete_sources`は失敗とキャンセル等を示すもので、一度も実行していないソースは何も返さない（`docs/mcp/02-query-contract.md`「最後の実行が完了していないソース」）。失敗した実行は、以前の行を残したまま警告になりうる。**空と確定できる根拠は、対象ファイルの行の`status=empty`だけである。** `partial`で出力0件、集計に行が無いこと、警告が無いことは、代わりにならない
+   - **`status=read`でも、欠けが無いとは限らない。** 期間に無かったという判断の根拠を確かめるときは、対象ファイルの行の`zero_chunk_count`と`time_unknown_count`も読む。全部0の位置は、未使用か取り出せなかったページかを区別できず、`unreadable_record_count`が0でも欠けの下限にすぎない。時刻の読めないレコードは、期間の条件で数えられない。どちらかが1以上なら、言えるのは「読めて時刻の分かる記録の中には無かった」までで、その数を添える。未使用の位置は正常なログにもあるので、`status`は`partial`にしない
+3. 対象期間の件数と前後の時刻は、`event_timeline`を`source`に`EvtxDumpRunner`を明示して読む。ファイルごとの期間内の件数は、`query_records`の`count_only`に`host_id`・`artifact_id`・`source_file`の条件・期間を指定して1回で数える。チャネルごとには`summarize_records`で期間内の件数を集約する。対象の開始より前の`last_seen`と、対象の終了より後の`first_seen`は、開始ちょうど・終了ちょうどの行を含めない条件（開始の1ミリ秒前までを`to`、終了の1ミリ秒後からを`from`）で集約する。件数0のチャネルは集計に出ないので、本Capabilityの行と突き合わせる。1つのホストの資料に複数のPCの記録がありうるので、PCごとの判断には`computer`を`group_by`に加える
+4. 原行へは`query_records`の`event_timeline`で`source_file`と`record_id`を指定する。`query_records`の既定のソースはHayabusa、集計の既定はEvtxDumpRunner（`config/mcp.yaml`）なので、`source`を明示する
+
+この読み方と照会の例、および次の項目は、実装で調査ガイドの`event_logs`（`atoami/mcp/guide/event_logs.md`。`get_investigation_guide`が返す）に置き、`windows_artifacts`と`overview`には読む条件を1行で書く。調査スキルには置かず、調査役がMCPから読めるようにする。
+
+- **番号の抜けと重複を先に確かめる。** 間隔の統計は、原記録を開く区間を選ぶために使う
+- **番号の抜けが無いことは、改ざんが無いことを示さない。** ログの記録機能だけを止める手法では、書かれないレコードに番号も付かず、抜けが出ない。番号を振り直す手法もありうる。逆に、抜けは調べる価値が高い
+- **99%点を超えた区間というだけで欠損とみなさない。** 長い間隔は、電源断・スリープ・使っていないだけでも出る。`event_timeline`の電源の記録と照らす（Kernel-General 12/13、EventLog 6005/6006/6008、User32 1074、Kernel-Power 41、42/107、506/507（モダンスタンバイ）、Power-Troubleshooter 1）。記録で説明できない空白もある（実測では、停止の記録が無く起動だけがある約16時間の空白があった。仮想マシンの一時停止等がありうる）ので、断定しない
+- **統計の役立ち方はログで違う。** 普段から記録の頻度が高いログ（例: Security）では長い間隔が目立つので、その区間の電源の記録と原記録を見る。使ったときだけ書かれるログやSystem・Applicationは普段から数時間空くので、間隔ではなく、期間内の件数、電源の記録、同じ時間帯の別のチャネル（Security等）の記録と照らす。時刻を読めたレコードが2〜100件（間隔が100個未満）のログは99%点が最大値と同じになり（0〜1件ではnull）、統計は当てにしない。間隔はファイル全体のもので、別の`Computer`やチャネルのレコードが空白を埋めうる。`partial`の行の統計は読めた分だけのものである
+- 監査方針の変更（4719）、消去（1102・104）、サービスの停止（1100）は、`event_timeline`で別に調べる
+
+**限界。** 同じアーティファクトに同じチャネルのファイルが複数あると、`source_file`は`summarize_records`の`where`・`group_by`に使えないため、3の集約（件数と前後の時刻）では混ざる。件数は`count_only`でファイルごとに数えられる。`vss`配下のファイルは`event_timeline`と同じく対象にしない。消去の記録（Security 1102、System 104）は本Capabilityに持たない。`event_timeline`で読む。IOCの一括検索の「無かった」は資料の中の有無であり、その期間の記録があったことは本Capabilityで別に確かめる。最初の版はイベントログだけで、USNジャーナルとテキストのログは対象外である。
 
 ### イベント件数の集約
 

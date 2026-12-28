@@ -170,8 +170,12 @@ def key_columns(capability: str) -> list[str]:
 
 
 def identifying_columns(capability: str) -> list[str]:
-    """The key columns that say which row it is: every row a query returns holds them, and a citation writes them (ADR-0263)."""
-    return [column for column in key_columns(capability) if column not in OMISSIBLE_KEY_COLUMNS]
+    """The key columns that say which row it is: every row a query returns holds them, and a citation writes them (ADR-0263).
+
+    Where every column of the key only says where a row came from, that is also which row it is (``event_log_coverage``: one row per file).
+    """
+    keys = key_columns(capability)
+    return [column for column in keys if column not in OMISSIBLE_KEY_COLUMNS] or keys
 
 
 CAPABILITY_DEFAULT_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType({name: spec.default_fields for name, spec in CAPABILITY_SPECS.items()})
@@ -203,6 +207,7 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         **_BROWSER_SOURCE_COVERAGE,
         ("event_timeline", "atoami.runners.evtx.hayabusa.HayabusaRunner"): "detection_filtered",
         ("event_timeline", "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"): "full",
+        ("event_log_coverage", "atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner"): "full",
         ("registry_entries", "atoami.runners.registry.recmd.RECmdRunner"): "config_scoped",
         ("amcache_file_entries", "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner"): "full",
         ("amcache_driver_binaries", "atoami.runners.registry.amcache_parser.AmcacheParserChildTableRunner"): "full",

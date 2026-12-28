@@ -176,6 +176,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         *((name.upper(), name) for name in browser_capability_names()),
         *((name.upper(), name) for name in memprocfs_capability_names()),
         ("EVENT_TIMELINE", "event_timeline"),
+        ("EVENT_LOG_COVERAGE", "event_log_coverage"),
         ("REGISTRY_ENTRIES", "registry_entries"),
         ("AMCACHE_FILE_ENTRIES", "amcache_file_entries"),
         ("AMCACHE_DRIVER_BINARIES", "amcache_driver_binaries"),
