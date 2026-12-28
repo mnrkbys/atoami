@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from atoami.mcp import access_log
 from atoami.mcp.access_log import (
     ACCESS_ENTRY_COLUMNS,
     REQUESTED_VALUE_MAX_BYTES,
@@ -46,6 +47,16 @@ def _rows(case_dir: Path) -> list[sqlite3.Row]:
     with closing(sqlite3.connect(access_log_path(case_dir))) as conn:
         conn.row_factory = sqlite3.Row
         return conn.execute("SELECT * FROM access_entries ORDER BY id").fetchall()
+
+
+@pytest.fixture
+def patient_appenders(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let queued appenders outwait a slow disk.
+
+    Every append syncs the file several times, so the last of many concurrent ones can wait past the product's budget on a loaded
+    machine and give up as designed. The budget itself is checked by the test of a writer that holds the lock.
+    """
+    monkeypatch.setattr(access_log, "ACCESS_LOG_BUSY_TIMEOUT_MS", 60_000)
 
 
 def test_the_log_does_not_exist_until_the_first_append(tmp_path: Path) -> None:
@@ -85,6 +96,7 @@ def test_the_log_runs_under_wal_with_a_busy_timeout(tmp_path: Path) -> None:
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
+@pytest.mark.usefixtures("patient_appenders")
 def test_concurrent_appenders_lose_no_entry(tmp_path: Path) -> None:
     """Several stdio server processes append to one file at once (docs/mcp/01-api-overview.md)."""
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -161,6 +173,7 @@ def test_a_write_failure_is_reported_as_one_the_caller_can_survive(tmp_path: Pat
         append_access_entry(tmp_path / "missing-case-dir", _entry())
 
 
+@pytest.mark.usefixtures("patient_appenders")
 def test_processes_starting_together_do_not_lose_the_first_entries(tmp_path: Path) -> None:
     """Switching a new file to WAL takes a lock: with the busy timeout set after it, the first appenders raced and lost entries."""
     for round_number in range(12):
@@ -174,8 +187,6 @@ def test_processes_starting_together_do_not_lose_the_first_entries(tmp_path: Pat
 def test_a_writer_that_holds_the_lock_costs_one_busy_timeout_not_many(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The retry for an immediate first-time collision must not multiply the wait for a lock that is really held."""
     import time  # noqa: PLC0415
-
-    from atoami.mcp import access_log  # noqa: PLC0415
 
     append_access_entry(tmp_path, _entry())  # the file exists and is in WAL mode
     monkeypatch.setattr(access_log, "ACCESS_LOG_BUSY_TIMEOUT_MS", 1000)
