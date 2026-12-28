@@ -34,6 +34,7 @@ from atoami.core.case import (
     assign_artifact_id,
     canonicalize_case_request,
     derived_source_id,
+    downstream_of,
     measure_image,
     require_path_within,
     resolve_artifact_path,
@@ -313,32 +314,6 @@ def _record_integrity_table(case_dir: Path, host_id: str, artifact: ArtifactEntr
     record_integrity_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, entries)
 
 
-def _downstream_of(host: HostEntry, artifact_id: str) -> list[ArtifactEntry]:
-    """Return the artifacts derived from ``artifact_id``, and from those in turn, along ``metadata.derived_from`` (4.8節).
-
-    A disk image has its extractions; a memory_dir, a derived_files and a directly registered file_collection have the
-    derived_files that jobs wrote from them, each of which may have more. The order is that of the host's artifacts.
-    """
-    reached = {artifact_id}
-    pending = [artifact_id]
-    while pending:
-        source = pending.pop()
-        for artifact in host.artifacts:
-            if artifact.artifact_id not in reached and derived_source_id(artifact) == source:
-                reached.add(artifact.artifact_id)
-                pending.append(artifact.artifact_id)
-    reached.discard(artifact_id)
-    return [artifact for artifact in host.artifacts if artifact.artifact_id in reached]
-
-
-def downstream_ids(host: HostEntry, artifact_ids: Collection[str]) -> list[str]:
-    """The ``artifact_id``s derived from any of ``artifact_ids`` (and from those in turn), not counting ``artifact_ids`` themselves."""
-    reached: dict[str, None] = {}
-    for artifact_id in artifact_ids:
-        reached.update(dict.fromkeys(derived.artifact_id for derived in _downstream_of(host, artifact_id)))
-    return [artifact_id for artifact_id in reached if artifact_id not in artifact_ids]
-
-
 def drop_downstream_files(downstream: Collection[str], *, case_dir: Path, case_id: str, host_id: str, removed: Collection[str]) -> None:
     """Delete what the ``derived_files`` downstream of artifacts that ``extract`` removed are made of, as ``delete-artifact`` does.
 
@@ -507,7 +482,7 @@ class _RemovalScope:
     @classmethod
     def resolve(cls, *, case_dir: Path, host: HostEntry, artifact: ArtifactEntry) -> _RemovalScope:
         """Collect what depends on ``artifact``, without removing any of it."""
-        derived = tuple(_downstream_of(host, artifact.artifact_id))
+        derived = tuple(downstream_of(host, artifact.artifact_id))
         if artifact.type in _SOURCE_TYPES:
             return cls(host=host, artifact=artifact, derived=derived, extract_entry=None)
         return cls(

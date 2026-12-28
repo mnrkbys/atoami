@@ -9,7 +9,7 @@ claims about the other two, and verify that a repeated run reproduced what was r
 (docs/design/15-disk-image-extraction.md 15.4・15.6・15.9・15.10節).
 
 Nothing here touches the filesystem beyond hashing, and nothing here knows about the
-CLI: the publication mechanics live in ``atoami/cli/extract_command.py``.
+CLI: the publication mechanics live in ``atoami/extract/publication.py``.
 """
 
 from __future__ import annotations

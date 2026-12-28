@@ -19,7 +19,7 @@ from atoami.cli import background, extract_command, main
 from atoami.core import case as case_module
 from atoami.core.adhoc_jobs import accept_lock, create_job, job_dir, job_lock_path, read_job, update_job
 from atoami.core.case import load_case_manifest
-from atoami.extract import extractor
+from atoami.extract import extractor, publication
 from atoami.extract.image_source import ImageSource
 from atoami.extract.manifest import MANIFEST_FILENAME
 from atoami.runners import file_lock
@@ -187,7 +187,7 @@ def test_a_failed_extraction_records_the_stages_up_to_the_one_that_failed(tmp_pa
         error = "E_EXTRACT_IO_FAILED: injected materialize failure"
         raise extractor.ExtractError(error)
 
-    monkeypatch.setattr(extract_command, "materialize", refuse)
+    monkeypatch.setattr(publication, "materialize", refuse)
     assert main(_extract_argv(cases_dir)) == 1
 
     assert list(_extract_details(cases_dir, "failed")["stages"]) == ["verify", "open", "plan", "prepare_staging", "materialize"]
@@ -239,7 +239,7 @@ def test_a_carried_forward_file_is_copied_where_the_filesystem_refuses_the_link(
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise OSError(errno.EXDEV, "cross-device link")
 
-    monkeypatch.setattr(extract_command.os, "link", refuse)
+    monkeypatch.setattr(publication.os, "link", refuse)
     assert main(_extract_argv(cases_dir, "--path", "/Windows/System32/config/SAM", "--partition", "p2")) == 0
 
     assert system.stat().st_ino != before
@@ -291,7 +291,7 @@ def test_a_symlink_is_carried_forward_as_the_bytes_it_points_to(tmp_path):
     staged = tmp_path / "staging" / "alias"
     staged.parent.mkdir()
 
-    extract_command._carry_forward(source, staged, root=tmp_path / "published")
+    publication._carry_forward(source, staged, root=tmp_path / "published")
 
     assert not staged.is_symlink()
     assert staged.read_bytes() == b"bytes"
@@ -309,7 +309,7 @@ def test_a_file_that_already_has_another_name_is_copied_not_linked(tmp_path):
     staged = tmp_path / "staging" / "file"
     staged.parent.mkdir()
 
-    extract_command._carry_forward(root / "file", staged, root=root)
+    publication._carry_forward(root / "file", staged, root=root)
 
     assert staged.read_bytes() == b"bytes"
     assert staged.stat().st_ino != kept.stat().st_ino
@@ -326,7 +326,7 @@ def test_a_file_reached_through_a_linked_directory_is_copied_not_linked(tmp_path
     staged = tmp_path / "staging" / "file"
     staged.parent.mkdir()
 
-    extract_command._carry_forward(root / "dir" / "file", staged, root=root)
+    publication._carry_forward(root / "dir" / "file", staged, root=root)
 
     assert staged.read_bytes() == b"bytes"
     assert staged.stat().st_ino != (outside / "file").stat().st_ino
@@ -813,7 +813,7 @@ def test_staging_rename_failure_restores_previous_extraction(tmp_path: Path, mon
     cases_dir, _ = _prepare_case(tmp_path, build_disk_image())
     assert main(_extract_argv(cases_dir)) == 0
     root, old_extract_manifest, old_case_manifest = _published_extract_state(cases_dir)
-    real_replace = extract_command.replace_with_retry
+    real_replace = publication.replace_with_retry
 
     def fail_staging_publish(source: Path, destination: Path) -> None:
         if source.name.endswith(".staging"):
@@ -821,7 +821,7 @@ def test_staging_rename_failure_restores_previous_extraction(tmp_path: Path, mon
             raise RuntimeError(error)
         real_replace(source, destination)
 
-    monkeypatch.setattr(extract_command, "replace_with_retry", fail_staging_publish)
+    monkeypatch.setattr(publication, "replace_with_retry", fail_staging_publish)
 
     assert main(_extract_argv(cases_dir, "--force", "--confirm")) == 1
     _assert_failed_publication_was_rolled_back(cases_dir, root, old_extract_manifest, old_case_manifest)
@@ -1230,7 +1230,7 @@ def test_backup_rename_failure_preserves_previous_extraction(tmp_path: Path, mon
     cases_dir, _ = _prepare_case(tmp_path, build_disk_image())
     assert main(_extract_argv(cases_dir)) == 0
     root, old_extract_manifest, old_case_manifest = _published_extract_state(cases_dir)
-    real_replace = extract_command.replace_with_retry
+    real_replace = publication.replace_with_retry
 
     def fail_backup_rename(source: Path, destination: Path) -> None:
         # The exact failure replace_with_retry exists to survive: a handle held on
@@ -1240,7 +1240,7 @@ def test_backup_rename_failure_preserves_previous_extraction(tmp_path: Path, mon
             raise PermissionError(error)
         real_replace(source, destination)
 
-    monkeypatch.setattr(extract_command, "replace_with_retry", fail_backup_rename)
+    monkeypatch.setattr(publication, "replace_with_retry", fail_backup_rename)
 
     assert main(_extract_argv(cases_dir, "--force", "--confirm")) == 1
     _assert_failed_publication_was_rolled_back(cases_dir, root, old_extract_manifest, old_case_manifest)
@@ -1251,7 +1251,7 @@ def test_publish_io_failure_is_recorded_in_the_operation_log(tmp_path: Path, mon
     """公開がOSErrorで失敗しても、破壊的操作を試みた記録は監査証跡に残す。"""
     cases_dir, _ = _prepare_case(tmp_path, build_disk_image())
     assert main(_extract_argv(cases_dir)) == 0
-    real_replace = extract_command.replace_with_retry
+    real_replace = publication.replace_with_retry
 
     def fail_backup_rename(source: Path, destination: Path) -> None:
         if destination.name.endswith(".backup"):
@@ -1259,7 +1259,7 @@ def test_publish_io_failure_is_recorded_in_the_operation_log(tmp_path: Path, mon
             raise PermissionError(error)
         real_replace(source, destination)
 
-    monkeypatch.setattr(extract_command, "replace_with_retry", fail_backup_rename)
+    monkeypatch.setattr(publication, "replace_with_retry", fail_backup_rename)
     assert main(_extract_argv(cases_dir, "--force", "--confirm")) == 1
 
     with sqlite3.connect(cases_dir / CASE_ID / "operations_log.sqlite") as conn:
@@ -1517,7 +1517,7 @@ def test_staging_does_not_copy_forward_what_the_run_regenerates(tmp_path: Path, 
         copied.append(str(source))
         return real_copy(source, destination, *args, **kwargs)
 
-    monkeypatch.setattr(extract_command.shutil, "copy2", record_copy)
+    monkeypatch.setattr(publication.shutil, "copy2", record_copy)
     assert main(_extract_argv(cases_dir, "--force", "--confirm")) == 0
 
     # Every profile-origin file is regenerated from the image, so none of them should
