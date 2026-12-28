@@ -3734,3 +3734,17 @@ ADR-0283を検証する。`memprocfs`パッケージの版の表記と実行環�
 | DLF-001 | 固定した配布物がHTTP 404 | `E_SETUP_DOWNLOAD_FAILED`のURLとステータスに続けて、AtoAmiの更新と`setup-tools pin --tool <ツール>`、および`--setup-lock`・`--setup-config`の指定を引き継ぐことを案内する |
 | DLF-002 | 固定した配布物が403・500 | 案内を添えない |
 | DLF-003 | `pin`の取得と、lockに無い取得（YARA Forge）が404 | 案内を添えない |
+
+## 14.103 差し替えられた配布物を使うときのテスト方針
+
+ADR-0285を検証する。GitHubのAPIと取得は偽のものに差し替える。
+
+| ID      | 観点 | 期待結果 |
+| ------- | ---- | -------- |
+| RPF-001 | 固定したURLが404で、同じタグに日付の新しい同じ版・同じプラットフォームのファイルが1つある | そのファイルをAPIの`digest`と照合して導入し、警告を出し、`artifacts[]`に使った値と`replaces`を記録し、venvに`atoami-replaced-pin.json`を置く。lockは変わらない |
+| RPF-002 | 候補が、版が違う・プラットフォームが違う・日付が古い・2件ある・`digest`が無いか形が違う | 使わず、固定したURLの`E_SETUP_DOWNLOAD_FAILED`と案内で止まる。以前の導入と`config/tools.yaml`は変わらない |
+| RPF-003 | APIが回数制限・接続の失敗、代わりのファイルの取得が失敗 | 固定したURLのエラーと案内に、探せなかった理由を加えて止まる |
+| RPF-004 | 代わりのファイルの中身が`digest`と違う | `E_SETUP_DIGEST_MISMATCH`。何も置かない |
+| RPF-005 | 固定したURLが404以外で失敗、または取得できて中身がlockと違う | APIを呼ばず、従来のエラーになる |
+| RPF-006 | 固定どおりに導入できる。`memprocfs`以外のツールが404 | APIを呼ばない。警告・`replaces`・`atoami-replaced-pin.json`は無い |
+| RPF-007 | 固定したURLがGitHubのリリースの形でない | APIを呼ばず、従来の案内で止まる |
