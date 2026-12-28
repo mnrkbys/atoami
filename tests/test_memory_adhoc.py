@@ -113,8 +113,7 @@ def _command(plugin: str, args: dict[str, Any], tmp_path: Path, *, inputs: Memor
         pytest.param("string_mappings.StringMappings", {"strings": [{"file": "mem.raw", "file_offset": 1}], "pid": ["4"]}, id="pid array of text"),
         pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": ""}, id="empty pattern"),
         pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": "a" * 1025}, id="pattern over the byte limit"),
-        pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": "found", "maxsize": 0}, id="maxsize below its range"),
-        pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": "found", "maxsize": 4097}, id="maxsize over its range"),
+        pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": "found", "maxsize": 64}, id="maxsize is not an argument"),
         pytest.param("windows.vadregexscan.VadRegExScan", {"pattern": "cmd\x00.exe"}, id="pattern holding a NUL character"),
         pytest.param("windows.vadyarascan.VadYaraScan", {"yara_string": "cmd\x00.exe"}, id="yara_string holding a NUL character"),
         pytest.param("windows.vadyarascan.VadYaraScan", {"yara_string": "x" * 4097}, id="yara_string over the byte limit"),
@@ -499,7 +498,7 @@ def test_the_coverage_file_is_the_workers_option_and_only_pe_headers_takes_it(tm
 
 def test_every_value_is_its_own_argv_element_after_the_analysis_startup(tmp_path: Path) -> None:
     inputs = MemoryInputs(image_path=Path("/evidence/mem.raw"), swap_paths=(None, Path("/evidence/pagefile.sys")))
-    command = _command("windows.vadregexscan.VadRegExScan", {"pattern": "-not-an-option", "pid": [4, 8], "maxsize": 64}, tmp_path, inputs=inputs)
+    command = _command("windows.vadregexscan.VadRegExScan", {"pattern": "-not-an-option", "pid": [4, 8]}, tmp_path, inputs=inputs)
     assert command[:12] == [
         str(Path("/venv/bin/vol")),
         "-q",
@@ -514,7 +513,7 @@ def test_every_value_is_its_own_argv_element_after_the_analysis_startup(tmp_path
         str(Path("/evidence/mem.raw")),
         "windows.vadregexscan.VadRegExScan",
     ]
-    assert command[12:] == ["--pattern=-not-an-option", "--pid", "4", "8", "--maxsize=64"]
+    assert command[12:] == ["--pattern=-not-an-option", "--pid", "4", "8"]
     assert all(isinstance(element, str) for element in command)
 
 
@@ -559,7 +558,7 @@ def test_only_a_plugin_from_the_table_ever_reaches_the_plugin_loader(tmp_path: P
 _CLI_CASES: list[tuple[str, dict[str, Any]]] = [
     *[(plugin, MINIMAL_ARGS[plugin]) for plugin in PLUGINS],
     *[
-        ("windows.vadregexscan.VadRegExScan", {"pattern": "-cmd\\.exe", "pid": [4, 8], "maxsize": 64}),
+        ("windows.vadregexscan.VadRegExScan", {"pattern": "-cmd\\.exe", "pid": [4, 8]}),
         ("windows.vadyarascan.VadYaraScan", {"yara_string": "/cmd\\/x/i", "insensitive": True, "wide": False}),
         ("string_mappings.StringMappings", {"strings": [{"file": "mem.raw", "file_offset": 4096}], "pid": [4]}),
     ],

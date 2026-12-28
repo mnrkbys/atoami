@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- The ad-hoc `windows.vadregexscan.VadRegExScan` no longer takes `maxsize`, which Volatility 3 2.28.2
+  ignores; a request that gives it now fails. Its description, `VadYaraScan`'s and the disk-image guide
+  now say what a match value holds, when not to rely on one, and that `has_ads` is the state of the
+  `$MFT` read ([ADR-0287](docs/adr/0287-do-not-take-maxsize-for-vadregexscan.md)).
+
 - `setup-tools install` and `update` of MemProcFS no longer stop when upstream has replaced the
   pinned release file with one of the same version under a later date. They use that file,
   checked against the SHA-256 GitHub gives for it, and warn that AtoAmi has not been tested

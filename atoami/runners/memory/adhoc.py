@@ -126,7 +126,6 @@ PLUGINS: dict[str, dict[str, ArgSpec]] = {
     "windows.vadregexscan.VadRegExScan": {
         "pattern": ArgSpec("string", required=True, max_bytes=1024),
         "pid": ArgSpec("integer_array", max_items=MAX_PIDS, maximum=MAX_PID_VALUE),
-        "maxsize": ArgSpec("integer", minimum=1, maximum=4096),
     },
     "windows.vadyarascan.VadYaraScan": {
         "yara_string": ArgSpec("yara", required=True, max_bytes=4096),
