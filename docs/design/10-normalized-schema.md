@@ -800,7 +800,7 @@ Security 5156（接続の許可）・5157（接続の遮断）は、`SourceAddre
 3. 対象期間の件数と前後の時刻は、`event_timeline`を`source`に`EvtxDumpRunner`を明示して読む。ファイルごとの期間内の件数は、`query_records`の`count_only`に`host_id`・`artifact_id`・`source_file`の条件・期間を指定して1回で数える。チャネルごとには`summarize_records`で期間内の件数を集約する。対象の開始より前の`last_seen`と、対象の終了より後の`first_seen`は、開始ちょうど・終了ちょうどの行を含めない条件（開始の1ミリ秒前までを`to`、終了の1ミリ秒後からを`from`）で集約する。件数0のチャネルは集計に出ないので、本Capabilityの行と突き合わせる。1つのホストの資料に複数のPCの記録がありうるので、PCごとの判断には`computer`を`group_by`に加える
 4. 原行へは`query_records`の`event_timeline`で`source_file`と`record_id`を指定する。`query_records`の既定のソースはHayabusa、集計の既定はEvtxDumpRunner（`config/mcp.yaml`）なので、`source`を明示する
 
-この読み方と照会の例、および次の項目は、実装で調査ガイド（`atoami/mcp/guide/windows_artifacts.md`。`get_investigation_guide`が返す）に置く。調査スキルには置かず、調査役がMCPから読めるようにする。
+この読み方と照会の例、および次の項目は、実装で調査ガイドの`event_logs`（`atoami/mcp/guide/event_logs.md`。`get_investigation_guide`が返す）に置き、`windows_artifacts`と`overview`には読む条件を1行で書く。調査スキルには置かず、調査役がMCPから読めるようにする。
 
 - **番号の抜けと重複を先に確かめる。** 間隔の統計は、原記録を開く区間を選ぶために使う
 - **番号の抜けが無いことは、改ざんが無いことを示さない。** ログの記録機能だけを止める手法では、書かれないレコードに番号も付かず、抜けが出ない。番号を振り直す手法もありうる。逆に、抜けは調べる価値が高い
