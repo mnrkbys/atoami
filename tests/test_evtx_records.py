@@ -827,13 +827,13 @@ def test_a_failed_file_reports_the_unattributed_rows_it_kept_and_its_first_stder
     good = build_evtx([Chunk(numbers=(1, 3))])
     lines = ["the reason comes first"] + [f"trace {index}" for index in range(210)]
     plan = {
-        "a.evtx": {"lines": [_event(1, system={"EventRecordID": None})], "stderr": lines, "exit_code": 1},
+        "a.evtx": {"lines": [json.dumps(_event(1))], "stderr": lines, "exit_code": 1},
         "b.evtx": {"lines": _events([1, 2, 3])},
     }
     result, rows, _runs_ = _run(tmp_path, monkeypatch, {"a.evtx": good, "b.evtx": good}, plan, path=None)
     entry = next(entry for entry in result["coverage"]["files"] if entry["source_file"] == "a.evtx")
     assert entry["rows"] == {"returned": 1, "stored": 1}
-    assert [row["record_id"] for row in rows if row["source_file"] == "a.evtx"] == [None]
+    assert [row["record_id"] for row in rows if row["source_file"] == "a.evtx"] == [1]
     assert entry["records"] == {"reliable": False, "reason": "tool_failed", "unattributed": 1}
     assert entry["message"].startswith("evtx_dump exited with code 1: the reason comes first; trace 0")
     assert entry["tool_messages"][0] == "the reason comes first"
