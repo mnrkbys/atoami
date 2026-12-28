@@ -14,8 +14,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 When updating from 2026.12.0a3:
 
-- Run `uv run atoami setup-tools install --tool hayabusa`. AtoAmi now needs Hayabusa 4.6 or
-  later, and `event_timeline` analysis fails with an older one.
+- Run `uv run atoami setup-tools install --tool hayabusa`. The `event_timeline` analysis with
+  Hayabusa now needs 4.6 or later and fails with an older one.
 - Run `uv run atoami setup-tools install --tool memprocfs`. On Linux, MemProcFS analysis and
   scans now need 5.19.8 or later and fail with an older one.
 - Cases analyzed before keep their results: `run` does not analyze them again because a tool
@@ -29,8 +29,11 @@ When updating from 2026.12.0a3:
   domains, URLs, hashes, file names, paths and other strings) across every host of a case: the
   normalized results, the extracted strings and the text files of file collections, gzip,
   bzip2 and xz ones included. Each value is answered as found, not found, not searchable or
-  partial, and the result says which sources were not searched and why. Removing or replacing
-  what a search read also deletes its result, and the dry run says how many.
+  partial, and the result says which sources were not searched and why. It needs ripgrep;
+  install it with `uv run atoami setup-tools install --tool rg`. Removing or replacing an
+  artifact, host or case that a search read also deletes its result, and the dry run says how
+  many. When files change, an artifact is analyzed again or `prune-extracted` removes extracted
+  files, the result is kept and says that it is out of date.
 - `status` lists the ad-hoc jobs that are waiting or running, and `--json` adds them as
   `adhoc_jobs`. `cancel --operation-id <id>` stops one of them, so a job left running after
   its conversation no longer needs an MCP client to be stopped.
