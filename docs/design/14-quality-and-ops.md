@@ -3747,4 +3747,4 @@ ADR-0285を検証する。GitHubのAPIと取得は偽のものに差し替える
 | RPF-004 | 代わりのファイルの中身が`digest`と違う | `E_SETUP_DIGEST_MISMATCH`。何も置かない |
 | RPF-005 | 固定したURLが404以外で失敗、または取得できて中身がlockと違う | APIを呼ばず、従来のエラーになる |
 | RPF-006 | 固定どおりに導入できる。`memprocfs`以外のツールが404 | APIを呼ばない。警告・`replaces`・`atoami-replaced-pin.json`は無い |
-| RPF-007 | 固定したURLがGitHubのリリースの形でない | APIを呼ばず、従来の案内で止まる |
+| RPF-007 | 固定したURLがGitHubのリリースの形でない、またはファイル名がlockの版と欄のMemProcFSの配布物の名前でない | APIを呼ばず、従来の案内で止まる |

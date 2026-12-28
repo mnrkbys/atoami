@@ -65,7 +65,7 @@ def _pinned(url: str = _OLD, content: bytes = b"pinned") -> LockedArtifact:
 
 
 def _fetch(tmp_path: Path, artifact: LockedArtifact | None = None) -> tuple[str, str] | None:
-    return download_pinned_or_replaced(artifact or _pinned(), tmp_path / "file", tool="memprocfs")
+    return download_pinned_or_replaced(artifact or _pinned(), _KEY, tmp_path / "file", tool="memprocfs")
 
 
 def test_the_one_later_file_of_the_same_name_is_used(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -125,6 +125,29 @@ def test_a_failed_search_is_added_to_the_pinned_error(monkeypatch: pytest.Monkey
     assert f"Looking for a file that replaced it failed: {where}" in message
 
 
+def test_a_404_only_written_in_a_connection_error_asks_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """RPF-005."""
+    asked = _web(monkeypatch, {_OLD: URLError("HTTP 404 from connection middleware")})
+
+    with pytest.raises(RuntimeError, match="connection middleware"):
+        _fetch(tmp_path)
+
+    assert asked == [_OLD]
+
+
+@pytest.mark.parametrize("answer", [b'{"tag_name": "v5.19"}', b'{"assets": "none"}', b"[]", b"not json"])
+def test_a_malformed_release_answer_is_a_failed_search(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: bytes) -> None:
+    """RPF-003."""
+    _web(monkeypatch, {_API: answer})
+
+    with pytest.raises(RuntimeError) as raised:
+        _fetch(tmp_path)
+
+    message = str(raised.value)
+    assert message.startswith(f"E_SETUP_DOWNLOAD_FAILED: {_OLD}: HTTP 404 ")
+    assert "Looking for a file that replaced it failed: " in message
+
+
 def test_a_full_disk_while_writing_the_replacement_stays_as_it_is(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """RPF-003: the destination's error is not turned into a download failure."""
     _web(monkeypatch, {_API: _release(_asset())})
@@ -169,9 +192,18 @@ def test_another_failure_of_the_pinned_file_asks_nothing(monkeypatch: pytest.Mon
     assert asked == [_OLD]
 
 
-def test_a_url_that_is_not_a_github_release_file_asks_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/tool-20261123.zip",
+        _BASE + "snapshot-20261123.tar.gz",
+        _BASE + _NAMES[_KEY].replace("5.19.5", "5.19.4"),
+        _BASE + _NAMES[_KEY].replace("linux_x64", "linux_aarch64"),
+    ],
+    ids=["not-github", "other-name", "other-version", "other-platform"],
+)
+def test_a_url_that_does_not_name_the_locked_release_file_asks_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, url: str) -> None:
     """RPF-007."""
-    url = "https://example.invalid/tool-20261123.zip"
     asked = _web(monkeypatch, {})
 
     with pytest.raises(RuntimeError, match="HTTP 404"):

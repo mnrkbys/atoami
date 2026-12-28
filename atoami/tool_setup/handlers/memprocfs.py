@@ -263,7 +263,7 @@ class MemProcFSSetupHandler(ToolSetupHandler):
         with tempfile.TemporaryDirectory(prefix="atoami-memprocfs-") as temp_dir_raw:
             staging = Path(temp_dir_raw)
             downloaded = staging / ("release.zip" if key.startswith("windows") else "release.tar.gz")
-            replacement = download_pinned_or_replaced(archive, downloaded, tool="memprocfs")
+            replacement = download_pinned_or_replaced(archive, key, downloaded, tool="memprocfs")
             unpacked = staging / "unpacked"
             if key.startswith("windows"):
                 _read_zip_members(downloaded, names, unpacked)

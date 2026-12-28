@@ -12,6 +12,7 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from atoami.tool_setup import _download
+from atoami.tool_setup.resolve import MEMPROCFS_ARCHIVES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +26,7 @@ _PINNED_URL: Final = re.compile(
 _DIGEST: Final = re.compile(r"sha256:([0-9a-f]{64})")
 
 
-def download_pinned_or_replaced(artifact: LockedArtifact, target: Path, *, tool: str) -> tuple[str, str] | None:
+def download_pinned_or_replaced(artifact: LockedArtifact, key: str, target: Path, *, tool: str) -> tuple[str, str] | None:
     """Fetch ``artifact``; when its URL answers 404, the one re-dated file of its release tag instead.
 
     Returns the URL and SHA-256 of the file used in its place, or None when the pinned one was fetched. With no file to
@@ -35,9 +36,9 @@ def download_pinned_or_replaced(artifact: LockedArtifact, target: Path, *, tool:
     try:
         _download.download_verified(artifact.url, target, expected_sha256=artifact.sha256, tool=tool)
     except RuntimeError as exc:
-        # The downloader reports the status in its message only.
-        pinned = _PINNED_URL.fullmatch(artifact.url)
-        if pinned is None or not str(exc).startswith(f"E_SETUP_DOWNLOAD_FAILED: {artifact.url}: HTTP 404 "):
+        # The downloader adds its advice to a new error; the 404 it answers stays as the context.
+        pinned = _pinned_release_file(artifact, key)
+        if pinned is None or not isinstance(exc.__context__, _download._NotFoundError):  # noqa: SLF001
             raise
         gone = exc
     else:
@@ -49,7 +50,7 @@ def download_pinned_or_replaced(artifact: LockedArtifact, target: Path, *, tool:
             raise gone
         url, expected = found
         _download.download_file(url, target)
-    except RuntimeError as exc:
+    except (RuntimeError, TypeError, ValueError) as exc:  # TypeError: a release answer without its assets
         if exc is gone or not str(exc).startswith("E_SETUP_DOWNLOAD_FAILED: "):
             raise
         msg = f"{gone} Looking for a file that replaced it failed: {str(exc).removeprefix('E_SETUP_DOWNLOAD_FAILED: ')}"
@@ -60,6 +61,15 @@ def download_pinned_or_replaced(artifact: LockedArtifact, target: Path, *, tool:
             _download.digest_mismatch_message(tool=tool, url=url, expected=expected, actual=actual, expected_from="GitHub's digest for it")
         )
     return url, expected
+
+
+def _pinned_release_file(artifact: LockedArtifact, key: str) -> re.Match[str] | None:
+    """The parts of a pinned URL whose file name is MemProcFS's for the lock's version and key, or None."""
+    pinned = _PINNED_URL.fullmatch(artifact.url)
+    if pinned is None:
+        return None
+    named = MEMPROCFS_ARCHIVES[key].fullmatch(artifact.url.rsplit("/", 1)[-1])
+    return pinned if named is not None and named["version"] == artifact.version else None
 
 
 def _find_replacement(pinned: re.Match[str]) -> tuple[str, str] | None:

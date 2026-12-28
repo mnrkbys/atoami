@@ -372,7 +372,7 @@ def resolve_pstrings(release_url: str) -> list[Candidate]:
 
 #: The archives of MemProcFS's release, by lock key. The version is in the file name (the release's tag names only
 #: ``v5.19``); the copy without a version (``...-latest.zip``) does not match.
-_MEMPROCFS_ARCHIVES: Final = {
+MEMPROCFS_ARCHIVES: Final = {
     "windows-x64": re.compile(r"MemProcFS_files_and_binaries_v(?P<version>\d+\.\d+\.\d+)-win_x64-\d{8}\.zip"),
     "linux-x86_64": re.compile(r"MemProcFS_files_and_binaries_v(?P<version>\d+\.\d+\.\d+)-linux_x64-\d{8}\.tar\.gz"),
 }
@@ -382,12 +382,12 @@ def select_memprocfs_assets(release: dict[str, object]) -> tuple[dict[str, dict[
     """The archive of each lock key and the one MemProcFS version all of them carry."""
     found: dict[str, dict[str, dict[str, object]]] = {}
     for asset in release_assets(release):
-        for key, pattern in _MEMPROCFS_ARCHIVES.items():
+        for key, pattern in MEMPROCFS_ARCHIVES.items():
             if (match := pattern.fullmatch(str(asset["name"]))) is not None:
                 found.setdefault(match.group("version"), {})[key] = asset
-    complete = [version for version, assets in found.items() if len(assets) == len(_MEMPROCFS_ARCHIVES)]
+    complete = [version for version, assets in found.items() if len(assets) == len(MEMPROCFS_ARCHIVES)]
     if not complete:
-        msg = f"E_SETUP_DOWNLOAD_FAILED: the release has no MemProcFS version with both archives ({', '.join(_MEMPROCFS_ARCHIVES)})"
+        msg = f"E_SETUP_DOWNLOAD_FAILED: the release has no MemProcFS version with both archives ({', '.join(MEMPROCFS_ARCHIVES)})"
         raise RuntimeError(msg)
     version = max(complete, key=lambda value: tuple(int(part) for part in value.split(".")))
     return found[version], version
@@ -395,7 +395,7 @@ def select_memprocfs_assets(release: dict[str, object]) -> tuple[dict[str, dict[
 
 def resolve_memprocfs(release_url: str) -> list[Candidate]:
     assets, version = select_memprocfs_assets(fetch_latest_github_release(release_url, tool_key="memprocfs"))
-    return [_candidate(key, assets[key], version) for key in _MEMPROCFS_ARCHIVES]
+    return [_candidate(key, assets[key], version) for key in MEMPROCFS_ARCHIVES]
 
 
 #: Lock key -> the name of the Linux runtime tarball in Microsoft's release metadata. The name is what selects it: from
