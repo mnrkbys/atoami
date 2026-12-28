@@ -13,7 +13,7 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 ### Changed
 
 - `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
-  take many minutes and nothing uses the result ([ADR-0288](docs/adr/0288-ship-windows-statistics-disabled.md)).
+  take many minutes and nothing uses the result ([ADR-0288](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0288-ship-windows-statistics-disabled.md)).
   The next `run` of an existing case removes its stored result, unless `--keep-orphan-sources` is
   given. To run it again, set `enabled: true` for it in `config/config.yaml`.
 
