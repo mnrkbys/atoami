@@ -320,6 +320,7 @@ class Capability(StrEnum):
     # MemProcFS: カタログ（10.12節）の全Capability（mpfs_*）をカタログの順に加える
     # EventLog
     EVENT_TIMELINE = "event_timeline"
+    EVENT_LOG_COVERAGE = "event_log_coverage"  # .evtx 1ファイルごとの読めた範囲と番号・時刻の比較
     # Registry
     REGISTRY_ENTRIES = "registry_entries"  # RECmdによる多種情報（category別）。ShimCacheを含む
     AMCACHE_FILE_ENTRIES = "amcache_file_entries"  # AmcacheParserのファイルの項目（10.3節）

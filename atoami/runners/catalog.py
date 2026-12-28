@@ -99,6 +99,7 @@ RUNNER_DISPATCH_TABLE: dict[str, RunnerDispatchSpec] = {
         RunnerDispatchSpec("atoami.runners.evtx.hayabusa.HayabusaRunner", "hayabusa", ("raw/hayabusa", "raw/hayabusa/hayabusa_timeline.jsonl")),
         RunnerDispatchSpec("atoami.runners.prefetch.scca.SccaPrefetchRunner", None, ("raw/scca",)),
         RunnerDispatchSpec("atoami.runners.evtx.evtx_dump.EvtxDumpRunner", "evtx_dump", ("raw/evtx_dump",)),
+        RunnerDispatchSpec("atoami.runners.evtx.log_coverage.EvtxLogCoverageRunner", "evtx_dump", ("raw/evtx_dump",)),
         RunnerDispatchSpec("atoami.runners.lnk.lecmd.LECmdRunner", "lecmd", ("raw/lecmd",)),
         RunnerDispatchSpec("atoami.runners.jumplist.jlecmd.JLECmdRunner", "jlecmd", ("raw/jlecmd",)),
         RunnerDispatchSpec("atoami.runners.registry.recmd.RECmdRunner", "recmd", ("raw/recmd",)),
