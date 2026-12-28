@@ -43,5 +43,5 @@ Upstream stops replacing files, the project can mirror the pinned ones, or anoth
 
 ## References
 
-- [ADR-0045](0045-pin-external-tool-versions-and-hashes.md)
-- [ADR-0231](0231-install-memprocfs-from-the-release-archive.md)
+- [ADR-0045](0045-pin-setup-tools-artifacts-by-version-and-sha256.md)
+- [ADR-0231](0231-install-memprocfs-from-its-release-archives.md)
