@@ -499,13 +499,16 @@ def _files_below(pattern: str, *, preserve: bool) -> str:
 
 
 def _plan_user_paths(image: ImageSource, volume_ref: VolumeRef, target: ExtractTarget, seen: set[str]) -> tuple[list[PlannedFile], list[str]]:
-    """Plan the ``per_user_paths`` entries of a target: each user's files, flattened below ``<username>/``.
+    """Plan the per-user entries of a target: each user's files, flattened below ``<username>/``.
+
+    Only a ``per_user_paths`` entry that matches nothing is warned about, not an ``optional_per_user_paths`` one.
 
     A ``preserve_paths`` target keeps the volume-relative path instead (``Users/<username>/...``).
     """
     planned: list[PlannedFile] = []
     warnings: list[str] = []
-    for pattern in target.per_user_paths:
+    patterns = [(pattern, True) for pattern in target.per_user_paths] + [(pattern, False) for pattern in target.optional_per_user_paths]
+    for pattern, required in patterns:
         matched = False
         for username, entry_pattern, home in _expand_user_patterns(image, volume_ref, pattern):
             for entry in image.iter_files(volume_ref, _files_below(entry_pattern, preserve=target.preserve_paths)):
@@ -532,7 +535,7 @@ def _plan_user_paths(image: ImageSource, volume_ref: VolumeRef, target: ExtractT
                         user_folder=home.strip("/") if target.preserve_paths else username,
                     ),
                 )
-        if not matched:
+        if required and not matched:
             warnings.append(f"{W_TARGET_MISSING}: {volume_ref.partition_key} {pattern}")
     return planned, warnings
 

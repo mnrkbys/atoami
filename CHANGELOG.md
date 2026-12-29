@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `extract` now also takes shortcuts (`.lnk`) from each user's Startup, Desktop and Downloads
+  folders and from the all-users Startup folder. Extract a disk image again to add them to an
+  existing case.
+- Extraction profiles accept `optional_per_user_paths`: per-user patterns whose absence is not
+  warned about.
 - A new analysis, `event_log_coverage`, reports for each Windows event log file whether it was
   read, gaps and duplicates of record numbers, times that go backwards and the intervals
   between records, so that no record in a period is not taken to mean that nothing happened.
@@ -21,6 +26,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- `lnk_dir` keeps each shortcut at its path on the volume (`Users/<user>/...`) instead of
+  `<user>/<name>`, so `source_file` in `lnk_access` changes
+  ([ADR-0290](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0290-keep-shortcuts-at-their-volume-paths.md)).
 - `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
   take many minutes and nothing uses the result ([ADR-0288](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0288-ship-windows-statistics-disabled.md)).
   A `run` or `reanalyze` of an existing case that uses a configuration with it off removes its stored
