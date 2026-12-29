@@ -180,3 +180,13 @@ def test_exit_1_is_no_record_only_with_the_tools_message(tmp_path: Path, monkeyp
     printed[0] = "The directory does not exist\n"
     with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
         _run(tmp_path, DefenderLogsRunner(), context, artifact)
+
+
+def test_task_flags_are_stored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    record = {"SourceFile": "Tasks/a", "Enabled": True, "Hidden": False, "PathMatchesURI": True}
+    _fake(monkeypatch, ScheduledTasksRunner, [record])
+    context = _context(tmp_path, ArtifactType.SCHEDULED_TASKS_DIR, "scheduled_tasks")
+
+    [row] = _run(tmp_path, ScheduledTasksRunner(), context, _files(tmp_path, "Tasks/a"))
+
+    assert (row["enabled"], row["hidden"], row["path_matches_uri"]) == (True, False, True)

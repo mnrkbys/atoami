@@ -34,7 +34,9 @@ def _column(name: str) -> str:
 
 
 def _value(value: object) -> object:
-    """A list or an object as JSON text; an empty one as null."""
+    """A list or an object as JSON text, an empty one as null; a boolean as 0 or 1, which the integer columns store."""
+    if isinstance(value, bool):
+        return int(value)
     if isinstance(value, (list, dict)):
         return json.dumps(value, ensure_ascii=False, separators=(",", ":")) if value else None
     return value
