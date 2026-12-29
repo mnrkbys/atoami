@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- The default Windows extraction profile now takes the files that persistence uses outside the registry
+  (startup folders, PowerShell profiles, Windows Terminal settings, Group Policy scripts, Office startup
+  files) into `file_collection`
+  ([ADR-0296](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0296-extract-persistence-files-into-a-file-collection.md)).
+  They are not parsed; extract a disk image again to get them for an existing case.
 - Scheduled task definitions, Microsoft Defender logs (MPLog, MPDetection) and PowerShell history (PSReadLine)
   are now analyzed, as `scheduled_tasks`, `defender_log_entries` and `powershell_history`
   ([ADR-0294](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0294-parse-tasks-defender-logs-and-powershell-history-with-juntei.md)).
