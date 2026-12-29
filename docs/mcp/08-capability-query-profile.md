@@ -274,6 +274,9 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `scheduled_tasks`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`registration_date`・`last_run_time`。時差の無い時刻は行にならない（10.13節） |
 | `defender_log_entries`   | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。時差が`UTC`でない行は時系列クエリから外れる（10.13節） |
 | `powershell_history`     | —                                  | —                  | 実行の時刻が無い（10.13節） |
+| `onedrive_items`         | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い項目は時系列クエリから外れる |
+| `onedrive_deletions`     | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。秒として読む2表だけが持つ |
+| `onedrive_logs`          | `timestamp` / `timestamp_unix_ms`   | —                  | null許容 |
 | `recentfilecache_entries` | —                                  | —                  | 時刻を記録しない（10.4節）                              |
 | `binary_strings`          | —                                  | —                  | 文字列は時刻を持たない（10.10節）。`capability_tags`に登録せず、時刻順の横断の対象にもしない（`docs/mcp/02-query-contract.md`「タグ解決メタデータ」） |
 | `ual_client_access`      | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`day`（UTC 0時。精度は日）・`insert_date`・`last_access`（10.9節） |
@@ -386,6 +389,12 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `jumplist_access` | `tracker_created_on` | TrackerDataBaseBlockが記録する項目のショートカットの生成時刻 |
 | `jumplist_access` | `destlist_creation_time` | DestListの項目が作られた時刻（`CreationTime`）。Customのジャンプリストは持たない |
 | `jumplist_access` | `destlist_last_modified` | DestListの項目が最後に開かれた時刻（`LastModified`）。Customのジャンプリストは持たない |
+| `onedrive_items` | `last_change` | 同期データベースが持つ項目の`lastChange` |
+| `onedrive_items` | `disk_creation` | 同期データベースが持つ`diskCreationTime` |
+| `onedrive_items` | `disk_last_access` | 同期データベースが持つ`diskLastAccessTime` |
+| `onedrive_items` | `first_hydration` | `od_HydrationData`の`firstHydrationTime`（秒として読む。試料で確かめていない） |
+| `onedrive_items` | `last_hydration` | `od_HydrationData`の`lastHydrationTime`（秒として読む。試料で確かめていない） |
+| `onedrive_items` | `hydration_notification` | 古い版の`od_HydrationData`の`notificationTime`（秒として読む。試料で確かめていない） |
 | `shellbag_access` | `timestamp` | 値を持つキー（`key_path`）の最終書き込み時刻。そのキーの値（子の項目・`MRUListEx`）のいずれかが最後に書かれた時刻 |
 | `shellbag_access` | `subkey_last_write` | 項目のサブキー（`key_path\value_name`）の最終書き込み時刻。その項目の子が最後に書かれた時刻 |
 | `shellbag_access` | `created` | 項目が記録されたときの、フォルダ自身の作成時刻（FAT形式で2秒単位。イベントの時刻ではない） |
@@ -650,6 +659,9 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `source_file` |
 | `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
 | `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
+| `onedrive_items`         | `timestamp` `time_kind` `item_type` `account` `path` `name` `size` `file_status` `last_known_pin_state` `source_file` |
+| `onedrive_deletions`     | `timestamp` `deletion_table` `name` `path` `process` `notification_time` `source_file` |
+| `onedrive_logs`          | `timestamp` `code_file` `function` `params` `account` `source_file` |
 | `recentfilecache_entries` | `path` `entry_index` `source_file`                                                                                                              |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |
@@ -713,6 +725,9 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `action_type` `user` `logon_type` `run_level` `author` `task_name` |
 | `defender_log_entries`   | `entry_type` `log` `threat_name` `process` `path` `source_file` |
 | `powershell_history`     | `user` `shell_host` `source_file` `command` |
+| `onedrive_items`         | `time_kind` `item_type` `account` `file_status` `last_known_pin_state` `source_file` |
+| `onedrive_deletions`     | `deletion_table` `account` `process` `source_file` |
+| `onedrive_logs`          | `code_file` `function` `log_type` `account` `key_state` `source_file` |
 | `recentfilecache_entries` | `source_file` `path`                                                                                                                                  |
 | `binary_strings`          | `file`                                                                                                                                                |
 | `ual_client_access`      | `source_file` `time_kind` `year` `role_name` `tenant_id` `address` `authenticated_user_name` `client_name`                                             |
@@ -766,6 +781,9 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `...juntei.juntei.ScheduledTasksRunner`                 | `full`               | 絞り込みなし                                         |
 | `defender_log_entries`   | `...juntei.juntei.DefenderLogsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | `powershell_history`     | `...juntei.juntei.PowerShellHistoryRunner`              | `full`               | 絞り込みなし                                         |
+| `onedrive_items`         | `...onedrive.sync.OneDriveItemsRunner`                  | `full`               | 絞り込みなし                                         |
+| `onedrive_deletions`     | `...onedrive.sync.OneDriveDeletionsRunner`              | `full`               | 絞り込みなし                                         |
+| `onedrive_logs`          | `...onedrive.logs.OneDriveLogsRunner`                   | `full`               | 絞り込みなし                                         |
 | `recentfilecache_entries` | `...appcompat.recentfilecache.RecentFileCacheRunner`   | `full`               | 絞り込みなし                                         |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |

@@ -69,6 +69,7 @@ copied out of the image. `--profile` forces a profile, and `--path <glob>` colle
 | `scheduled_tasks_dir` | `/Windows/System32/Tasks/**` (optional)<br>`/Windows/Tasks/*.job` (optional) |
 | `defender_log_dir` | `/ProgramData/Microsoft/Windows Defender/Support/MPLog-*.log` (optional)<br>`/ProgramData/Microsoft/Windows Defender/Support/MPDetection-*.log` (optional) |
 | `powershell_history_dir` | `/Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional)<br>`/Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional)<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional) |
+| `onedrive_dir` | `/Users/{username}/AppData/Local/Microsoft/OneDrive/settings`<br>`/Users/{username}/AppData/Local/Microsoft/OneDrive/logs` |
 | `recentfilecache_dir` | `/Windows/AppCompat/Programs/RecentFileCache.bcf` (optional) |
 | `srum_dir` | `/Windows/System32/sru/*` |
 | `ual_dir` | `/Windows/System32/LogFiles/Sum/*` (optional) |
@@ -179,6 +180,9 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 | --- | --- | --- | --- | --- | --- |
 | `defender_log_entries` | Microsoft Defender MPLog and MPDetection: the kinds of entry Juntei knows, not every line | `defender_log_dir` | Juntei | Windows |  |
 | `lnk_access` | Shortcut (.lnk) files: target, times, volume and machine identifiers | `lnk_dir` | LECmd (EZ Tools) | Windows |  |
+| `onedrive_items` | OneDrive sync database: files and folders it lists | `onedrive_dir` | In-house | Windows |  |
+| `onedrive_deletions` | OneDrive SafeDelete.db: deletion records | `onedrive_dir` | In-house | Windows |  |
+| `onedrive_logs` | OneDrive activity logs (ODL), with names revealed where the key or map is present | `onedrive_dir` | In-house | Windows |  |
 | `recycle_bin_entries` | Recycle Bin $I files and INFO2: original path, size, deletion time | `recycle_bin_dir` | In-house | Windows |  |
 | `ual_client_access` | User Access Logging: clients with daily access counts | `ual_dir` | In-house | Windows |  |
 | `ual_role_access` | User Access Logging: role access rows | `ual_dir` | In-house | Windows |  |
@@ -256,6 +260,9 @@ parser of this repository; the others drive an external tool.
 | LECmd | Shortcut (.lnk) files | LECmd (EZ Tools) | `lnk_access` |
 | JLECmd | Jump Lists | JLECmd (EZ Tools) | `jumplist_access` |
 | Recycle Bin | Recycle Bin `$I` files and INFO2 | In-house | `recycle_bin_entries` |
+| OneDrive sync database | OneDrive: `SyncEngineDatabase.db` | In-house | `onedrive_items` |
+| OneDrive deletions | OneDrive: `SafeDelete.db` | In-house | `onedrive_deletions` |
+| OneDrive logs | OneDrive: activity logs | In-house | `onedrive_logs` |
 | AmcacheParser | Amcache.hve, through the AmcacheParser CSVs; the `_Databases_*` and `_OldFormat_*` CSVs stay in the raw output and are not normalized | AmcacheParser (EZ Tools) | `amcache_file_entries`, `amcache_driver_binaries`, `amcache_device_containers`, `amcache_driver_packages`, `amcache_device_pnps` |
 | SRUM | SRUDB.dat, with its transaction logs replayed | In-house | `srum_*` (12) |
 | UAL | User Access Logging databases of Windows Server, with their logs replayed | In-house | `ual_client_access`, `ual_role_access`, `ual_dns`, `ual_virtual_machines`, `ual_system_identity`, `ual_chained_databases` |
