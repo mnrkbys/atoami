@@ -292,6 +292,11 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/Templates/Normal.dotm"
       - "/Users/{username}/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM"
 
+  - artifact_type: bits_dir
+    # The BITS queue with the logs that keep earlier versions of its jobs (docs/design/10-normalized-schema.md 10.15).
+    optional_paths:
+      - "/ProgramData/Microsoft/Network/Downloader/*"
+
   - artifact_type: recentfilecache_dir
     optional_paths:
       - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # Windows 7まで

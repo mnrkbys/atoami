@@ -5502,3 +5502,52 @@ IDが欠けた行は、どの行とも結び付けず、パスの引き当てに
 ### 旧形式の`<UserCid>.dat`
 
 読まない。`SyncEngineDatabase.db`の無いフォルダーに`.dat`があれば`W_ONEDRIVE_DAT_NOT_READ`で名指しする（12章）。
+
+## 10.15 BITS（`bits_jobs`）
+
+BITSのジョブを`bits_dir`（`%ProgramData%\Microsoft\Network\Downloader`の一式）から自前で読む（ADR-0297）。値は記録のまま格納し、判定はしない。
+
+### 読むもの
+
+| ファイル                    | 版                 | 有効な行                                                                 | 残った領域からの復元 |
+| --------------------------- | ------------------ | ------------------------------------------------------------------------ | -------------------- |
+| `qmgr.db`                   | Windows 10以降     | ESEの`Jobs`・`Files`表の`Blob`。ジョブは`Files`の`Id`でファイルを挙げる | する                 |
+| `edb*.log`・`*.jrs`         | Windows 10以降     | なし                                                                     | する                 |
+| `qmgr0.dat`・`qmgr1.dat`    | Windows 8.1まで    | 先頭のジョブの一覧                                                       | する（一覧より後）   |
+
+- `qmgr.db`は、ダーティーなら作業用コピーにトランザクションログを再生して有効な行を読む（8章「ESEのトランザクションログの適用」と同じ`_ese/`）。再生できなければそのまま読み、`W_ESE_DATABASE_DIRTY`にする
+- 復元は、再生前の`qmgr.db`と各ログ・`.dat`のバイト列を直接調べる。ページやログのレコードの構造はたどらない。ESEで削除済みになった行も、ログにだけ残る版も、同じ方法で拾うためである
+- ジョブは、ジョブの区切りの目印（BITSの版ごとのGUID）の後ろから、型・優先度・状態が定義された値で、名前・説明・起動プログラム・引数・所有者の文字列と、ファイルの目印、時刻まで読めたものを拾う
+- 先頭が上書きされたジョブは、ファイルの目印の後ろの時刻が妥当なら、目印より前を後ろ向きに読めるところまで読む（所有者・引数・起動プログラム・説明・名前・型と状態とID）。読めない項目はnullにする
+- `qmgr.db`の系統では、ファイルの記録をファイルの目印の後ろからも拾い、挙げているジョブに付ける
+
+起動プログラムを設定したジョブの試料は無く、その値は人工の入力でだけ確かめる。Windows 7より前の版の`.dat`も試料が無い。
+
+### 行と列（パターンB）
+
+ジョブとそのファイルの組を1行にする。ファイルの無いジョブは、ファイルの列がnullの1行、どのジョブにも付かないファイルは、ジョブの列がnullの1行にする。
+
+親のカラム: `job_id`・`job_name`・`description`・`job_type`・`priority`・`state`・`owner_sid`・`notify_program`・`notify_arguments`・`notify_flags`・`error_count`・`transient_error_count`・`retry_delay`・`no_progress_timeout`・`file_count`・`file_id`・`url`・`local_path`・`temp_path`・`bytes_transferred`・`bytes_total`・`drive`・`volume`・`volume_serial`・`record_origin`・`source_file`・`source_offset`・`details`。
+
+- `job_type`・`priority`・`state`は`BG_JOB_TYPE`・`BG_JOB_PRIORITY`・`BG_JOB_STATE`の名前（小文字）にし、定義に無い値は数値の文字列にする
+- `record_origin`は`live`（`qmgr.db`の有効な行、`.dat`の一覧）か`recovered`（残った領域から）である。`recovered`のジョブは削除されたとは限らず、書き換え前の版のこともある
+- `source_offset`はファイル内の位置で、ESEの行から読んだ`live`はnullにする
+- 子の行の`time_kind`は`created`・`modified`・`transfer_completed`・`expiration`（ジョブ）と`remote_modified`（ファイル）。値の無い時刻は行にしない
+
+**版違いと重複。** ジョブとファイルの全項目（`record_origin`・`source_file`・`source_offset`を除く）が同じものは1行にまとめ、`details`の`copies`に件数を持つ。残すのは`live`、次に`qmgr.db`、次にログの順である。状態や時刻が違う版は別の行として残す。どれが最新かは判定しない。
+
+一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, job_id, file_id, url, local_path)`とする。
+
+### 警告
+
+- `W_BITS_FILE_UNREADABLE`: ファイルを読めない、または`qmgr.db`・`.dat`の構造が読めない
+- `W_BITS_RECORD_UNREADABLE`: 有効な行の`Blob`が目印で始まるのに読めない。空の`Blob`は警告せず、行にもしない
+- 読むファイルがあり、1つも読めなければ`E_PARSE_BITS_INVALID`
+
+### 抽出
+
+標準のプロファイルで`/ProgramData/Microsoft/Network/Downloader/*`を`bits_dir`に取り出す（`optional_paths`。15章）。
+
+### 形式の出典
+
+形式の知識は[Sootmark/bits](https://github.com/Sootmark/bits)（MITかApache-2.0）による。コードは移植せず、同じ目印と並びを読む。`THIRD_PARTY_NOTICES.md`に出典を載せる。
