@@ -912,7 +912,7 @@ BitLocker等で保護されていたボリュームを解除して抽出する�
 | `W_EXTRACT_EMPTY_SHORT_NAME`      | warning | 名前が8.3形式の短い名前の形で、中身が空のファイルをスキップ（15.4） |
 | `E_COLLECTION_LAYOUT_UNKNOWN`     | error   | 収集フォルダーが、どの収集レイアウトにも合わないか、2つ以上に合う（15.13） |
 | `E_COLLECTION_UNSAFE_ENTRY`       | error   | 収集フォルダーの中に、リンク、または大文字小文字だけが違う名前がある（15.13） |
-| `E_EXTRACT_LAYOUT_CHANGED`        | error   | 収集レイアウトの指紋が記録と違うのに、範囲を絞るかアドホックの抽出をした（15.13） |
+| `E_EXTRACT_LAYOUT_CHANGED`        | error   | 収集レイアウトの指紋が記録と違うのに、抽出した（15.13） |
 | `W_EXTRACT_NOT_COLLECTED`         | warning | 対象が収集物に無い。端末に無いことは意味しない（15.13）      |
 | `W_EXTRACT_COLLECTION_INCOMPLETE` | warning | 記録が取得の失敗を示すか記録と実物が合わないファイル、取り込まないフォルダーがある（15.13） |
 | `W_EXTRACT_COLLECTOR_HASH_MISMATCH` | warning | 収集の記録のハッシュと合わない（15.13）                    |
@@ -955,6 +955,7 @@ detect:
   require_paths:
     - "Kumade/Run.json"
     - "Kumade/Manifest.jsonl"
+    - "Kumade/Plan.json"
 volumes:
   drive_letter_folders: true # a top-level folder named with one letter is that drive
   other_folder_patterns: ["Volume-*"] # volumes that had no drive letter
@@ -963,6 +964,7 @@ records: kumade # reader of the collector's own records
 
 - 記録の読み手（`records`）は、コードが持つ名前の中から選ぶ。記録の形と、出力のファイル名の付け方はツールごとに違うため、宣言では表さない
 - 同梱するレイアウトは`kumade`だけである。実物で形を確かめていないツールの定義は入れない
+- `add-artifact`と`replace-artifact`は、記録の読み手が必要とする記録が読めることも確かめる。壊れている、版が違う、必要な項目（`Manifest.jsonl`の`ObservationId`・`RelativeOutputPath`、`Plan.json`の`Files[]`の`Id`・`SourceId`・`RelativePath`）が無い場合は`E_COLLECTION_LAYOUT_UNKNOWN`で拒否し、理由をメッセージに書く。個々のファイルに対応する行が無いことは、拒否ではなく下記の警告である
 - どのレイアウトにも合わないフォルダーと、2つ以上に合うフォルダーは、`add-artifact`で`E_COLLECTION_LAYOUT_UNKNOWN`で拒否する。記録の無い「ドライブ文字のフォルダーだけ」のフォルダーも拒否する
 
 ### 元のパスの対応
@@ -1006,8 +1008,8 @@ records: kumade # reader of the collector's own records
 
 収集レイアウトは、元のパスの解釈を決める。マニフェストは`collection.layout`に名前と指紋を持つ。指紋は、レイアウトのYAMLの`sha256`と、記録の読み手がコードで持つ版の番号から作る。
 
-- 指紋は冪等性の判定（15.10節）に加える。違えばno-opにせず、プロファイルが変わった場合と同じに抽出し直す（記録済みの`sha256`との照合は15.9節のとおり）
-- 指紋が記録と違うときは、`--partition`の抽出とアドホック抽出を`E_EXTRACT_LAYOUT_CHANGED`で拒否する。範囲外のボリュームや以前の出力に、古い解釈が残るためである。範囲を絞らない`extract`でやり直す
+- 指紋が記録と違うときは、範囲や`--path`の指定、`--force`にかかわらず、`extract`を`E_EXTRACT_LAYOUT_CHANGED`で拒否する。古い解釈で取り出したファイルと記録を、新しい指紋の下に持ち越さないためである。抽出済みの出力は読める。撤回（`--drop-path`・`--drop-adhoc`）と`prune-extracted`は、通常どおり`--confirm`を要し、指紋を変えない
+- 新しいレイアウトで取り出すには、`collection_dir`を`delete-artifact --confirm`で削除し（派生も消える。4.8節）、`add-artifact`で登録し直して`extract`する
 
 ### 完全性と収集の記録
 
