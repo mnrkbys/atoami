@@ -545,11 +545,11 @@ def test_an_artifact_containing_a_link_is_verified_whole_and_a_repointed_link_is
 def test_a_failed_rescan_for_the_table_does_not_fail_add_or_replace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from atoami.cli import artifact_commands, main  # noqa: PLC0415
 
-    def broken(_path: Path) -> list[object]:
+    def broken(_path: Path, _artifact_type: str) -> list[object]:
         message = "disk went away"
         raise FileNotFoundError(message)
 
-    monkeypatch.setattr(artifact_commands, "scan_tree", broken)
+    monkeypatch.setattr(artifact_commands, "scan_artifact_tree", broken)
     case_dir, base = _cli_case(tmp_path, write_files(tmp_path / "first", FILES))  # add-artifact returned 0
     assert [artifact.artifact_id for artifact in _entry_list(case_dir)] == [ARTIFACT]
     assert not _table_file(case_dir).exists()
