@@ -5427,7 +5427,7 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 
 **実行の時刻は無い。** `timestamp`・`timestamp_unix_ms`は常にnullである。Junteiが出すファイルの更新時刻と大きさは格納しない（抽出したファイルの更新時刻は抽出の時刻であり、実行の時刻でもない）。
 
-利用者は`user`と`source_file`で分かる。MCPの利用者の相関には、ほかの型と同じく`user_map`を使う。`user_map`が無いパス（`systemprofile`・`ServiceProfiles`の履歴、`user_map`を付けずに登録した収集物）の行は、`user_map`では対応せず、`user`と`source_file`を読む。
+利用者を知る手がかりは、各行の`user`と`source_file`である。`user`はプロファイルのパスから推定した値で、確かめた本人確認の結果ではない。`user_map`はほかの型と同じく`case.yaml`のメタデータにとどまり、MCPの相関には使わない（`docs/mcp/05-open-issues.md`）。
 
 ### 確かめていない形式
 
