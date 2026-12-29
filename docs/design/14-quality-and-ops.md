@@ -119,6 +119,7 @@ MCP-001でサイズ増が運用上許容できない規模になる場合は、`
 | `E_PARSE_SHELLBAG_HIVE_INVALID`            | `PARSE`   | `shellbag_access`の入力のハイブがすべて開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.5節「shellbag_access」）                                                 |
 | `E_PARSE_RECYCLE_BIN_INVALID`              | `PARSE`   | `recycle_bin_dir`の管理ファイル（`$I`・`INFO2`）が1件も行にならない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.5節「recycle_bin_entries」）                         |
 | `E_PARSE_ONEDRIVE_INVALID`                 | `PARSE`   | `onedrive_dir`の対象のファイルがあるのに1つも読めない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.14節） |
+| `E_PARSE_BITS_INVALID` | `PARSE` | `bits_dir`の対象のファイルがあるのに1つも読めない。理由は内容にあり、再実行しても同じ |
 | `E_PARSE_RECENTFILECACHE_INVALID`          | `PARSE`   | `recentfilecache_dir`の`.bcf`が1件も読めない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.4節「recentfilecache_entries」）                                            |
 | `E_PARSE_SRUM_DATABASE_INVALID`            | `PARSE`   | `srum_dir`の`SRUDB.dat`が1件もESEのデータベースとして開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.8節「入力とデータベースの状態」）                       |
 | `E_PARSE_UAL_DATABASE_INVALID`             | `PARSE`   | `ual_dir`の`.mdb`が1件もESEのデータベースとして開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.9節「UAL系の共通事項」）                                    |
@@ -1938,6 +1939,10 @@ VOL-020以外はCIで実行する。VOL-010は固定しているVolatilityの環
 | ODR-005  | ODLの版2・3、gzip（複数のメンバー）、同じフォルダーの鍵、他のフォルダーの対応表、ASCII以外の文字、1バイトの文字列、末尾の改行 | すべての記録が行になり、戻した行は`params_raw`を持つ。文字列は元の値のまま。鍵は行に出ない |
 | ODR-006  | 途中で切れた記録とgzip、ODLでないファイル、壊れた鍵 | 読めた分を格納し、警告を記録する |
 | ODR-007  | ログもデータベースも無い入力 | 3つとも0件で`completed` |
+| BIT-001  | `qmgr.db`の有効な行と、その削除済みの版、ログにだけある版 | 有効な行は`live`、ほかは`recovered`。同じ内容は1行で`copies`を持ち、違う版は別の行 |
+| BIT-002  | 同じ`file_id`の版が2つあるジョブ | 版が1つに決まらなければ結ばず、ファイルの版は別の行 |
+| BIT-003  | `.dat`の一覧のジョブ、空き領域のジョブ、先頭を上書きされたジョブ、未確定のサイズ | 読める項目だけを持ち、未確定のサイズはnull |
+| BIT-004  | 途中で切れたファイル、壊れた長さ、ESEでない`qmgr.db`、読めない`Blob` | 落ちず、警告を記録する |
 | EXT-DIR-001 | 抽出プロファイルの`{dir}`: `/$Recycle.Bin/{dir}/$I*`に2つのSIDのディレクトリと同じ名前の`$I`、`{dir}`を2つ置いたパターン、`per_user_paths`に置いた`{dir}` | 出力は`<SID>/$I…`で、同じ名前の`$I`も衝突しない。`user_map`に加わらない。`{dir}`が2つのパターンと`per_user_paths`の`{dir}`は`E_EXTRACT_PROFILE_INVALID` |
 | SHB-040  | 参照ホストのハイブ（リポジトリ外）での受け入れ | 手元の確認で、Windows 10の`UsrClass.dat`（ログあり）がSBECmd 2026.5.0と同じ301行になり、ファイル項目の`mft_entry`・`mft_sequence`・作成・更新・アクセス時刻がSBECmdのCSVと一致する。`path`の違いはGUIDの表記等の件数と例を実装の報告に記す（CIの対象外） |
 

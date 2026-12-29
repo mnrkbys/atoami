@@ -125,6 +125,12 @@ formats readable.
 - Chromium, V8 and LevelDB (BSD-3-Clause): session files, page state,
   IndexedDB, sync data, HTTP cache and LevelDB formats.
 - Mozilla Firefox (MPL-2.0): structured clone and IndexedDB formats.
+- Sootmark/bits (MIT License or Apache-2.0,
+  <https://github.com/Sootmark/bits>): the record layout and the markers of the
+  BITS queue files and database used in `atoami/runners/bits/`.
+- KotlaAvinash/qmgr_bits_parser (MIT License,
+  <https://github.com/KotlaAvinash/qmgr_bits_parser>): the job records that hold
+  errors and no transient error count.
 - Volatility 3 and MemProcFS: the plugin names and CSV column names recorded in
   the capability catalogs. Neither tool is included.
 

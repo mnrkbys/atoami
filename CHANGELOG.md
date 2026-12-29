@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- BITS jobs: `bits_jobs` reads `qmgr.db` (with its logs) and `qmgr0.dat`/`qmgr1.dat` from the new artifact
+  type `bits_dir`, with the jobs recovered from the raw bytes beside the live ones
+  ([ADR-0297](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0297-read-bits-queues-with-an-own-parser.md)).
+  Extract a disk image again to add them to an existing case.
 - The default Windows extraction profile now takes the files that persistence uses outside the registry
   (startup folders, PowerShell profiles, Windows Terminal settings, Group Policy scripts, Office startup
   files) into `file_collection`

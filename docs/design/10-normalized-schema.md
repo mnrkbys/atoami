@@ -5560,4 +5560,8 @@ IDを確かめられないファイルは結ばず、ジョブの列がnullの�
 
 ### 形式の出典
 
-形式の知識は[Sootmark/bits](https://github.com/Sootmark/bits)（MITかApache-2.0）による。コードは移植せず、同じ目印と並びを読む。`THIRD_PARTY_NOTICES.md`に出典を載せる。
+`.dat`のキューの目印は16バイト目にあり、Windows Server 2012 R2の試料では24バイト目にある。両方を読む。
+
+エラーを持つジョブの記録には一時エラー回数を持たない形があり、作成時刻が妥当になる並びで読む（持たないときは`transient_error_count`がnull）。
+
+形式の知識は[Sootmark/bits](https://github.com/Sootmark/bits)（MITかApache-2.0）と、エラーを持つジョブの並びについて[KotlaAvinash/qmgr_bits_parser](https://github.com/KotlaAvinash/qmgr_bits_parser)（MIT）による。コードは移植せず、同じ目印と並びを読む。`THIRD_PARTY_NOTICES.md`に出典を載せる。
