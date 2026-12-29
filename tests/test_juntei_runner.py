@@ -17,7 +17,7 @@ import pytest
 from atoami.mcp.query_profile import field_types
 from atoami.runners.base import RunContext
 from atoami.runners.juntei import juntei
-from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner
+from atoami.runners.juntei.juntei import ActivityTimelineRunner, DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner, SearchIndexRunner
 from atoami.vocabulary import ArtifactType
 
 
@@ -180,6 +180,54 @@ def test_exit_1_is_no_record_only_with_the_tools_message(tmp_path: Path, monkeyp
     printed[0] = "The directory does not exist\n"
     with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
         _run(tmp_path, DefenderLogsRunner(), context, artifact)
+
+
+def _says(monkeypatch: pytest.MonkeyPatch, stdout: str, records: list[dict[str, Any]], runner: type, returncode: int = 0) -> None:
+    records = [dict.fromkeys(runner.fields) | {"Problems": []} | record for record in records]
+
+    def run_tool(command: list[str], *, tool_name: str, accepted_exit_codes: tuple[int, ...]) -> subprocess.CompletedProcess[str]:
+        assert (tool_name, accepted_exit_codes) == ("juntei", (0, 1))
+        Path(command[command.index("-o") + 1]).write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+        return subprocess.CompletedProcess(command, returncode, stdout, "")
+
+    monkeypatch.setattr(juntei, "run_tool", run_tool)
+
+
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ("Windows.edb: dirty shutdown: changes still only in the transaction log files are missing", "W_ESE_DATABASE_DIRTY"),
+        ("Windows.edb: log replay refused: a page does not match", "W_ESE_DATABASE_DIRTY"),
+        ("Windows.edb-wal: missing. This database uses WAL mode.", "W_JUNTEI_DATABASE_INCOMPLETE"),
+        ("Windows.edb-wal: ignored 3 of 9 frames", "W_JUNTEI_DATABASE_INCOMPLETE"),
+        ("Windows.edb: WAL ignored: magic number 0x1", "W_JUNTEI_DATABASE_INCOMPLETE"),
+        ("Windows.edb: no gatherer database (Windows-gather.db) beside it", "W_JUNTEI_DATABASE_INCOMPLETE"),
+    ],
+)
+def test_what_juntei_says_about_a_database_becomes_a_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str, code: str) -> None:
+    _says(monkeypatch, f"Parsing\n{line}\n", [{"SourceFile": "Windows.edb", "DocumentID": 1, "IsFolder": False}], SearchIndexRunner)
+    context = _context(tmp_path, ArtifactType.WINDOWS_SEARCH_DIR, "search_index_items")
+
+    rows = _run(tmp_path, SearchIndexRunner(), context, _files(tmp_path, "Windows.edb"))
+
+    assert [(row["document_id"], row["is_folder"]) for row in rows] == [(1, False)]
+    assert [warning.split(":")[0] for warning in context.warnings] == [code]
+
+
+def test_reading_none_of_the_timeline_databases_fails_and_one_of_them_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    refused = "Not read as a Windows Timeline database: a/ActivitiesCache.db: not an SQLite database\n"
+    _says(monkeypatch, refused, [], ActivityTimelineRunner, returncode=1)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
+        _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db"))
+
+    record = {"SourceFile": "b/ActivitiesCache.db", "ID": "g", "StartTime": "2026-01-02T03:04:05Z", "ExpirationTime": "2026-02-01T00:00:00Z"}
+    _says(monkeypatch, refused, [record], ActivityTimelineRunner)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+    rows = _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "b/ActivitiesCache.db"))
+
+    assert [(row["time_kind"], row["activity_id"]) for row in rows] == [("start_time", "g"), ("expiration_time", "g")]
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_DATABASE_UNREADABLE"]
 
 
 def test_task_flags_are_stored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

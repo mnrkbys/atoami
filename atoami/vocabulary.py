@@ -97,6 +97,10 @@ class ArtifactType(StrEnum):
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
     POWERSHELL_HISTORY_DIR = "powershell_history_dir"
+    WINDOWS_SEARCH_DIR = "windows_search_dir"
+    ACTIVITY_TIMELINE_DIR = "activity_timeline_dir"
+    CRYPTNET_URL_CACHE_DIR = "cryptnet_url_cache_dir"
+    WEB_LOG_DIR = "web_log_dir"
     # SRUDB.dat with its transaction logs (docs/design/03 §3.1.8), read in-house (ADR-0071).
     SRUM_DIR = "srum_dir"
     # The Sum directory of Windows Server (UAL): year databases, SystemIdentity.mdb and their logs (docs/design/03 §3.1.9).
@@ -207,6 +211,10 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("ONEDRIVE_DELETIONS", "onedrive_deletions"),
         ("ONEDRIVE_LOGS", "onedrive_logs"),
         ("BITS_JOBS", "bits_jobs"),
+        ("SEARCH_INDEX_ITEMS", "search_index_items"),
+        ("ACTIVITY_TIMELINE", "activity_timeline"),
+        ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),
+        ("WEB_ACCESS_LOGS", "web_access_logs"),
         ("FILE_TIMELINE", "file_timeline"),
         ("MFT_ENTRIES", "mft_entries"),
         ("USN_JOURNAL", "usn_journal"),

@@ -737,6 +737,34 @@ capabilities:
         os: [windows]
         enabled: true
 
+  search_index_items:
+    artifact_types: [windows_search_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.SearchIndexRunner
+        os: [windows]
+        enabled: true
+
+  activity_timeline:
+    artifact_types: [activity_timeline_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.ActivityTimelineRunner
+        os: [windows]
+        enabled: true
+
+  cryptnet_url_cache:
+    artifact_types: [cryptnet_url_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.CryptnetUrlCacheRunner
+        os: [windows]
+        enabled: true
+
+  web_access_logs:
+    artifact_types: [web_log_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.WebAccessLogsRunner
+        os: [windows]
+        enabled: true
+
   recentfilecache_entries:
     artifact_types: [recentfilecache_dir]
     runners:

@@ -7,6 +7,7 @@ Skipped where the tool is not installed. A new version that renames or drops a f
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ import pytest
 import yaml
 
 from atoami.runners.base import RunContext
-from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner
+from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner, WebAccessLogsRunner
 from atoami.vocabulary import ArtifactType
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -96,3 +97,51 @@ def test_a_log_without_a_supported_entry(tmp_path: Path) -> None:
     DefenderLogsRunner().run(context=context, tool_path=_TOOL, artifact_path=artifact)
 
     assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_NO_RECORDS"]
+
+
+_IIS = "#Software: Microsoft Internet Information Services 10.0\n#Fields: date time c-ip cs-method cs-uri-stem sc-status\n"
+_REQUEST = "2026-01-02 03:04:05 192.0.2.1 GET /a 200\n"
+
+
+def test_web_logs_plain_and_compressed_and_the_lines_left_out(tmp_path: Path) -> None:
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    (artifact / "u_ex1.log").write_text(_IIS + _REQUEST, encoding="utf-8")
+    (artifact / "u_ex1.log.gz").write_bytes(gzip.compress((_IIS + _REQUEST.replace("/a", "/b")).encode()))
+    (artifact / "u_ex2.log").write_text("before the header\n" + _IIS + _REQUEST, encoding="utf-8")
+    (artifact / "u_ex3.log").write_text(_IIS + _REQUEST, encoding="utf-16")
+    (artifact / "u_ex4.log.gz").write_bytes(b"not gzip")
+    context = RunContext(
+        host_id="host-1", artifact_id="a-001", artifact_type=ArtifactType.WEB_LOG_DIR, capability="web_access_logs", output_dir=tmp_path / "out"
+    )
+    runner = WebAccessLogsRunner()
+
+    db_path = runner.run(context=context, tool_path=_TOOL, artifact_path=artifact)
+    runner.export_db_to_json(db_path=db_path, json_path=tmp_path / "rows.json", capability="web_access_logs")
+    rows = json.loads((tmp_path / "rows.json").read_text(encoding="utf-8"))
+
+    assert sorted((row["source_file"], row["uri_stem"], row["status"], row["timestamp"]) for row in rows) == [
+        ("u_ex1.log", "/a", 200, "2026-01-02T03:04:05.000000Z"),
+        ("u_ex1.log.gz", "/b", 200, "2026-01-02T03:04:05.000000Z"),
+        ("u_ex2.log", "/a", 200, "2026-01-02T03:04:05.000000Z"),
+    ]
+    codes = sorted({warning.split(":")[0] for warning in context.warnings})
+    assert codes == ["W_JUNTEI_NO_RECORDS", "W_WEB_LOG_ROWS_SKIPPED", "W_WEB_LOG_UNREADABLE"]
+    assert not (context.output_dir / "raw" / "juntei" / "_tmp").exists()
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "dirty shutdown",
+        "log replay refused",
+        "Not read as a",
+        "WAL ignored",
+        "no gatherer database",
+        "This database uses WAL mode",
+        "from the first checksum or salt mismatch",
+    ],
+)
+def test_the_wording_the_runners_read_is_still_in_the_tool(wording: str) -> None:
+    # A damaged ESE index cannot be written here, so the notices are looked for in the program itself.
+    assert wording.encode() in _TOOL.read_bytes()

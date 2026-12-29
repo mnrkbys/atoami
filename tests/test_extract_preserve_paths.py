@@ -108,6 +108,10 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
         "scheduled_tasks_dir",
         "defender_log_dir",
         "powershell_history_dir",
+        "windows_search_dir",
+        "activity_timeline_dir",
+        "cryptnet_url_cache_dir",
+        "web_log_dir",
         "file_collection",
     ]
 

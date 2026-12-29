@@ -26,6 +26,10 @@ class ArtifactType(StrEnum):
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
     POWERSHELL_HISTORY_DIR = "powershell_history_dir"  # PSReadLineの履歴（3.1.15節）
+    WINDOWS_SEARCH_DIR = "windows_search_dir"  # Windows Searchの索引（3.1.15節）
+    ACTIVITY_TIMELINE_DIR = "activity_timeline_dir"  # ActivitiesCache.db
+    CRYPTNET_URL_CACHE_DIR = "cryptnet_url_cache_dir"
+    WEB_LOG_DIR = "web_log_dir"  # IIS・HTTPERRのログ
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
     FILE_COLLECTION = "file_collection"  # Runnerを持たない任意ファイル群（参照専用。6章・docs/mcp/06-evidence-access.md）
@@ -388,6 +392,10 @@ class Capability(StrEnum):
     ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
+    SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
+    ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
+    CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
+    WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

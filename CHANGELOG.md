@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- Juntei also reads the Windows Search index (`search_index_items`), the Windows Timeline (`activity_timeline`), the CryptoAPI
+  URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
+  ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).
+  Parts of a database or log that could not be read are task warnings. IIS W3C logs are checked against hand-written lines only.
 - The output folder of a collection tool can be registered as `collection_dir` and extracted with
   the same profiles as a disk image
   ([ADR-0292](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0292-extract-from-a-collection-folder.md)).
@@ -93,6 +97,7 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.
 - The ad-hoc `evtx_dump.records` tool can now count the records of an exported event log
   (for example one written by `wevtutil epl`). It reported `records.reliable: false`
   (`record_id_unattributed`) because it matched `EventRecordID`, rather than the number in

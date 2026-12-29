@@ -7,8 +7,12 @@ The tool's values are stored as they are. A time gets a ``timestamp`` only when 
 
 from __future__ import annotations
 
+import codecs
+import gzip
 import json
 import re
+import shutil
+import zlib
 from collections import Counter
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -61,6 +65,8 @@ class _JunteiParser:
     renamed: ClassVar[dict[str, str]] = {}
     #: The fields Juntei 1.5.1 writes on every record. A missing one fails the task; another one is kept and warned about.
     fields: ClassVar[frozenset[str]]
+    #: Fields among them that only some kinds of record carry.
+    optional: ClassVar[frozenset[str]] = frozenset()
     #: What Juntei prints when it read its input files and none of them held a record. It then exits 1 and writes no file.
     nothing_message: ClassVar[str | None] = None
 
@@ -72,27 +78,27 @@ class _JunteiParser:
         """Run Juntei over ``artifact_path`` and yield its records with snake_case names and ``row_index``."""
         require_tool(tool_path, "juntei")
         require_input_dir(artifact_path, self.label)
-        output = self.raw_dir(context, "juntei") / f"{self.subcommand}.jsonl"  # type: ignore[attr-defined]
-        output.unlink(missing_ok=True)
         inputs = {path.relative_to(artifact_path).as_posix() for path in artifact_path.rglob("*") if path.is_file() and self.is_input(path)}
         # With nothing to read Juntei exits 1 and writes no file, which is not a failure of this task.
         if not inputs:
             return
-        if not self._launch(context, tool_path=tool_path, artifact_path=artifact_path, output=output, inputs=inputs):
+        outputs = self._outputs(context, tool_path=tool_path, artifact_path=artifact_path, inputs=inputs)
+        if outputs is None:
             return
 
         row_indexes: Counter[str] = Counter()
         problems: list[tuple[str, str]] = []
         invalid_lines: list[int] = []
         unknown: Counter[str] = Counter()
-        for source in iter_json_objects_from_file(output, invalid_lines=invalid_lines, objects_only=True):
-            if missing_fields := sorted(self.fields - source.keys()):
+        records = ((o, r) for o in outputs for r in iter_json_objects_from_file(o, invalid_lines=invalid_lines, objects_only=True))
+        for output, source in records:
+            if missing_fields := sorted(self.fields - self.optional - source.keys()):
                 msg = f"E_TOOL_OUTPUT_INVALID: juntei wrote a record without {', '.join(missing_fields)}: {output}"
                 raise RuntimeError(msg)
             unknown.update(source.keys() - self.fields)
             record = {self.renamed.get(key, _column(key)): value for key, value in source.items() if key in self.fields}
             record["unknown_fields"] = {key: value for key, value in source.items() if key not in self.fields}
-            source_file = str(record.get("source_file") or "").replace("\\", "/")
+            source_file = self._source_name_of(str(record.get("source_file") or "").replace("\\", "/"))
             record["source_file"] = source_file
             if record.get("problems"):
                 problems.append((source_file, str(record["problems"][0])))
@@ -102,7 +108,7 @@ class _JunteiParser:
             yield record
 
         if invalid_lines:
-            msg = f"E_TOOL_OUTPUT_INVALID: juntei wrote {len(invalid_lines)} lines that are not JSON, first at line {invalid_lines[0]}: {output}"
+            msg = f"E_TOOL_OUTPUT_INVALID: juntei wrote {len(invalid_lines)} lines that are not JSON, first at line {invalid_lines[0]}: {outputs[0].parent}"
             raise RuntimeError(msg)
         if problems:
             first, reason = problems[0]
@@ -112,10 +118,25 @@ class _JunteiParser:
             context.warnings.append(
                 self._warning(W_UNKNOWN_FIELDS, context, reason="Juntei wrote a field this runner does not know", count=len(names), first=names[0])
             )
+        self._check_coverage(context, artifact_path=artifact_path, inputs=inputs, row_counts=row_indexes)
         if missing := sorted(inputs - row_indexes.keys()):
             context.warnings.append(
                 self._warning(W_NO_RECORDS, context, reason="Juntei wrote no record for a file", count=len(missing), first=missing[0])
             )
+
+    def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path] | None:
+        """Run Juntei and return the JSON Lines files it wrote; None when there is nothing to read in them."""
+        output = self.raw_dir(context, "juntei") / f"{self.subcommand}.jsonl"  # type: ignore[attr-defined]
+        output.unlink(missing_ok=True)
+        launched = self._launch(context, tool_path=tool_path, artifact_path=artifact_path, output=output, inputs=inputs)
+        return [output] if launched else None
+
+    def _source_name_of(self, source_file: str) -> str:
+        """The artifact's own name for the file Juntei calls ``source_file``."""
+        return source_file
+
+    def _check_coverage(self, context: RunContext, *, artifact_path: Path, inputs: set[str], row_counts: Counter[str]) -> None:
+        """Warn about what Juntei left out without saying so; nothing for the parsers that report it themselves."""
 
     def _launch(self, context: RunContext, *, tool_path: Path, artifact_path: Path, output: Path, inputs: set[str]) -> bool:
         """Run Juntei; False when it says the inputs hold no record, which is warned about here."""
@@ -370,3 +391,590 @@ class PowerShellHistoryRunner(_FlatJunteiRunner):
     @staticmethod
     def is_input(path: Path) -> bool:
         return path.name.lower().endswith("_history.txt")
+
+
+# Windows Search, Timeline, CryptnetUrlCache and IIS/HTTPERR logs (design 10.16). Juntei ends with 0 after reading only part of a
+# database or of a log, and says so on its standard output or not at all: the runners turn what it says into warnings and count the
+# lines of a log themselves.
+
+W_DATABASE_INCOMPLETE = "W_JUNTEI_DATABASE_INCOMPLETE"
+W_DATABASE_UNREADABLE = "W_JUNTEI_DATABASE_UNREADABLE"
+W_ESE_DIRTY = "W_ESE_DATABASE_DIRTY"
+W_LOG_UNREADABLE = "W_WEB_LOG_UNREADABLE"
+W_LOG_ROWS_SKIPPED = "W_WEB_LOG_ROWS_SKIPPED"
+
+#: The largest file a compressed log rotation may expand to.
+MAX_EXPANDED_LOG_BYTES = 4 * 1024**3
+_COPY_CHUNK_BYTES = 1024 * 1024
+
+# The wording of Juntei 1.5.1; tests/test_juntei_real_tool.py fails when a new version words it differently.
+_NOT_READ = re.compile(r"^Not read as an? .+?: (?P<file>[^:]+): (?P<reason>.+)$")
+_DATABASE_NOTICES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (W_ESE_DIRTY, re.compile(r"^(?P<file>[^:]+): (?P<reason>(?:dirty shutdown|log replay refused).*)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(r"^(?P<file>[^:]+)-wal: (?P<reason>(?:missing|ignored).*)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(r"^(?P<file>[^:]+): (?P<reason>(?:WAL ignored|no gatherer database).*)$")),
+)
+
+
+class _DatabaseRunner(_JunteiParser, ChildTableRunner):
+    """One parent row per record and one child per time; the fields that are not columns go to ``details``."""
+
+    tool_version_args = ("--version",)
+    columns: ClassVar[tuple[str, ...]]
+    time_kinds: ClassVar[tuple[str, ...]]
+
+    def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
+        records = self._records(context, tool_path=tool_path, artifact_path=artifact_path)
+        return self._merge_and_export(context=context, incoming=(self._row(context, record) for record in records))
+
+    def _row(self, context: RunContext, record: dict[str, Any]) -> dict[str, Any]:
+        row = self._common(context)
+        row.update({column: _value(record.get(column)) for column in self.columns})
+        row["details"] = json.dumps(
+            {
+                **{k: v for k, v in record.items() if k not in (*self.columns, "unknown_fields") and v not in (None, "", [], {})},
+                **record["unknown_fields"],
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        row["events"] = [(None, instant[0], kind) for kind in self.time_kinds if (instant := _utc(record.get(kind)))]
+        return row
+
+    def _run_database(self, context: RunContext, *, tool_path: Path, artifact_path: Path, command: str, output: Path) -> list[str]:
+        """Run one ``parse-*`` command, warn about what it says it could not read, and return the files it did not read."""
+        output.unlink(missing_ok=True)
+        completed = run_tool(
+            [str(tool_path), command, self.subcommand, "-d", str(artifact_path), "-t", "jsonl", "-o", str(output), "-C", "-q", "-K"],
+            tool_name="juntei",
+            accepted_exit_codes=(0, 1),
+        )
+        unreadable: dict[str, str] = {}
+        notices: dict[str, dict[str, str]] = {}
+        for line in completed.stdout.splitlines():
+            if match := _NOT_READ.match(line):
+                unreadable[match["file"]] = match["reason"]
+                continue
+            for code, pattern in _DATABASE_NOTICES:
+                if match := pattern.match(line):
+                    notices.setdefault(code, {}).setdefault(match["file"], match["reason"])
+                    break
+        # Exit 1 is also how Juntei reports a missing folder: only "not read" lines make it an answer about the files.
+        if completed.returncode and not unreadable:
+            msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
+            raise RuntimeError(msg)
+        if not completed.returncode:
+            require_tool_output(output, "juntei")
+        if unreadable:
+            notices[W_DATABASE_UNREADABLE] = unreadable
+        for code, files in notices.items():
+            first = min(files)
+            context.warnings.append(self._warning(code, context, reason=files[first], count=len(files), first=first))
+        return sorted(unreadable)
+
+    def _require_one_read(self, inputs: set[str], unreadable: list[str]) -> None:
+        if inputs <= set(unreadable):
+            msg = f"E_TOOL_EXEC_FAILED: juntei read none of the {self.label} databases: {', '.join(unreadable)[:500]}"
+            raise RuntimeError(msg)
+
+
+SEARCH_COLUMNS = (
+    "document_id",
+    "in_tables",
+    "item_path",
+    "item_url",
+    "name",
+    "item_type",
+    "kind",
+    "store",
+    "is_folder",
+    "is_deleted",
+    "size",
+    "file_owner",
+    "comp_name",
+    "title",
+    "author",
+    "auto_summary",
+    "target_url",
+    "activity_app",
+    "activity_text",
+    "activity_content_uri",
+    "user",
+    "problems",
+    "source_file",
+    "row_index",
+)
+
+
+class SearchIndexRunner(_DatabaseRunner):
+    """``windows_search_dir`` -> search_index_items: ``Windows.edb`` and the SQLite pair of Windows 11 22H2 and later."""
+
+    supported_artifact_types = (ArtifactType.WINDOWS_SEARCH_DIR,)
+    merge_operation = "juntei windows search merge"
+    subcommand = "windows-search"
+    label = "windows_search_dir"
+    fields = frozenset(
+        {
+            "DocumentID",
+            "InTables",
+            "ItemPath",
+            "ItemURL",
+            "GatherPath",
+            "Name",
+            "ItemType",
+            "ItemTypeText",
+            "Kind",
+            "MimeType",
+            "Store",
+            "IsFolder",
+            "IsDeleted",
+            "DeletedCount",
+            "Size",
+            "FileAttributes",
+            "FileOwner",
+            "DateCreated",
+            "DateModified",
+            "DateAccessed",
+            "ItemDate",
+            "GatherTime",
+            "GatherLastModified",
+            "Title",
+            "Author",
+            "AutoSummary",
+            "CompName",
+            "TargetURL",
+            "DateVisited",
+            "ActivityApp",
+            "ActivityText",
+            "ActivityContentURI",
+            "ActivityStartTime",
+            "ActivityEndTime",
+            "User",
+            "UserSource",
+            "ScopeID",
+            "SDID",
+            "CrawlNumber",
+            "GatherFlags",
+            "Priority",
+            "PropertyCount",
+            "Properties",
+            "Gather",
+            "SourceFile",
+            "Problems",
+        }
+    )
+    columns = SEARCH_COLUMNS
+    time_kinds = (
+        "date_created",
+        "date_modified",
+        "date_accessed",
+        "item_date",
+        "gather_time",
+        "gather_last_modified",
+        "date_visited",
+        "activity_start_time",
+        "activity_end_time",
+    )
+
+    @staticmethod
+    def is_input(path: Path) -> bool:
+        name = path.name.lower()
+        if name == "windows-gather.db":
+            # Read with Windows.db beside it, whose name the rows then carry.
+            return not any(sibling.name.lower() == "windows.db" for sibling in path.parent.iterdir())
+        return name in {"windows.edb", "windows.db"}
+
+    def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path]:
+        outputs: list[Path] = []
+        unreadable: list[str] = []
+        ese = {name for name in inputs if name.lower().endswith(".edb")}
+        for command, files in (("parse-ese", ese), ("parse-sqlite", inputs - ese)):
+            if not files:
+                continue
+            output = self.raw_dir(context, "juntei") / f"{self.subcommand}-{command.removeprefix('parse-')}.jsonl"
+            unreadable += self._run_database(context, tool_path=tool_path, artifact_path=artifact_path, command=command, output=output)
+            if output.is_file():
+                outputs.append(output)
+        self._require_one_read(inputs, unreadable)
+        # Already warned about as unreadable.
+        inputs -= set(unreadable)
+        if alone := sorted(name for name in inputs if name.lower().endswith("windows-gather.db")):
+            context.warnings.append(self._warning(W_DATABASE_INCOMPLETE, context, reason="no Windows.db beside it", count=len(alone), first=alone[0]))
+        return outputs
+
+
+TIMELINE_COLUMNS = (
+    "record_type",
+    "status",
+    "activity_id",
+    "parent_activity_id",
+    "app_activity_id",
+    "activity_group",
+    "platform_device_id",
+    "account_folder",
+    "is_local_only",
+    "operation_type_name",
+    "activity_type",
+    "activity_type_name",
+    "app",
+    "app_display_name",
+    "app_path",
+    "display_text",
+    "description",
+    "content_uri",
+    "payload_type",
+    "activity_status",
+    "active_duration_seconds",
+    "user_timezone",
+    "recovered_from",
+    "confidence",
+    "problems",
+    "source_file",
+    "row_index",
+)
+
+
+class ActivityTimelineRunner(_DatabaseRunner):
+    """``activity_timeline_dir`` -> activity_timeline."""
+
+    supported_artifact_types = (ArtifactType.ACTIVITY_TIMELINE_DIR,)
+    merge_operation = "juntei activities cache merge"
+    subcommand = "activities-cache"
+    label = "activity_timeline_dir"
+    renamed: ClassVar[dict[str, str]] = {"ID": "activity_id", "Group": "activity_group", "ETag": "etag"}
+    fields = frozenset(
+        {
+            "SourceFile",
+            "RecordType",
+            "Status",
+            "Confidence",
+            "RecoveredFrom",
+            "StartTime",
+            "EndTime",
+            "ActiveDurationSeconds",
+            "ActivityType",
+            "ActivityTypeName",
+            "App",
+            "AppDisplayName",
+            "AppPath",
+            "AppPlatform",
+            "PayloadType",
+            "UserTimezone",
+            "DisplayText",
+            "Description",
+            "ContentURI",
+            "Group",
+            "GroupAppActivityID",
+            "Tag",
+            "ParentActivityID",
+            "ActivityStatus",
+            "ActivityStatusName",
+            "IsLocalOnly",
+            "PlatformDeviceID",
+            "CreatedTime",
+            "CreatedInCloud",
+            "LastModifiedTime",
+            "LastModifiedOnClient",
+            "OriginalLastModifiedOnClient",
+            "ExpirationTime",
+            "LocalExpirationTime",
+            "OperationExpirationTime",
+            "OperationType",
+            "OperationTypeName",
+            "OperationOrder",
+            "ID",
+            "AppActivityID",
+            "PackageID-Hash",
+            "Priority",
+            "ETag",
+            "UserActionState",
+            "IsRead",
+            "AppID",
+            "PackageIDs",
+            "Payload",
+            "OriginalPayload",
+            "ClipboardPayload",
+            "ClipboardText",
+            "EnterpriseID",
+            "MatchID",
+            "AccountFolder",
+            "User",
+            "UserSource",
+            "LostColumns",
+            "OtherColumns",
+            "Problems",
+        }
+    )
+    columns = TIMELINE_COLUMNS
+    time_kinds = (
+        "start_time",
+        "end_time",
+        "created_time",
+        "last_modified_time",
+        "last_modified_on_client",
+        "original_last_modified_on_client",
+        "expiration_time",
+        "local_expiration_time",
+        "operation_expiration_time",
+    )
+
+    @staticmethod
+    def is_input(path: Path) -> bool:
+        return path.name.lower() == "activitiescache.db"
+
+    def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path]:
+        output = self.raw_dir(context, "juntei") / f"{self.subcommand}.jsonl"
+        unreadable = self._run_database(context, tool_path=tool_path, artifact_path=artifact_path, command="parse-sqlite", output=output)
+        self._require_one_read(inputs, unreadable)
+        inputs -= set(unreadable)
+        return [output] if output.is_file() else []
+
+
+URL_CACHE_COLUMNS = (
+    "url",
+    "host",
+    "profile",
+    "package",
+    "object_type",
+    "content_kind",
+    "content_size",
+    "md5",
+    "sha1",
+    "sha256",
+    "etag",
+    "response_type",
+    "content_file",
+    "problems",
+    "source_file",
+    "row_index",
+)
+
+
+class CryptnetUrlCacheRunner(_DatabaseRunner):
+    """``cryptnet_url_cache_dir`` -> cryptnet_url_cache: one parent per MetaData file."""
+
+    supported_artifact_types = (ArtifactType.CRYPTNET_URL_CACHE_DIR,)
+    merge_operation = "juntei cryptnet url cache merge"
+    subcommand = "cryptnet-url-cache"
+    label = "cryptnet_url_cache_dir"
+    nothing_message = "No CryptnetUrlCache folders"
+    renamed: ClassVar[dict[str, str]] = {"ETag": "etag"}
+    fields = frozenset(
+        {
+            "LastSyncTime",
+            "URL",
+            "Host",
+            "Profile",
+            "Package",
+            "ObjectType",
+            "ContentKind",
+            "ContentSize",
+            "MD5",
+            "SHA1",
+            "SHA256",
+            "ETag",
+            "LastModified",
+            "MaxAge",
+            "ResponseType",
+            "ResponseFlags",
+            "ThisUpdate",
+            "NextUpdate",
+            "PublishTime",
+            "PreFetchStatus",
+            "ExpireTime",
+            "FlushExemptSeconds",
+            "ProxyID",
+            "NameMatchesURL",
+            "SourceFile",
+            "ContentFile",
+            "Problems",
+        }
+    )
+    columns = URL_CACHE_COLUMNS
+    time_kinds = ("last_sync_time", "last_modified", "this_update", "next_update", "publish_time", "expire_time")
+
+    @staticmethod
+    def is_input(path: Path) -> bool:
+        return path.parent.name.lower() == "metadata"
+
+
+WEB_LOG_COLUMNS = (
+    "log_type",
+    "site",
+    "server_computer",
+    "client_ip",
+    "client_port",
+    "server_ip",
+    "server_port",
+    "host_header",
+    "method",
+    "uri_stem",
+    "uri_query",
+    "status",
+    "substatus",
+    "win32_status",
+    "bytes_sent",
+    "bytes_received",
+    "time_taken",
+    "user",
+    "user_agent",
+    "referer",
+    "error_reason",
+    "source_line",
+    "source_file",
+    "row_index",
+)
+
+
+class WebAccessLogsRunner(_JunteiParser, BaseRunner):
+    """``web_log_dir`` -> web_access_logs: one row per request of an IIS W3C or HTTPERR log, plain or gzip-compressed."""
+
+    tool_version_args = ("--version",)
+    supported_artifact_types = (ArtifactType.WEB_LOG_DIR,)
+    merge_operation = "juntei iis merge"
+    subcommand = "iis"
+    label = "web_log_dir"
+    renamed: ClassVar[dict[str, str]] = {"Timestamp": "time"}
+    #: Written on HTTPERR rows only.
+    optional = frozenset({"ClientPort", "ErrorReason", "HTTPVersion", "LoggedURI", "QueueName", "SiteID", "StreamID"})
+    fields = frozenset(
+        {
+            "Timestamp",
+            "LogType",
+            "Comp",
+            "Site",
+            "ClientIP",
+            "ClientPort",
+            "ServerIP",
+            "ServerPort",
+            "Method",
+            "URIStem",
+            "URIQuery",
+            "Status",
+            "Substatus",
+            "Win32Status",
+            "User",
+            "UserAgent",
+            "Referer",
+            "HostHeader",
+            "ServerComputer",
+            "BytesSent",
+            "BytesReceived",
+            "TimeTaken",
+            "ErrorReason",
+            "HTTPVersion",
+            "LoggedURI",
+            "QueueName",
+            "SiteID",
+            "StreamID",
+            "Fields",
+            "SourceFile",
+            "SourceLine",
+        }
+    )
+
+    @staticmethod
+    def is_input(path: Path) -> bool:
+        return path.name.lower().endswith((".log", ".log.gz"))
+
+    def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
+        staging = self.raw_dir(context, "juntei") / "_tmp"
+        shutil.rmtree(staging, ignore_errors=True)
+        #: The staged name of each expanded rotation -> its name in the artifact.
+        self._staged: dict[str, str] = {}
+        try:
+            records = self._records(context, tool_path=tool_path, artifact_path=artifact_path)
+            return self._merge_and_export(context=context, incoming=(self._row(context, record) for record in records))
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    def _row(self, context: RunContext, record: dict[str, Any]) -> dict[str, Any]:
+        row = self._common(context)
+        row.update({column: _value(record.get(column)) for column in WEB_LOG_COLUMNS})
+        row["timestamp"], row["timestamp_unix_ms"] = _utc(record.get("time")) or (None, None)
+        row["time_kind"] = "request"
+        row["details"] = json.dumps(
+            {**{k: record[k] for k in ("fields", "comp") if record.get(k) not in (None, "", {})}, **record["unknown_fields"]},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return row
+
+    def _source_name_of(self, source_file: str) -> str:
+        return self._staged.get(source_file, source_file)
+
+    def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path]:
+        raw = self.raw_dir(context, "juntei")
+        staging = raw / "_tmp"
+        compressed = sorted(name for name in inputs if name.lower().endswith(".gz"))
+        failed: dict[str, str] = {}
+        for number, name in enumerate(compressed):
+            staged = f"{number}/{name.rsplit('/', 1)[-1][: -len('.gz')]}"
+            try:
+                _expand(artifact_path / name, staging / staged)
+            except (OSError, EOFError, zlib.error, ValueError) as error:
+                (staging / staged).unlink(missing_ok=True)
+                failed[name] = str(error)
+                continue
+            self._staged[staged] = name
+        if failed:
+            first = min(failed)
+            context.warnings.append(self._warning(W_LOG_UNREADABLE, context, reason=failed[first], count=len(failed), first=first))
+        inputs -= failed.keys()
+
+        outputs: list[Path] = []
+        for label, folder, wanted in (("plain", artifact_path, inputs - set(compressed)), ("expanded", staging, set(self._staged))):
+            if not wanted:
+                continue
+            output_dir = raw / f"{self.subcommand}-{label}"
+            shutil.rmtree(output_dir, ignore_errors=True)
+            completed = run_tool(
+                [str(tool_path), "parse-file", self.subcommand, "-d", str(folder), "-t", "jsonl", "-o", str(output_dir), "-C", "-q", "-K"],
+                tool_name="juntei",
+                accepted_exit_codes=(0, 1),
+            )
+            output = output_dir / "IIS-Requests.jsonl"
+            if completed.returncode:
+                if output.is_file() or not re.search(r"No (supported )?IIS W3C ", completed.stdout):
+                    msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
+                    raise RuntimeError(msg)
+                continue
+            require_tool_output(output, "juntei")
+            outputs.append(output)
+        return outputs
+
+    def _check_coverage(self, context: RunContext, *, artifact_path: Path, inputs: set[str], row_counts: Counter[str]) -> None:
+        """Juntei counts malformed rows only on screen and passes over unsupported headers in silence, so count here."""
+        staging = self.raw_dir(context, "juntei") / "_tmp"
+        expanded = {name: staging / staged for staged, name in self._staged.items()}
+        skipped: dict[str, int] = {}
+        utf16: list[str] = []
+        for name in sorted(inputs):
+            with expanded.get(name, artifact_path / name).open("rb") as handle:
+                if handle.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+                    utf16.append(name)
+                    continue
+                handle.seek(0)
+                lines = sum(1 for line in handle if (text := line.removeprefix(codecs.BOM_UTF8).strip()) and not text.startswith(b"#"))
+            if lines > row_counts[name]:
+                skipped[name] = lines - row_counts[name]
+        if utf16:
+            context.warnings.append(self._warning(W_LOG_UNREADABLE, context, reason="a UTF-16 file", count=len(utf16), first=utf16[0]))
+        if skipped:
+            first = min(skipped)
+            context.warnings.append(
+                self._warning(W_LOG_ROWS_SKIPPED, context, reason=f"{skipped[first]} lines gave no row", count=len(skipped), first=first)
+            )
+
+
+def _expand(source: Path, target: Path) -> None:
+    """Write the gzip file ``source`` to ``target``, refusing one that expands past :data:`MAX_EXPANDED_LOG_BYTES`."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    with gzip.open(source, "rb") as reader, target.open("wb") as writer:
+        while chunk := reader.read(_COPY_CHUNK_BYTES):
+            written += len(chunk)
+            if written > MAX_EXPANDED_LOG_BYTES:
+                msg = f"expands past {MAX_EXPANDED_LOG_BYTES} bytes"
+                raise ValueError(msg)
+            writer.write(chunk)
