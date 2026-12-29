@@ -141,6 +141,8 @@ def test_exit_code_1_with_output_completes_with_the_runners_warnings_and_one_inc
     context, _ = _run(tmp_path, monkeypatch, tool, exit_code=1)
 
     prefix = f"{tool.warning_code}: capability={tool.capability} source={_source(tool)}"
+    # JLECmd is run a second time with --withDir, which the stand-in ends with the same code (ADR-0291).
+    second_run = [f"{prefix} reason=--withDir run exited with code 1"] if tool.name == "JLECmd" else []
     assert context.warnings == [
         f"{prefix} reason=Access to the path '<file>' is denied. count=1 first=a/locked.bin",
         f"{prefix} reason=Unable to read folder {tmp_path / 'input'}: Permission denied count=1",
@@ -148,6 +150,7 @@ def test_exit_code_1_with_output_completes_with_the_runners_warnings_and_one_inc
             f"W_EZTOOLS_INCOMPLETE: capability={tool.capability} source={_source(tool)} exit_code=1 "
             f"console_log=raw/{tool.name.lower()}/{_CONSOLE_LOG.format(tool=tool.name)}"
         ),
+        *second_run,
     ]
 
 

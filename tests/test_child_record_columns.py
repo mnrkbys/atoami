@@ -184,5 +184,5 @@ def test_the_prefetch_lnk_and_jumplist_runners_state_the_runner_version_of_the_p
     from atoami.runners.prefetch.scca import SccaPrefetchRunner  # noqa: PLC0415
 
     assert SccaPrefetchRunner.runner_version == 5  # its FILETIMEs start at 1601, so nothing of its output changed
-    assert LECmdRunner.runner_version == 4  # source_file became relative to the artifact (ADR-0134)
-    assert JLECmdRunner.runner_version == 5  # entry_number is the hexadecimal EntryNumber as an integer (ADR-0142)
+    assert LECmdRunner.runner_version == 5  # four more columns of lnk_files (ADR-0291)
+    assert JLECmdRunner.runner_version == 6  # the entries outside the DestList (ADR-0291)

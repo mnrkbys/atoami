@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -48,9 +49,10 @@ def test_mftecmd_is_always_given_at(tmp_path: Path, options: dict[str, bool]) ->
     context = make_context(tmp_path, "mft_entries", runner_config=_runner_config(mftecmd=options))
     seen: list[list[str]] = []
 
-    def fake_run_tool(command: list[str], *, tool_name: str) -> None:  # noqa: ARG001
+    def fake_run_tool(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
         seen.append(command)
         write_jsonl(Path(command[command.index("--json") + 1]) / MFT_OUTPUT_NAME, [mft_row()])
+        return subprocess.CompletedProcess(command, 0, "", "")
 
     with patch.object(mftecmd_module, "run_tool", side_effect=fake_run_tool), patch.object(mftecmd_module, "require_tool"):
         MFTECmdRunner().run(context=context, tool_path=Path("MFTECmd.exe"), artifact_path=artifact)
