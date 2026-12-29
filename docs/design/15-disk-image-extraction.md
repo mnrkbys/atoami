@@ -232,6 +232,24 @@ targets:
     optional_paths:
       - "/Recycler/{dir}/INFO2" # XP以前
       - "/Recycled/INFO2"
+  - artifact_type: scheduled_tasks_dir
+    preserve_paths: true
+    optional_paths:
+      - "/Windows/System32/Tasks/**"
+      - "/Windows/SysWOW64/Tasks/**"
+      - "/Windows/Tasks/*.job"
+  - artifact_type: defender_log_dir
+    preserve_paths: true
+    optional_paths:
+      - "/ProgramData/Microsoft/Windows Defender/Support/MPLog-*.log"
+      - "/ProgramData/Microsoft/Windows Defender/Support/MPDetection-*.log"
+  - artifact_type: powershell_history_dir
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
+    optional_paths:
+      - "/Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
+      - "/Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
   - artifact_type: recentfilecache_dir
     optional_paths:
       - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # Windows 7まで
