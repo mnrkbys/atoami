@@ -5519,7 +5519,15 @@ BITSのジョブを`bits_dir`（`%ProgramData%\Microsoft\Network\Downloader`の�
 - 復元は、再生前の`qmgr.db`と各ログ・`.dat`のバイト列を直接調べる。ページやログのレコードの構造はたどらない。ESEで削除済みになった行も、ログにだけ残る版も、同じ方法で拾うためである
 - ジョブは、ジョブの区切りの目印（BITSの版ごとのGUID）の後ろから、型・優先度・状態が定義された値で、名前・説明・起動プログラム・引数・所有者の文字列と、ファイルの目印、時刻まで読めたものを拾う
 - 先頭が上書きされたジョブは、ファイルの目印の後ろの時刻が妥当なら、目印より前を後ろ向きに読めるところまで読む（所有者・引数・起動プログラム・説明・名前・型と状態とID）。読めない項目はnullにする
-- `qmgr.db`の系統では、ファイルの記録をファイルの目印の後ろからも拾い、挙げているジョブに付ける
+- `qmgr.db`の系統では、ファイルの記録をファイルの目印の後ろからも拾う。ファイルのIDは、目印の手前に`Files`表の行の見出しが残っていて確かめられる場合にだけ読み、ほかはnullにする
+
+**ジョブとファイルの結び付け（`qmgr.db`の系統）。** ジョブが挙げる`file_id`ごとに、次の順で結ぶ。`.dat`はジョブの中にファイルがあるので結び付けは要らない。
+
+1. 有効なジョブは、有効な`Files`の行と結ぶ
+2. 復元したジョブ（と、有効な行が無いファイル）は、同じ`source_file`で復元した同じIDの版が1つだけならそれと結ぶ。無ければ、有効な行と全ファイルから復元した版を合わせて1つだけならそれと結ぶ
+3. 版が複数あるか1つも無ければ結ばない。ジョブの行は`file_id`だけを持ち、ファイルの列はnullにする。結ばなかった版は、ジョブの列がnullの行として`file_id`付きで残す
+
+IDを確かめられないファイルは結ばず、ジョブの列がnullの行にする。
 
 起動プログラムを設定したジョブの試料は無く、その値は人工の入力でだけ確かめる。Windows 7より前の版の`.dat`も試料が無い。
 
@@ -5527,21 +5535,23 @@ BITSのジョブを`bits_dir`（`%ProgramData%\Microsoft\Network\Downloader`の�
 
 ジョブとそのファイルの組を1行にする。ファイルの無いジョブは、ファイルの列がnullの1行、どのジョブにも付かないファイルは、ジョブの列がnullの1行にする。
 
-親のカラム: `job_id`・`job_name`・`description`・`job_type`・`priority`・`state`・`owner_sid`・`notify_program`・`notify_arguments`・`notify_flags`・`error_count`・`transient_error_count`・`retry_delay`・`no_progress_timeout`・`file_count`・`file_id`・`url`・`local_path`・`temp_path`・`bytes_transferred`・`bytes_total`・`drive`・`volume`・`volume_serial`・`record_origin`・`source_file`・`source_offset`・`details`。
+親のカラム: `job_id`・`job_name`・`description`・`job_type`・`priority`・`state`・`owner_sid`・`notify_program`・`notify_arguments`・`notify_flags`・`error_count`・`transient_error_count`・`retry_delay`・`no_progress_timeout`・`file_count`・`file_id`・`url`・`local_path`・`temp_path`・`bytes_transferred`・`bytes_total`・`drive`・`volume`・`volume_serial`・`record_origin`・`source_file`・`source_offset`・`file_record_origin`・`file_source_file`・`file_source_offset`・`details`。
 
 - `job_type`・`priority`・`state`は`BG_JOB_TYPE`・`BG_JOB_PRIORITY`・`BG_JOB_STATE`の名前（小文字）にし、定義に無い値は数値の文字列にする
 - `record_origin`は`live`（`qmgr.db`の有効な行、`.dat`の一覧）か`recovered`（残った領域から）である。`recovered`のジョブは削除されたとは限らず、書き換え前の版のこともある
-- `source_offset`はファイル内の位置で、ESEの行から読んだ`live`はnullにする
+- `record_origin`・`source_file`・`source_offset`はジョブの記録の出所、`file_`を付けた3列はファイルの記録の出所である。ジョブの無い行はジョブの側を、ファイルの列の無い行はファイルの側をnullにする
+- `source_offset`・`file_source_offset`はファイル内の位置で、ESEの行から読んだ`live`はnullにする
+- `bytes_total`が全ビット1（サイズがまだ分からない。`BG_SIZE_UNKNOWN`）ならnullにし、`details`の`bytes_total_unknown`を真にする。0は0のまま格納する。ほかに符号付き64ビットに入らない値があれば、列はnullにして`details`に10進の文字列で持つ
 - 子の行の`time_kind`は`created`・`modified`・`transfer_completed`・`expiration`（ジョブ）と`remote_modified`（ファイル）。値の無い時刻は行にしない
 
-**版違いと重複。** ジョブとファイルの全項目（`record_origin`・`source_file`・`source_offset`を除く）が同じものは1行にまとめ、`details`の`copies`に件数を持つ。残すのは`live`、次に`qmgr.db`、次にログの順である。状態や時刻が違う版は別の行として残す。どれが最新かは判定しない。
+**版違いと重複。** ジョブの記録どうし、ファイルの記録どうしで、出所の3列を除く全項目が同じものは1行にまとめ、`details`の`copies`に件数を持つ。残すのは`live`、次に`qmgr.db`、次にログの順である。状態や時刻が違う版は別の行として残す。どれが最新かは判定しない。
 
-一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, job_id, file_id, url, local_path)`とする。
+まとめるのは結び付けの前で、版の数はまとめた後で数える。一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, file_source_file, file_source_offset, file_record_origin, job_id, file_id)`とする。
 
 ### 警告
 
 - `W_BITS_FILE_UNREADABLE`: ファイルを読めない、または`qmgr.db`・`.dat`の構造が読めない
-- `W_BITS_RECORD_UNREADABLE`: 有効な行の`Blob`が目印で始まるのに読めない。空の`Blob`は警告せず、行にもしない
+- `W_BITS_RECORD_UNREADABLE`: 空でない有効な行の`Blob`や`.dat`の一覧のジョブが読めない（目印が壊れている・知らない版である場合を含む）。理由を分けて件数を示す。空の`Blob`は警告せず、行にもしない
 - 読むファイルがあり、1つも読めなければ`E_PARSE_BITS_INVALID`
 
 ### 抽出

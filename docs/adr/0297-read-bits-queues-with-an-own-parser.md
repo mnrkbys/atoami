@@ -6,7 +6,7 @@
 
 ## Context
 
-BITS jobs can run a program when they finish and are used to download payloads. On the IR04 workstation the live rows of `qmgr.db` are empty and every job is found only in freed space, two of them only in a transaction log.
+BITS jobs can run a program when they finish and are used to download payloads. On the IR04 workstation the `Jobs` and `Files` tables of `qmgr.db` each give one row with an empty `Blob`, so no job is read from them. A byte search finds 9 job ids in `qmgr.db` and 11 in `edb.log`, two of them only in the log. Whether those bytes lie in freed space was not checked.
 
 ## Decision
 
