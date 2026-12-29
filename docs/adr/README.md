@@ -299,6 +299,7 @@
 | 0289 | [Compare Record Header Times in Event Log Coverage](0289-compare-record-header-times-in-event-log-coverage.md) |
 | 0290 | [Keep Shortcuts at Their Volume Paths](0290-keep-shortcuts-at-their-volume-paths.md) |
 | 0291 | [Keep What the EZ Tools Report About Damaged and Unusual Files](0291-keep-what-the-ez-tools-report-about-damaged-files.md) |
+| 0292 | [Extract From a Collection Folder With the Disk Image Profiles](0292-extract-from-a-collection-folder.md) |
 | 0294 | [Parse Task Definitions, Defender Logs and PowerShell History With Juntei](0294-parse-tasks-defender-logs-and-powershell-history-with-juntei.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

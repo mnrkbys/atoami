@@ -308,6 +308,10 @@ windows_dpapi_dir/
 - 生成経路は`extract`だけで、`add-artifact`では登録できない（4.8節）
 - `file_collection`・`derived_files`と同じく、どのCapabilityの`artifact_types`にも列挙せず、タスクを生成せず、`E_NO_ENABLED_RUNNER`を生成しない。MCPの証拠ファイル参照の対象になり、`search_strings`は2つのTSVを文字列のTSVとして読む（`docs/mcp/06-evidence-access.md`「`search_strings`」）
 
+### 3.1.14 `collection_dir`（収集ツールの出力）
+
+収集ツールが集めたファイルを、ドライブごとのフォルダーに元のパスのまま置いた出力（収集レイアウトは15.13節）である。ディスクイメージと同じく**容器**であり、`extract`が派生アーティファクトを作る。どのCapabilityの`artifact_types`にも列挙せず、タスクを生成せず、`E_NO_ENABLED_RUNNER`を生成しない。`sha256`と整合性表はほかのディレクトリ型と同じである。`disk_image`と違い、MCPの証拠ファイル参照の対象になる。
+
 ### 3.1.15 `scheduled_tasks_dir`・`defender_log_dir`・`powershell_history_dir`
 
 Juntei（ADR-0294）が読むファイルの型である。いずれもディレクトリを指し、ボリュームのルートからの相対パスを保って置く。
