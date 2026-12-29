@@ -469,7 +469,8 @@ class RECmdRunner(ChildTableRunner):
     #: 4: registry_entries is pattern B, with the key's last write and the plugins' declared times as child rows (ADR-0187).
     #: 5: a row has ``main_name``, the declared field of its plugin's output that names what it is about (ADR-0250).
     #: 6: the persistence batch is run by default, so that completed tasks run again (ADR-0293).
-    runner_version = 6
+    #: 7: the persistence batch reads the Office locations too.
+    runner_version = 7
 
     @classmethod
     def parse_tool_version(cls, output: str) -> str | None:

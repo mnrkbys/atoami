@@ -1926,7 +1926,7 @@ def test_a_registry_store_of_the_flat_layout_marked_version_3_is_run_again_into_
 
     assert calls["count"] == 2
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    assert [entry["runner_version"] for entry in meta["runners"]] == [6]
+    assert [entry["runner_version"] for entry in meta["runners"]] == [7]
     with sqlite3.connect(store_path) as conn:
         parents = conn.execute("SELECT key_path FROM registry_items").fetchall()
         children = conn.execute("SELECT time_kind FROM records WHERE registry_item_id IN (SELECT id FROM registry_items)").fetchall()

@@ -165,7 +165,7 @@ def test_a_value_row_without_a_plugin_has_no_main_name(runner: RECmdRunner, cont
     assert runner._build_entry(event, context)["main_name"] is None  # noqa: SLF001 -- the row builder under test
 
 
-def test_the_runner_is_version_six() -> None:
+def test_the_runner_is_version_seven() -> None:
     assert RECmdRunner.runner_version == 6  # the persistence batch (ADR-0293)
 
 

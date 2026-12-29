@@ -948,3 +948,267 @@ Keys:
         Category: Persistence
         KeyPath: 'Software\Microsoft\Windows\CurrentVersion\RunServicesOnce'
         Recursive: false
+    -
+        Description: Office Add-ins
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\*\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'WOW6432Node\Microsoft\Office\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'WOW6432Node\Microsoft\Office\*\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\ClickToRun\REGISTRY\MACHINE\Software\Microsoft\Office\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\ClickToRun\REGISTRY\MACHINE\Software\Microsoft\Office\*\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\ClickToRun\REGISTRY\MACHINE\Software\Wow6432Node\Microsoft\Office\*\Addins'
+        Recursive: true
+    -
+        Description: Office Add-ins
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Microsoft\Office\ClickToRun\REGISTRY\MACHINE\Software\Wow6432Node\Microsoft\Office\*\*\Addins'
+        Recursive: true
+    -
+        Description: Excel Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Excel\Options'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Word\Options'
+        ValueName: 'STARTUP-PATH'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Word\Options'
+        ValueName: 'GlobalDotName'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Outlook\WebView\*'
+        ValueName: 'URL'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Outlook\Today'
+        ValueName: 'Url'
+        Recursive: false
+    -
+        Description: Outlook Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\Outlook\Security'
+        ValueName: 'Level'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\*\Security'
+        ValueName: 'VBAWarnings'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\*\Security'
+        ValueName: 'AccessVBOM'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\*\Security'
+        ValueName: 'blockcontentexecutionfrominternet'
+        Recursive: false
+    -
+        Description: Office Trusted Locations
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Microsoft\Office\*\*\Security\Trusted Locations'
+        Recursive: true
+    -
+        Description: Excel Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Excel\Options'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Word\Options'
+        ValueName: 'STARTUP-PATH'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Word\Options'
+        ValueName: 'GlobalDotName'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Outlook\WebView\*'
+        ValueName: 'URL'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Outlook\Today'
+        ValueName: 'Url'
+        Recursive: false
+    -
+        Description: Outlook Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\Outlook\Security'
+        ValueName: 'Level'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'VBAWarnings'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'AccessVBOM'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'blockcontentexecutionfrominternet'
+        Recursive: false
+    -
+        Description: Office Trusted Locations
+        HiveType: NTUSER
+        Category: Persistence
+        KeyPath: 'Software\Policies\Microsoft\Office\*\*\Security\Trusted Locations'
+        Recursive: true
+    -
+        Description: Excel Startup Options
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Excel\Options'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Word\Options'
+        ValueName: 'STARTUP-PATH'
+        Recursive: false
+    -
+        Description: Word Startup Options
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Word\Options'
+        ValueName: 'GlobalDotName'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Outlook\WebView\*'
+        ValueName: 'URL'
+        Recursive: false
+    -
+        Description: Outlook Home Page
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Outlook\Today'
+        ValueName: 'Url'
+        Recursive: false
+    -
+        Description: Outlook Macro Security
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\Outlook\Security'
+        ValueName: 'Level'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'VBAWarnings'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'AccessVBOM'
+        Recursive: false
+    -
+        Description: Office Macro Security
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\*\Security'
+        ValueName: 'blockcontentexecutionfrominternet'
+        Recursive: false
+    -
+        Description: Office Trusted Locations
+        HiveType: SOFTWARE
+        Category: Persistence
+        KeyPath: 'Policies\Microsoft\Office\*\*\Security\Trusted Locations'
+        Recursive: true

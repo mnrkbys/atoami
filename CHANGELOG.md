@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `registry_entries` now reads the Office locations used for persistence: add-in registrations, the
+  Excel options key and Word startup values, the Outlook home page and macro level, the macro and
+  protected-content settings and trusted locations, per user (policies included) and per machine
+  (Click-to-Run included). Completed `registry_entries` tasks run again.
 - Scheduled task definitions, Microsoft Defender logs (MPLog, MPDetection) and PowerShell history (PSReadLine)
   are now analyzed, as `scheduled_tasks`, `defender_log_entries` and `powershell_history`
   ([ADR-0294](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0294-parse-tasks-defender-logs-and-powershell-history-with-juntei.md)).
