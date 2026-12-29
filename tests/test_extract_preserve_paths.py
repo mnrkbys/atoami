@@ -103,7 +103,7 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
     assert target.preserve_paths is True
     assert target.paths == ["/Windows/System32/config/SYSTEM", "/Windows/System32/config/SECURITY"]
     assert target.per_user_paths == ["/Users/{username}/AppData/Roaming/Microsoft/Protect/**"]
-    assert all(other.preserve_paths is False for other in profile.targets if other is not target)
+    assert [other.artifact_type for other in profile.targets if other.preserve_paths and other is not target] == ["lnk_dir"]
 
 
 def test_files_are_kept_at_their_volume_relative_paths_at_every_depth(tmp_path: Path) -> None:
@@ -239,3 +239,22 @@ def test_per_user_patterns_with_different_roots_each_keep_their_own_folder(tmp_p
     assert [a["metadata"]["user_map"] for a in artifacts] == [
         [{"username": "alice", "folder": "Users/alice"}, {"username": "dave", "folder": "Profiles/dave"}]
     ]
+
+
+def test_optional_per_user_paths_keep_equal_names_apart_and_are_silent_when_no_user_has_them(tmp_path: Path) -> None:
+    target = {
+        "preserve_paths": True,
+        "per_user_paths": ["/Users/{username}/Recent/*.lnk"],
+        "optional_per_user_paths": ["/Users/{username}/Desktop/**/*.lnk", "/Users/{username}/Downloads/**/*.lnk"],
+    }
+    files = {
+        "Windows/System32/config/SYSTEM": b"system-hive",
+        "Users/alice/Recent/a.lnk": b"recent",
+        "Users/alice/Desktop/a.lnk": b"desktop",
+        "Users/alice/Desktop/sub/a.lnk": b"nested",
+    }
+
+    extracted, manifest = _run(tmp_path, target, files)
+
+    assert _tree(_out(extracted)) == {name: data for name, data in files.items() if name.startswith("Users/")}
+    assert _warnings(manifest) == []

@@ -206,8 +206,15 @@ targets:
       - "/Windows/Prefetch/*.pf"
       - "/Windows/Prefetch/*:*.pf" # ADS上の実行ファイルのPrefetch（本節「ADSに記録されるPrefetch」）
   - artifact_type: lnk_dir
+    preserve_paths: true # 本節「LNKの取り出し先」
+    optional_paths:
+      - "/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/*.lnk"
     per_user_paths:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk"
+    optional_per_user_paths: # 版によって無い対象（本節「版によって無い対象（optional_paths）」）
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk"
+      - "/Users/{username}/Desktop/**/*.lnk"
+      - "/Users/{username}/Downloads/**/*.lnk"
   - artifact_type: jumplist_dir
     per_user_paths:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms"
@@ -261,13 +268,15 @@ targets:
 
 `jumplist_dir`は、JLECmdが解析する2つの拡張子で絞る（`lnk_dir`が`*.lnk`で絞るのと同じ考え方）。`AutomaticDestinations`と`CustomDestinations`は、`{username}`の下の1フォルダへ平坦化して出力するため、両フォルダに同名のファイル（実機では`$I30`）があると出力名が衝突し、計画が`E_EXTRACT_PROFILE_INVALID`で拒否される。本物のJump Listどうしは拡張子が違うので衝突しない。衝突を拒否する規則そのものは変えない（本節「パス指定規約」）。判断の経緯はADR-0049。
 
+`lnk_dir`は、利用者の参照履歴（`Recent`）のほか、ログオン時に実行されるスタートアップと、利用者がファイルを受け取り置くデスクトップ・ダウンロードのLNKを取り出す。全ユーザー共通の場所は`ProgramData`のスタートアップと、`/Users/Public`（`{username}`の展開に含まれる）である。`preserve_paths: true`でボリュームルートからのパスを保つので、どの場所のLNKかは`source_file`のパスで分かり、別の場所の同じ名前は衝突しない。利用者は`metadata.user_map`で解決する。デスクトップとダウンロードはサブフォルダーを含める（フォルダーにまとめて置かれたLNKを落とさないため。LNKだけを取り出すので量は小さい）。スタートアップは直下だけとする（サブフォルダーの中身はログオン時に実行されない）。判断の経緯はADR-0290。
+
 ### ターゲット種別（コピー型 / 生成型）
 
 extractステージの役割は「ファイルをコピーすること」ではなく **「解析入力をmaterializeすること」** と定義する。`targets[]`の各要素は次のいずれか一方を持つ（同時指定は`E_EXTRACT_PROFILE_INVALID`）。
 
 | 種別     | キー                       | 動作                                                         |
 | -------- | -------------------------- | ------------------------------------------------------------ |
-| コピー型 | `paths` / `optional_paths` / `per_user_paths` / `per_user_trees` | ボリューム内の実在ファイルを`extracted/`へ複製する |
+| コピー型 | `paths` / `optional_paths` / `per_user_paths` / `optional_per_user_paths` / `per_user_trees` | ボリューム内の実在ファイルを`extracted/`へ複製する |
 | 生成型   | `generate`                 | ボリュームを走査し、解析入力となる中間ファイルを新規生成する |
 
 生成型が必要になるのは、ファイルシステムのメタデータが単一ファイルとして実在しない場合である。この差をRunnerではなくextractステージで吸収することで、「Runnerは`disk_image`を扱わない」という15.1節の原則を例外なく維持する。
@@ -280,11 +289,11 @@ extractステージの役割は「ファイルをコピーすること」では�
 
 結果として`file_timeline`はOSを問わず同一の形をとる。
 
-コピー型targetは任意の`preserve_paths`（boolean、既定`false`）を持つ。`false`は従来どおり、`paths`・`optional_paths`をファイル名へ平坦化し、`per_user_paths`を`<username>/<ファイル名>`へ置く。`true`では、この3つのリストの出力先を、先頭の`/`を除いたボリューム相対パスとする（例: `/Windows/System32/config/SYSTEM` → `Windows/System32/config/SYSTEM`、`/Users/alice/AppData/...` → `Users/alice/AppData/...`）。既存プロファイルは値を持たず、出力を変えない。
+コピー型targetは任意の`preserve_paths`（boolean、既定`false`）を持つ。`false`は従来どおり、`paths`・`optional_paths`をファイル名へ平坦化し、`per_user_paths`・`optional_per_user_paths`を`<username>/<ファイル名>`へ置く。`true`では、この4つのリストの出力先を、先頭の`/`を除いたボリューム相対パスとする（例: `/Windows/System32/config/SYSTEM` → `Windows/System32/config/SYSTEM`、`/Users/alice/AppData/...` → `Users/alice/AppData/...`）。既存プロファイルは値を持たず、出力を変えない。
 
 `**`（0個以上のディレクトリを再帰的にたどるglob）は、従来どおりどのtargetの`paths`・`optional_paths`・`per_user_paths`でも受ける。`preserve_paths`が変えるのは合ったファイルの置き場所だけである: `**`自体は出力名に含めず、合った各ファイルのボリューム相対パスを使う。`preserve_paths: true`のtargetでは、パスの末尾の`**`は配下のすべてのファイルを指す。`{dir}`は`preserve_paths`の有無にかかわらず従来どおりちょうど1個までで、`per_user_paths`には使えない（`preserve_paths: true`では展開だけを行い、ディレクトリ名は出力のパスが既に持つため前置しない）。`preserve_paths: true`の`metadata.user_map`は、同じユーザーのファイルを保った実際のフォルダごとに1件を持つ（`per_user_paths`は`Users/<username>`のようにその元のディレクトリの下、`per_user_trees`は従来どおり`<username>`）。複数の宣言が同じ出力相対パスへ同じ元ファイルを置く場合は1件へまとめ、異なる元ファイルが同じ出力を要求すれば既存の衝突規則で`E_EXTRACT_PROFILE_INVALID`とする。
 
-`preserve_paths: true`の`per_user_paths`も`metadata.user_map`を生成する。`username`は列挙したユーザー、`folder`は保存した木の`Users/<username>`（`per_user_paths`のパターンの`{username}`の前のディレクトリ）とする。秘密JSONはfolder名ではなくこの`username`で対応させる。
+`preserve_paths: true`の`per_user_paths`・`optional_per_user_paths`も`metadata.user_map`を生成する。`username`は列挙したユーザー、`folder`は保存した木の`Users/<username>`（`per_user_paths`のパターンの`{username}`の前のディレクトリ）とする。秘密JSONはfolder名ではなくこの`username`で対応させる。
 
 ```text
 Windows: disk_image → extract → ntfs_metadata_dir（コピー） → MFTECmd → file_timeline
@@ -385,7 +394,7 @@ targets:
 - 先頭`/`はボリュームルートを表す
 - glob（`*`・`**`）を使用できる
 - NTFSに対する照合はcase-insensitive、ext4/XFSに対してはcase-sensitiveとする（各ファイルシステムの実際の意味論に従う）
-- `{username}`を含む`per_user_paths`は、ユーザーディレクトリ（Windows: `/Users/*`、Linux: `/home/*`）を展開して照合する。`/home/{username}`で始まる要素は、`/home/*`に加えて`/root`をユーザー`root`のホームとして展開する（Linuxのrootのホームは`/home`の下に無い）。出力と`user_map`は`/root`をそのユーザーのホームとして扱い、`/home/root`もある場合に同じ出力相対パスへ写れば下記の衝突の規則で拒否する。`per_user_trees`も同じである
+- `{username}`を含む`per_user_paths`（`optional_per_user_paths`も同じ）は、ユーザーディレクトリ（Windows: `/Users/*`、Linux: `/home/*`）を展開して照合する。`/home/{username}`で始まる要素は、`/home/*`に加えて`/root`をユーザー`root`のホームとして展開する（Linuxのrootのホームは`/home`の下に無い）。出力と`user_map`は`/root`をそのユーザーのホームとして扱い、`/home/root`もある場合に同じ出力相対パスへ写れば下記の衝突の規則で拒否する。`per_user_trees`も同じである
 - `paths`には`{dir}`を1つだけ置ける。`{dir}`は1階層のディレクトリ（`*`と同じくディレクトリ名に一致）に一致し、出力ではそのディレクトリ名を保つ。`/$Recycle.Bin/{dir}/$I*`は`<SID>/$I…`として出力される（他の`paths`はファイル名だけに平坦化する）。ユーザーディレクトリではないため`user_map`には加えない。`{dir}`を2つ以上含むパターン、`per_user_paths`に置いた`{dir}`は、プロファイルの読み込み時に`E_EXTRACT_PROFILE_INVALID`で拒否する
 - 異なる複数のsourceが同じ出力相対パスへ写像されるプロファイルは、計画時に`E_EXTRACT_PROFILE_INVALID`で拒否する。暗黙の上書き・連番付与・ハッシュ付きリネームは、出力名と元パスの対応を利用者の指定なしに変えるため行わない
 - 衝突判定の単位は出力ディレクトリ、すなわち同一ボリューム × 同一`artifact_type`とする。materializeが出力先を上書きで開く以上、衝突しうる範囲は出力先が一致する範囲そのものであり、同一ターゲット内の`paths`・`per_user_paths`に加えて、同じ`artifact_type`を持つ別ターゲット同士も対象になる
@@ -412,7 +421,7 @@ targets:
 
 8.3形式の短い名前を作るボリューム（Windowsの既定ではシステムボリューム）に書き出すと、Windowsは書き出したファイルに短い名前を付ける（`EXPAND.EXE-B4BCC1B9.pf` → `EXPAND~1.PF`）。イメージの中に、その短い名前と同じ名前を持つ別のファイル（別のMFTレコード）があると、本節「パス指定規約」の排他生成がこれを衝突とし、計画全体が`E_EXTRACT_PROFILE_INVALID`になる。実例のこうしたファイルは中身が空である。名前が短い名前の形で、かつ空のファイルは、衝突の有無に関わらず抽出しない。判断の経緯はADR-0155。
 
-- 対象は、ファイルの無名ストリームを複製するすべての経路（`paths`・`optional_paths`・`per_user_paths`・`per_user_trees`・アドホック抽出の`--path`）である。名前付きストリーム（`<パス>:<ストリーム>`）を元とするものは判定しない
+- 対象は、ファイルの無名ストリームを複製するすべての経路（`paths`・`optional_paths`・`per_user_paths`・`optional_per_user_paths`・`per_user_trees`・アドホック抽出の`--path`）である。名前付きストリーム（`<パス>:<ストリーム>`）を元とするものは判定しない
 - 短い名前の形: ファイル名が「基本名」または「基本名`.`拡張子」であり、基本名は8文字以内で`~`と1桁以上の数字で終わり、`~`の前に1文字以上を持つ。拡張子は1〜3文字である。すべての文字が英大文字（ASCII）・数字・`` ! # $ % & ' ( ) - @ ^ _ ` { } ~ ``のいずれかである（`EXPAND~1.PF`・`MANIFE~1`・`INDEX-~1`・`LOGOLD~1.TMP`は該当し、`Expand~1.pf`・`EXPAND~1.JSON`・`ABCDEFG~1`・`EXPAND~.PF`・`SYSTEM`は該当しない）。Windowsが作る短い名前は大文字で、基本名が必ず`~<数字>`で終わる。`SYSTEM`・`NTUSER.DAT`のように元から8.3に収まる名前は、それ自体が短い名前であり、別の短い名前を持たないため衝突の相手にならない
 - 空: 無名ストリームが0バイトで、かつデータを持つ名前付きストリームが無い。名前付きストリームにデータがあれば抽出する。名前付きストリームを確かめられない（属性やストリームを読めない）ファイルは空とみなさず、通常どおり抽出する。抽出全体は止めない
 - 名前の照合は大文字小文字を区別する（ボリュームのファイルシステムに依らない）
@@ -475,10 +484,11 @@ LOGs should have same base name as the hive. Aborting!!
 
 - Windowsの版や役割によって無いのが普通の対象に使う。XP以前の`INFO2`、Windows 7までの`RecentFileCache.bcf`、Windows Serverだけの`LogFiles/Sum/*`（UAL）、Windows 11 26H1以降のAmcacheのデータベースがこれにあたる。これらを`paths`に置くと、その版でないボリュームを抽出するたびに警告になり、本来の欠落の警告を埋もれさせる
 - 普通はあるはずの対象（`*.evtx`、`Prefetch/*.pf`、レジストリのハイブとログ、`$UsnJrnl:$J`等）は`paths`に残す。無いことが、消された・無効にされた手がかりになるためである
+- ユーザーごとの対象には`optional_per_user_paths`を使う。書き方と展開は`per_user_paths`と同じで、違いはどのユーザーにも一致しないときに`W_EXTRACT_TARGET_MISSING`を記録しないことだけである。スタートアップやダウンロードのLNKは、無いのが普通である
 - 版を調べて警告を出し分けることはしない。版と対象の対応を保守し続ける必要があるためである。どちらに置くかは、プロファイルを書く側が対象ごとに決める
 - 何を探したかは、抽出マニフェストのボリュームごとの`profile_name`と`profile_sha256`が示すプロファイルから分かる。見つからなかったことを別に記録しない（`per_user_trees`のディレクトリが無い場合と同じ）
 - 読めない・取得できない（NTFSでない等）場合の警告は、`paths`と同じく記録する。記録しないのは「見つからない」ことだけである
-- ターゲットは`paths`か`optional_paths`の少なくとも一方、または`per_user_paths`・`per_user_trees`を持つ。`optional_paths`だけのターゲットもよい（`recentfilecache_dir`・`ual_dir`）
+- ターゲットは`paths`か`optional_paths`の少なくとも一方、または`per_user_paths`・`optional_per_user_paths`・`per_user_trees`を持つ。`optional_paths`だけのターゲットもよい（`recentfilecache_dir`・`ual_dir`）
 
 ### 木の複製（per_user_trees）
 
@@ -494,7 +504,7 @@ LOGs should have same base name as the hive. Aborting!!
 
 ### user_mapの自動生成
 
-`per_user_paths`・`per_user_trees`は展開時にどのユーザーに属するファイルかを把握できるため、抽出器は派生アーティファクトの`metadata.user_map`（4.3節）を**自動生成する**。パスは4.3節の規約どおり、当該派生アーティファクトの`path`を基準とした相対パスとする。
+`per_user_paths`・`optional_per_user_paths`・`per_user_trees`は展開時にどのユーザーに属するファイルかを把握できるため、抽出器は派生アーティファクトの`metadata.user_map`（4.3節）を**自動生成する**。パスは4.3節の規約どおり、当該派生アーティファクトの`path`を基準とした相対パスとする。
 
 自動生成した`user_map`は後から利用者が`case.yaml`を編集して追記・修正してよい。ただし`extract --force`による再抽出時は自動生成値で上書きするため、手動補正は失われる（自動生成と手動値のマージは行わない。マージ規則を持つと「なぜこのユーザー相関になったか」の説明可能性が下がるため）。保持したい場合は再抽出前に控えを取る。
 

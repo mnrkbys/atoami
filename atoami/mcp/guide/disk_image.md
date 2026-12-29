@@ -14,6 +14,7 @@
 - 取り出したファイルは`file_collection`型の派生アーティファクトに加わる（既にあれば同じアーティファクトに追加される）。`get_operation_status`の結果で、その操作の`operations[]`の要素が`completed`になったら、その要素の`derived_artifact_ids`が示すアーティファクトを`artifact_id`として`list_evidence_files`・`read_evidence_file`・`search_strings`・アドホックの解析（`topic="adhoc"`）に渡す
 - `E_EVIDENCE_NOT_MATERIALIZED`は、ファイルが抽出されていないか、実体が消されていることを示す
 - どのパスにファイルがあったかは、`mft_entries`（パスと削除済みかどうか）と`usn_journal`で先に確かめると、取り出しの空振りが減る。削除済みのファイルは取り出せないことがある
+- ごみ箱へ移したファイル（`recycle_bin_entries`）の中身（`$R…`）は既定では取り出していない。中身は`$I`と同じボリュームの`/$Recycle.Bin/<sid>/<content_name>`にある。取り出すには、行の`_artifact_id`を`list_artifacts`で引き、その`derived_from`の`artifact_id`と`partition_key`を`start_extraction`の`artifact_id`と`partition`に渡す。中身がファイルなら`paths`にそのパスを、フォルダを削除した場合（中身がディレクトリ）は`/$Recycle.Bin/<sid>/<content_name>/**/*`を渡す（ディレクトリのパスだけでは何も取り出さない）。完了後、`derived_artifact_ids`の`file_collection`を`artifact_id`にして、`list_evidence_files`でファイルを確かめる。`read_evidence_file`の`path`には、中身がファイルなら先頭の`/`を付けない相対パス（`$Recycle.Bin/<sid>/<content_name>`）を、フォルダなら`list_evidence_files`が返した配下の各ファイルの`items[].path`を渡す（ディレクトリは読めない）
 
 ## 3. 未確保領域の文字列
 

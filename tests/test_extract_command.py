@@ -488,7 +488,7 @@ def test_lnk_and_jumplist_files_are_separate_user_mapped_artifacts(tmp_path: Pat
     assert main(_extract_argv(cases_dir)) == 0
 
     root = cases_dir / CASE_ID / HOST_ID / "extracted" / "disk_image-001" / "p2"
-    assert (root / "lnk_dir" / "jdoe" / "report.lnk").read_bytes() == b"lnk-report"
+    assert (root / "lnk_dir" / "Users/jdoe/AppData/Roaming/Microsoft/Windows/Recent/report.lnk").read_bytes() == b"lnk-report"
     assert not list((root / "lnk_dir").rglob("*Destinations-ms"))
     assert (root / "jumplist_dir" / "jdoe" / "1b4dd67f29cb1962.automaticDestinations-ms").read_bytes() == b"auto-jumplist"
     assert (root / "jumplist_dir" / "asmith" / "5f7b5f1e01b83767.customDestinations-ms").read_bytes() == b"custom-jumplist"

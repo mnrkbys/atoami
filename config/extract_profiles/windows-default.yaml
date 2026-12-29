@@ -86,8 +86,17 @@ targets:
       - "/Windows/Prefetch/*:*.pf"
 
   - artifact_type: lnk_dir
+    # Kept at their paths on the volume, so that where a link sat is in source_file and the same name in two places does not collide
+    # (docs/design/15-disk-image-extraction.md「LNKの取り出し先」, ADR-0290). Public is a user directory, so it is covered by {username}.
+    preserve_paths: true
+    optional_paths:
+      - "/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/*.lnk"
     per_user_paths:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk"
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk"
+      - "/Users/{username}/Desktop/**/*.lnk"
+      - "/Users/{username}/Downloads/**/*.lnk"
 
   - artifact_type: jumplist_dir
     per_user_paths:

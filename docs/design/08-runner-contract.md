@@ -551,7 +551,7 @@ Hayabusa 3.xには`dfir-timeline`が無く（3.xのJSONL出力は`json-timeline 
 
 ### REGISTRY_DIR / LNK_DIRにおけるユーザー単位ディレクトリ構成（推奨規約）
 
-`registry_dir`・`lnk_dir`は複数ユーザー分のファイル（NTUSER.DAT/UsrClass.dat、LNK/JumpList等）を一括収集したディレクトリを対象とすることが多い。収集元でユーザー単位のサブフォルダ構成（例: `<root>/<username>/NTUSER.DAT`）を維持しておくと、後段のMCPクエリ側でユーザー相関を得やすくなる。
+`registry_dir`・`lnk_dir`は複数ユーザー分のファイル（NTUSER.DAT/UsrClass.dat、LNK/JumpList等）を一括収集したディレクトリを対象とすることが多い。収集元でユーザー単位のサブフォルダ構成（例: `<root>/<username>/NTUSER.DAT`、抽出ステージの`lnk_dir`なら`Users/<username>/…`）を維持しておくと、後段のMCPクエリ側でユーザー相関を得やすくなる。
 
 - 本構成は**推奨規約であり強制ではない**。フラットな収集構成（サブフォルダ分離なし、ファイル名リネームあり/なし）も受理する
 - `registry_entries.hive_path`・`lnk_files.source_file`・`jumplist_files.source_file`はアーティファクト内の相対パスであり（上記「トランザクションログの名前」の一時ディレクトリを介した場合も元のファイルを指す）、収集時のサブフォルダ構成（`<username>/…`）がそのまま現れる（10章「共通規約」）

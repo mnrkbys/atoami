@@ -74,7 +74,7 @@ class ExtractTarget(BaseModel):
     """One artifact type to materialize from a volume.
 
     A target is either copy-type (``paths`` / ``optional_paths`` / ``per_user_paths`` /
-    ``per_user_trees``) or generate-type (``generate``); specifying both is rejected.
+    ``optional_per_user_paths`` / ``per_user_trees``) or generate-type (``generate``); specifying both is rejected.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -85,9 +85,11 @@ class ExtractTarget(BaseModel):
     #: miss records no ``W_EXTRACT_TARGET_MISSING`` (docs/design/15.4「版によって無い対象」).
     optional_paths: list[str] = []
     per_user_paths: list[str] = []
+    #: ``per_user_paths`` whose absence is normal for a user, so a miss records no ``W_EXTRACT_TARGET_MISSING``.
+    optional_per_user_paths: list[str] = []
     #: Directories copied whole, below ``<username>/`` with their path from the user's home (docs/design/15.4「木の複製」).
     per_user_trees: list[str] = []
-    #: Keep the volume-relative path of every ``paths`` / ``optional_paths`` / ``per_user_paths`` file instead of flattening it
+    #: Keep the volume-relative path of every ``paths`` / ``optional_paths`` / ``per_user_paths`` / ``optional_per_user_paths`` file instead of flattening it
     #: (docs/design/15.4, ADR-0120).
     preserve_paths: StrictBool = False
     generate: str | None = None
@@ -117,7 +119,7 @@ class ExtractTarget(BaseModel):
 
     @model_validator(mode="after")
     def _check_exclusive(self) -> ExtractTarget:
-        has_copy = bool(self.paths or self.optional_paths or self.per_user_paths or self.per_user_trees)
+        has_copy = bool(self.paths or self.optional_paths or self.per_user_paths or self.optional_per_user_paths or self.per_user_trees)
         if has_copy and self.is_generated:
             msg = f"E_EXTRACT_PROFILE_INVALID: target {self.artifact_type} sets both copy paths and generate"
             raise ValueError(msg)
@@ -129,10 +131,10 @@ class ExtractTarget(BaseModel):
         for pattern in [*self.paths, *self.optional_paths]:
             split_ads_pattern(pattern)
             self._check_dir_placeholder(pattern)
-        for pattern in self.per_user_paths:
+        for pattern in [*self.per_user_paths, *self.optional_per_user_paths]:
             if DIR_PLACEHOLDER in pattern:
                 msg = (
-                    f"E_EXTRACT_PROFILE_INVALID: target {self.artifact_type} puts {DIR_PLACEHOLDER} in per_user_paths ({pattern!r}); it is for paths"
+                    f"E_EXTRACT_PROFILE_INVALID: target {self.artifact_type} puts {DIR_PLACEHOLDER} in a per-user list ({pattern!r}); it is for paths"
                 )
                 raise ValueError(msg)
         for pattern in self.per_user_trees:
