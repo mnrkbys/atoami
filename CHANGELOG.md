@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- Scheduled task definitions, Microsoft Defender logs (MPLog, MPDetection) and PowerShell history (PSReadLine)
+  are now analyzed, as `scheduled_tasks`, `defender_log_entries` and `powershell_history`
+  ([ADR-0294](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0294-parse-tasks-defender-logs-and-powershell-history-with-juntei.md)).
+  They need [Juntei](https://github.com/Yamato-Security/juntei): run `atoami setup-tools install --tool juntei`,
+  and extract a disk image again to add the files to an existing case.
 - OneDrive: `onedrive_items` (the files and folders of the sync database; whether a file was on
   the device is not decided), `onedrive_deletions` (`SafeDelete.db`) and `onedrive_logs` (the
   activity logs, with names revealed where the key or map is present), from the new artifact

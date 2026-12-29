@@ -56,6 +56,19 @@ tools:
       version: 16.0.0
       url: https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-unknown-linux-musl.tar.gz
       sha256: 374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110
+  juntei:
+    windows-x64:
+      version: 1.5.1
+      url: https://github.com/Yamato-Security/juntei/releases/download/v1.5.1/juntei-1.5.1-win-x64.zip
+      sha256: fe45715ffe442f97276e74eeac0c0c238751c15edb6a37711c2da24ba4e647dd
+    linux-x86_64:
+      version: 1.5.1
+      url: https://github.com/Yamato-Security/juntei/releases/download/v1.5.1/juntei-1.5.1-lin-x64-musl.zip
+      sha256: 353a40b6303b62b77c6fef8c938b3c42defeab01fc8ea4c5f54e8035facce644
+    linux-aarch64:
+      version: 1.5.1
+      url: https://github.com/Yamato-Security/juntei/releases/download/v1.5.1/juntei-1.5.1-lin-aarch64-musl.zip
+      sha256: 734467bbb8a8d9c2882df25b92597a7569424d6afb026af6019f07d10183506a
   yara_x:
     windows-x64:
       version: 1.25.0

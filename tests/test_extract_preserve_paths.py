@@ -103,7 +103,12 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
     assert target.preserve_paths is True
     assert target.paths == ["/Windows/System32/config/SYSTEM", "/Windows/System32/config/SECURITY"]
     assert target.per_user_paths == ["/Users/{username}/AppData/Roaming/Microsoft/Protect/**"]
-    assert [other.artifact_type for other in profile.targets if other.preserve_paths and other is not target] == ["lnk_dir"]
+    assert [other.artifact_type for other in profile.targets if other.preserve_paths and other is not target] == [
+        "lnk_dir",
+        "scheduled_tasks_dir",
+        "defender_log_dir",
+        "powershell_history_dir",
+    ]
 
 
 def test_files_are_kept_at_their_volume_relative_paths_at_every_depth(tmp_path: Path) -> None:

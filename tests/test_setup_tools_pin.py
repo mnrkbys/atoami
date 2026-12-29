@@ -100,6 +100,8 @@ _RG_ASSETS = [
     "ripgrep_15.2.0-1_amd64.deb",
 ]
 
+_JUNTEI_ASSETS = [f"juntei-1.5.1-{target}.zip" for target in ("win-x64", "win-aarch64", "lin-x64-musl", "lin-aarch64-musl")]
+
 _YARA_X_ASSETS = [
     "yara-x-capi-v1.23.0-x86_64-pc-windows-msvc.zip",
     "yara-x-v1.23.0-aarch64-apple-darwin.tar.gz",
@@ -213,6 +215,7 @@ class _Upstream:
             ("evtx_dump", "v0.12.3", _EVTX_ASSETS),
             ("pstrings", "v0.1.46", _PSTRINGS_ASSETS),
             ("rg", "15.2.0", _RG_ASSETS),
+            ("juntei", "v1.5.1", _JUNTEI_ASSETS),
             ("yara_x", "v1.23.0", _YARA_X_ASSETS),
             ("capa", "v10.0.0", _CAPA_ASSETS),
             ("floss", "v3.2.0", _FLOSS_ASSETS),

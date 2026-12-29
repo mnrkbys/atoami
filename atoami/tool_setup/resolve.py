@@ -189,6 +189,26 @@ def resolve_rg(release_url: str) -> list[Candidate]:
     return [_candidate(key, select_rg_asset(release, key=key), version) for key in ENVIRONMENT_KEYS]
 
 
+#: Lock key -> the end of Juntei's archive name. Linux takes the static (musl) builds, so no glibc version is required.
+_JUNTEI_TARGETS: Final = {"windows-x64": "-win-x64.zip", "linux-x86_64": "-lin-x64-musl.zip", "linux-aarch64": "-lin-aarch64-musl.zip"}
+
+
+def select_juntei_asset(release: dict[str, object], *, key: str) -> dict[str, object]:
+    suffix = _JUNTEI_TARGETS[key]
+    for asset in release_assets(release):
+        name = str(asset["name"]).lower()
+        if name.startswith("juntei-") and name.endswith(suffix):
+            return asset
+    msg = f"E_SETUP_DOWNLOAD_FAILED: no Juntei {key} archive found for the release"
+    raise RuntimeError(msg)
+
+
+def resolve_juntei(release_url: str) -> list[Candidate]:
+    release = fetch_latest_github_release(release_url, tool_key="juntei")
+    version = release_version(release)
+    return [_candidate(key, select_juntei_asset(release, key=key), version) for key in ENVIRONMENT_KEYS]
+
+
 #: Lock key -> the target triple YARA-X's archives are named for, and their extension. Linux takes the gnu builds (the only
 #: Linux builds upstream publishes); the archive holds ``yr`` (``yr.exe``) at its root.
 _YARA_X_TARGETS: Final = {
