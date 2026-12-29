@@ -118,6 +118,7 @@ MCP-001でサイズ増が運用上許容できない規模になる場合は、`
 | `E_PARSE_LOGFILE_INVALID`                  | `PARSE`   | `$LogFile`のrestart pageが2枚とも読めない、またはLFSの版が未対応（1.1・2.0以外）。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.6節「$LogFileの読み取り」）               |
 | `E_PARSE_SHELLBAG_HIVE_INVALID`            | `PARSE`   | `shellbag_access`の入力のハイブがすべて開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.5節「shellbag_access」）                                                 |
 | `E_PARSE_RECYCLE_BIN_INVALID`              | `PARSE`   | `recycle_bin_dir`の管理ファイル（`$I`・`INFO2`）が1件も行にならない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.5節「recycle_bin_entries」）                         |
+| `E_PARSE_ONEDRIVE_INVALID`                 | `PARSE`   | `onedrive_dir`の対象のファイルがあるのに1つも読めない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.14節） |
 | `E_PARSE_RECENTFILECACHE_INVALID`          | `PARSE`   | `recentfilecache_dir`の`.bcf`が1件も読めない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.4節「recentfilecache_entries」）                                            |
 | `E_PARSE_SRUM_DATABASE_INVALID`            | `PARSE`   | `srum_dir`の`SRUDB.dat`が1件もESEのデータベースとして開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.8節「入力とデータベースの状態」）                       |
 | `E_PARSE_UAL_DATABASE_INVALID`             | `PARSE`   | `ual_dir`の`.mdb`が1件もESEのデータベースとして開けない。理由は`E_PARSE_CIM_INVALID_DATABASE`と同じ（10.9節「UAL系の共通事項」）                                    |
@@ -522,6 +523,20 @@ CIMリポジトリは全名前空間を1つのデータベースに収めてお�
 | `W_SOURCE_FILE_OUTSIDE_ARTIFACT` | ツールが出力したパスがアーティファクトのルートの下に無く、ツールの値のまま`source_file`に格納した |
 
 - タスクごとに1件へ集約する。形式は`capability=<capability> source=<Runner> count=<行の数> first=<最初のパス>`とする
+
+### warning code定義（OneDriveのRunner）
+
+10.14節。いずれもタスクは`completed`のままで、ファイルごとに、アーティファクト内の相対パスを含めて記録する。
+
+| コード                             | 記録する状況                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `W_ONEDRIVE_DATABASE_UNREADABLE`   | データベースか`-wal`・`-journal`を読めない                                               |
+| `W_ONEDRIVE_SCHEMA_UNSUPPORTED`    | 読む表か、行を特定する列（`resourceID`・`scopeID`・`fileName`・`folderName`）が無い。無いものを名指しし、読める分は格納する |
+| `W_ONEDRIVE_TABLE_NOT_READ`        | 読まない表に行がある。表の名前と行数を記録する                                           |
+| `W_ONEDRIVE_DAT_NOT_READ`          | `SyncEngineDatabase.db`の無いフォルダーに`<UserCid>.dat`がある                           |
+| `W_ONEDRIVE_KEY_UNREADABLE`        | `general.keystore`・`ObfuscationStringMap.txt`があるのに読めない。ログは難読化を戻さずに読む |
+| `W_ONEDRIVE_LOG_UNREADABLE`        | ログの形式でない、版が2・3でない、展開できない                                           |
+| `W_ONEDRIVE_LOG_TRUNCATED`         | 記録の途中で終わる（圧縮の途中で終わる場合を含む）。それまでの記録は格納する。書き込み中だった`.aodl`で起こり得る |
 
 ### warning code定義（HayabusaRunner）
 

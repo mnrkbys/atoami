@@ -249,6 +249,10 @@ targets:
     optional_paths:
       - "/Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
       - "/Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
+  - artifact_type: onedrive_dir
+    per_user_trees:
+      - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"
+      - "/Users/{username}/AppData/Local/Microsoft/OneDrive/logs"
   - artifact_type: recentfilecache_dir
     optional_paths:
       - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # Windows 7まで

@@ -322,6 +322,15 @@ Juntei（ADR-0294）が読むファイルの型である。いずれもディレ
 | `defender_log_dir`       | Microsoft Defenderの`Support`フォルダーの`MPLog-*.log`・`MPDetection-*.log`                      |
 | `powershell_history_dir` | 各利用者のPSReadLineの履歴（`*_history.txt`）                                                    |
 
+### 3.1.16 `onedrive_dir`（OneDriveの同期の記録と動作ログ）
+
+各利用者の`AppData/Local/Microsoft/OneDrive`の`settings`と`logs`を、利用者のホームからの相対パスを保って置いた型である（10.14節、ADR-0295）。ディレクトリを指す。OneDriveのフォルダー1つを指してもよい。
+
+Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である。
+
+- `SyncEngineDatabase.db`・`SafeDelete.db`は`-wal`・`-journal`とともに置く
+- `general.keystore`・`ObfuscationStringMap.txt`はログの難読化を戻すための鍵と対応表で、ログと同じ場所に置く
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。

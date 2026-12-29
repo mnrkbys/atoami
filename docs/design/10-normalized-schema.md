@@ -5434,3 +5434,59 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 ### 確かめていない形式
 
 タスクのXMLとDefenderのログは実物で確かめた。`.job`とPSReadLineの履歴は実物の標本で確かめていない。
+
+## 10.14 OneDrive（同期の記録と動作ログ）
+
+`onedrive_dir`を自前で読む（ADR-0295）。値は記録のまま格納し、判定や推測の行は足さない。
+
+| Capability            | 読むもの                                        | 行                                   |
+| --------------------- | ----------------------------------------------- | ------------------------------------ |
+| `onedrive_items`      | `settings`の下の`SyncEngineDatabase.db`         | スコープ・フォルダー・ファイル1件    |
+| `onedrive_deletions`  | `settings`の下の`SafeDelete.db`                 | 削除に関する記録1件                  |
+| `onedrive_logs`       | `logs`の下の`.odl`・`.odlgz`・`.odlsent`・`.aodl` | 動作ログの記録1件                    |
+
+3つとも共通カラムと、`account`（`settings`・`logs`の下のフォルダー。`Personal`・`Business1`・`ListSync/Business1`等）、`source_file`（アーティファクト内の相対パス）を持つ。`action`は常にnullである。状態の一覧やログの行は、利用者の操作の記録とは限らない。
+
+### onedrive_items（パターンB）
+
+親のカラム: `account`・`item_type`（`scope`・`folder`・`file`）・`resource_id`・`parent_resource_id`・`parent_scope_id`・`name`・`path`・`size`・`file_status`・`folder_status`・`last_known_pin_state`・`hash_algorithm`・`local_hash_digest`・`server_hash_digest`・`volume_id`・`item_index`・`shared_item`・`etag`・`created_by`・`modified_by`・`hydration_count`・`last_hydration_type`・`web_url`・`library_type`・`source_file`・`details`。
+
+| 行の`item_type` | 表                      | 結び付ける表（`resourceID`）              |
+| --------------- | ----------------------- | ------------------------------------------ |
+| `scope`         | `od_ScopeInfo_Records`  | なし（`resource_id`は`scopeID`）           |
+| `folder`        | `od_ClientFolder_Records` | なし                                     |
+| `file`          | `od_ClientFile_Records` | `od_GraphMetadata_Records`・`od_HydrationData` |
+
+- 上の列に無い列は、結び付けた表のものも含めて`details`に元の列名で入れる。版で列が増えても落とさないためである。バイト列は16進の文字列にする
+- `path`は親の`folderName`をスコープまでたどって組み立てた、スコープからの相対パスである。スコープに届かなければ（親が無い、循環）nullにし、`parent_resource_id`はそのまま残す
+- 子の行の`time_kind`は`last_change`（`lastChange`）・`disk_creation`（`diskCreationTime`）・`disk_last_access`（`diskLastAccessTime`）・`first_hydration`・`last_hydration`で、Unix時刻の秒として読む。値が無いか0の列は行にしない
+- 一意キーは`(_host_id, _artifact_id, _source, source_file, item_type, resource_id)`とする
+
+**端末にあるか、クラウドだけかは判定しない。** `file_status`・`last_known_pin_state`・`disk_creation_time`の元の値を残す。公開の試料（282版、6,934件）は`fileStatus`がすべて8、`lastKnownPinState`がすべてnullで、値の意味を確かめていない。MCPの列の説明にもそう書く。
+
+次の表は読まない。行があれば`W_ONEDRIVE_TABLE_NOT_READ`に表の名前と行数を入れる（試料ではすべて0行）: `od_*PostponedChange_Records`・`od_UnrealizedFile_Records`・`od_SelectiveSync_Records`・`odc_*`・`od_ArchiveData_Records`・`od_CreateAddedFolderFailures`、および知らない名前の表。
+
+### onedrive_deletions（パターンA）
+
+カラム: `account`・`deletion_table`（元の表の名前）・`row_index`・`name`・`path`・`resource_id`・`parent_resource_id`・`volume_id`・`file_id`・`process`・`source_file`・`details`・`timestamp`・`timestamp_unix_ms`。
+
+対象の表は`items_moved_to_recycle_bin`・`filter_delete_info`・`unvalidated_deletes_displayed_in_ux`・`placeholder_deletes_info`・`deletes_last_touched_by_sync_engine`。`name`は`itemName`か`originalFileName`、`timestamp`は`notificationTime`（Unix時刻の秒）である。一意キーは`(_host_id, _artifact_id, _source, source_file, deletion_table, row_index)`。
+
+試料（294版）ではどの表も0行で、列はスキーマから分かるが、値の形（時刻の単位を含む）は確かめていない。
+
+### onedrive_logs（パターンA）
+
+カラム: `account`・`log_type`（ファイル名の最初の`-`より前）・`record_index`・`timestamp`・`timestamp_unix_ms`・`code_file`・`function`・`params`・`params_raw`・`key_state`・`onedrive_version`・`windows_version`・`source_file`・`details`。一意キーは`(_host_id, _artifact_id, _source, source_file, record_index)`。
+
+- 形式は、256バイトのヘッダー（版2・3）の後に、記録の並びがそのまま、またはgzipで続く。`timestamp`はUnix時刻のミリ秒（UTC）
+- `params`は、記録の引数の部分にある長さ付きの文字列をJSON配列にしたものである。UTF-8として読み、ASCII以外の文字も残す。文字列でない引数（数値・構造体）は復号しない
+- すべての記録を行にする。呼び出し元の関数で行を選ばない
+- ログの難読化は、同じフォルダーの`general.keystore`（AES-CBC）で戻す。`ObfuscationStringMap.txt`は、同じフォルダーに無ければ同じ利用者の他のログのフォルダーのものを使う。1つの語に複数の値があれば、異なる値を`|`で連結する
+- 語を置き換えた行は、元の文字列の配列を`params_raw`に持つ（置き換えが無ければnull）。`key_state`はそのフォルダーで使えたもの（`keystore`・`map`・`keystore+map`・`none`）である。`none`の行と、戻せなかった語は、記録のままである
+- 一意な版や関数の組ごとの引数の意味づけはしない。版ごとの定義を保守し続ける必要があるためである
+
+量の目安: 試料の1利用者・約18分の動作で約1.1万行、IR04の4利用者は1,894〜4,659行（ログは約0.4MB）。圧縮されたログ1KBあたり約10行で、100MBのログなら約100万行になる見込みである（実測の外挿）。
+
+### 旧形式の`<UserCid>.dat`
+
+読まない。`SyncEngineDatabase.db`の無いフォルダーに`.dat`があれば`W_ONEDRIVE_DAT_NOT_READ`で名指しする（12章）。
