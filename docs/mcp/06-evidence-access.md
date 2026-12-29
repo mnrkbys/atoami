@@ -385,6 +385,8 @@ extractステージは元ボリュームのMACBを`extract_manifest.json`へ記�
 | `derived_from`         | `metadata.derived_from`により同一`disk_image`・同一`partition_key`由来と確定している。`candidates`は1件 |
 | `same_host_unverified` | 同一ホストに`ntfs_metadata_dir` / `bodyfile`が登録されているが、同一ボリューム由来である保証はない      |
 
+`collection_dir`を`extract`した派生アーティファクト（`docs/design/15-disk-image-extraction.md` 15.13節）は、`derived_from`が`collection_dir`と`partition_key`を指し、`derived_from`の関連になる。`source.inode`と`mft_sequence`がnullのときは、`mft_entries`を`source.path`で絞る。
+
 `same_host_unverified`は収集ツールの出力を直接登録した場合に生じる。KAPE等は既定で`$MFT`やNTFS Journalを収集対象に含めるため、それらを`ntfs_metadata_dir`として登録していれば`mft_entries`が存在する。ただし`file_collection`と同一ボリューム由来であることを示す構造的な情報は`case.yaml`に存在しないため、サーバは候補として提示するに留め確定させない（曖昧性を握り潰さない）。
 
 `candidates[]`の`artifact_id`を`query_records`（`capability=mft_entries`）へ渡す際、**`mft_entries.path`はボリューム上の元パスであり、`items[].path`（抽出後の相対パス）とは一致しない**。個々のファイルのMFTレコードは、`items[].source`で引く（ADR-0117）。

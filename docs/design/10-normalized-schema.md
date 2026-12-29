@@ -21,6 +21,8 @@ DELETE / RENAMEはNTFSの変更ジャーナル（`usn_journal`）とトランザ
 
 `disk_image`から抽出された派生アーティファクト（15章）を入力とするレコードは、全Capability共通で`_partition`を必須とする。`disk_image`を経由せず直接登録されたアーティファクト（収集キットで取得した`evtx_dir`、`registry_hive`、`ntfs_metadata_dir`等）を入力とするレコードでは省略してよい。
 
+収集フォルダー（`collection_dir`）から抽出した派生アーティファクトも同じく`_partition`を持つ。値の決め方は15.13節による。
+
 `disk_image`自体はRunnerへ渡らない（15.1節）。`_partition`の値は派生アーティファクトの`metadata.partition`（15.7節）をスケジューラが`RunContext.partition`へ渡し、`BaseRunner`が全レコードへ一律に付与する。Runner個別実装は導出しない。
 
 | カラム名     | 型   | 説明                                                                   |

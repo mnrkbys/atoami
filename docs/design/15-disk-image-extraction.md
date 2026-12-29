@@ -910,6 +910,11 @@ BitLocker等で保護されていたボリュームを解除して抽出する�
 | `W_EXTRACT_UNSAFE_PATH`           | warning | 出力相対パスに使用できない要素があるためスキップ（15.4）     |
 | `W_EXTRACT_OUTPUT_COLLISION`      | warning | アドホック抽出のファイルが、別の元のファイルと同じ出力名になるためスキップ（15.4） |
 | `W_EXTRACT_EMPTY_SHORT_NAME`      | warning | 名前が8.3形式の短い名前の形で、中身が空のファイルをスキップ（15.4） |
+| `E_COLLECTION_LAYOUT_UNKNOWN`     | error   | 収集フォルダーが、どの収集レイアウトにも合わないか、2つ以上に合う（15.13） |
+| `E_COLLECTION_UNSAFE_ENTRY`       | error   | 収集フォルダーの中に、リンク、または大文字小文字だけが違う名前がある（15.13） |
+| `W_EXTRACT_NOT_COLLECTED`         | warning | 対象が収集物に無い。端末に無いことは意味しない（15.13）      |
+| `W_EXTRACT_COLLECTION_INCOMPLETE` | warning | 記録が取得の失敗を示すか記録と実物が合わないファイル、取り込まないフォルダーがある（15.13） |
+| `W_EXTRACT_COLLECTOR_HASH_MISMATCH` | warning | 収集の記録のハッシュと合わない（15.13）                    |
 | `W_EXTRACT_GENERATE_FAILED`       | warning | 生成型ターゲットを作れないため飛ばした（ツールが無い・失敗、入力を読めない、出力の検証に通らない。15.4）。キャンセルと容量不足は該当しない（15.5「抽出先の書込失敗」） |
 
 `E_VOLUME_LOCKED`・`W_EXTRACT_*`はいずれもボリューム単位でスキップして処理を継続する。1ボリュームの失敗で抽出全体を失敗にしない。
@@ -919,6 +924,7 @@ BitLocker等で保護されていたボリュームを解除して抽出する�
 | コード接頭辞                  | 14.2節のカテゴリ | 既定`retryable`                                                      |
 | ----------------------------- | ---------------- | -------------------------------------------------------------------- |
 | `E_IMAGE_*` / `E_VOLUME_*`    | `IMAGE`          | `false`                                                              |
+| `E_COLLECTION_*`              | `INPUT`          | `false`                                                              |
 | `E_EXTRACT_*`                 | `EXTRACT`        | `true`（`E_EXTRACT_PROFILE_INVALID`・`E_EXTRACT_UNSAFE_PATH`は例外） |
 | `E_ARTIFACT_NOT_MATERIALIZED` | `INPUT`          | `false`                                                              |
 | `E_ARTIFACT_REQUIRES_EXTRACT` | `INPUT`          | `false`                                                              |
@@ -926,3 +932,84 @@ BitLocker等で保護されていたボリュームを解除して抽出する�
 ## 15.12 未決事項
 
 extractステージの未決事項は12章「extractステージ（15章）の残課題」を正本とする。
+
+## 15.13 収集フォルダーからの抽出（`collection_dir`）
+
+収集ツールが端末やイメージから集めたファイルを、元のパスのままフォルダーに置いた出力は、`collection_dir`（3.1.14節）として登録し、`extract`で派生アーティファクトにする（ADR-0292）。操作はディスクイメージと同じ`add-artifact`と`extract`の2手順である。
+
+収集フォルダーの中のドライブのフォルダーを1つのボリュームに見立て、**ディスクイメージと同じ抽出プロファイルを当てる**。収集ツールごとの取得対象の対応表は持たない。抽出プロファイルに足した対象は、収集物にそのファイルがあれば、収集フォルダーからも取り出される。
+
+本章と4.8節の`disk_image`についての規定（`--path`のアドホック抽出、マニフェスト、派生の登録、撤回、`prune-extracted`、削除・差し替えの連鎖、再実行）は、本節の違いを除いて`collection_dir`にも当てる。未抽出の`collection_dir`に対する`run`の扱いも`disk_image`と同じである（6章）。
+
+### 収集レイアウト
+
+収集ツールごとの違いは`config/collection_layouts/*.yaml`に置く。
+
+```yaml
+schema_version: "1.0"
+name: kumade
+os: windows
+fs_type: ntfs
+detect:
+  require_paths:
+    - "Kumade/Run.json"
+    - "Kumade/Manifest.jsonl"
+volumes:
+  drive_letter_folders: true # a top-level folder named with one letter is that drive
+  other_folder_patterns: ["Volume-*"] # volumes that had no drive letter
+streams: subdirectory # "<file>:<stream>" is stored as "<file>/<stream>"
+name_decoding: percent25 # "%25" in a file or folder name stands for "%"
+records: kumade # reader of the collector's own records
+```
+
+- 名前の戻し方（`name_decoding`）と記録の読み手（`records`）は、コードが持つ名前の中から選ぶ。記録の形はツールごとに違うため、宣言では表さない
+- 同梱するレイアウトは`kumade`だけである。実物で形を確かめていないツールの定義は入れない
+- どのレイアウトにも合わないフォルダーと、2つ以上に合うフォルダーは、`add-artifact`で`E_COLLECTION_LAYOUT_UNKNOWN`で拒否する。記録の無い「ドライブ文字のフォルダーだけ」のフォルダーも拒否する
+
+### ボリューム
+
+| フォルダー       | `partition_key` | `mount_hint` |
+| ---------------- | --------------- | ------------ |
+| ドライブ文字     | `drive-c`等     | `C:`等       |
+| 文字の無いもの   | `volume-1`等    | null         |
+
+`_partition`の`index`は、収集フォルダーの中のボリュームをフォルダー名の順に数えた値で、パーティション番号ではない。`fs_type`はレイアウトの値、`start_sector`・`end_sector`・`label`・`snapshot`はnullである。
+
+- プロファイルの選び方はイメージと同じ（`detect`）。文字の無いボリュームには通常Windowsのシステムの構成が無く、どのプロファイルにも一致しないため、取り出さず`W_EXTRACT_NO_MATCHING_PROFILE`で名指しする
+- 生成型ターゲット（`bodyfile`・`unallocated_strings`）は、ファイルシステムそのものを読むため当てない。`W_EXTRACT_NOT_COLLECTED`で名指しする
+- VSSの世代は扱わない。レイアウトが知らない最上位のフォルダーは取り込まず、警告で名指しする（`W_EXTRACT_COLLECTION_INCOMPLETE`）。`--snapshots`は`W_EXTRACT_SNAPSHOTS_UNAVAILABLE`となる
+
+### 安全性
+
+収集フォルダーの中身は、信用しない入力である。
+
+- フォルダーの中にシンボリックリンクかジャンクションがあれば、`add-artifact`と`extract`で`E_COLLECTION_UNSAFE_ENTRY`で拒否する。たどると収集フォルダーの外を読みうるためである
+- 元はNTFSなので、対象は大文字小文字を区別せずに探す。同じフォルダーに大文字小文字だけが違う名前があれば、同じく`E_COLLECTION_UNSAFE_ENTRY`で拒否する
+- 記録に書かれたパスでファイルを開かない。フォルダーを列挙して見つけたファイルの情報を、記録から引くだけにする
+- 戻した後の名前にも「出力相対パスの安全性」を当てる
+
+### 元のパスと番号
+
+`files[].source_path`には、名前とストリームの置き方を戻した元のパスを書く。`inode`は、収集の記録がMFTのレコード番号を持つときだけその値とし、なければnullである。`mft_sequence`はnullである。**解析ホスト上のファイルのinodeと時刻は、元の値として記録しない。**
+
+同じドライブのフォルダーから`$MFT`と他のファイルを取り出すため、派生アーティファクトは`derived_from`で同じ`partition_key`となり、MCPは元の時刻の引き先を`derived_from`として確定する（`docs/mcp/06-evidence-access.md`「ファイルシステムのタイムスタンプ」）。動いている端末からの収集では、`$MFT`と各ファイルを読んだ瞬間は同じではない。
+
+### 完全性と収集の記録
+
+`extract`は、ディスクイメージと同じく、初めに`collection_dir`の登録の`sha256`を検証する（`--dry-run`は検証しない）。加えて次を確かめる。いずれも処理は続ける。
+
+| 確かめること                                                         | 合わないとき                          |
+| -------------------------------------------------------------------- | ------------------------------------- |
+| 取り出すファイルのハッシュと、記録のハッシュ                         | `W_EXTRACT_COLLECTOR_HASH_MISMATCH`   |
+| 記録類のハッシュと、記録の封（Kumadeの`Seal.json`）                  | `W_EXTRACT_COLLECTOR_HASH_MISMATCH`   |
+| 記録が取得できたとするファイルの有無、記録が取得の失敗を示すファイル | `W_EXTRACT_COLLECTION_INCOMPLETE`     |
+
+封の署名は検証しない。そのため、封が合うことは収集の後の改変が無いことの証明にならない。
+
+対象のファイルが収集物に無いときは、`W_EXTRACT_TARGET_MISSING`の代わりに`W_EXTRACT_NOT_COLLECTED`を記録する。**収集物に無いことは、端末に無かったことを意味しない。** `optional_paths`・`optional_per_user_paths`の対象は、イメージと同じく記録しない。収集ツールの分類単位の集計（Kumadeの`Coverage.csv`）はプロファイルの対象と対応しないため、読み替えない。
+
+マニフェストは、トップレベルに`collection: {layout, hostname}`を持つ（`hostname`は記録に無ければnull）。`hostname`は`extract`の結果（`--dry-run`を含む）にも出し、取り違えに気付けるようにする。`host_id`との一致は強制しない。
+
+### 取り出さないファイル
+
+プロファイルの対象でないファイルは、複製しない。`collection_dir`はMCPの証拠ファイル参照の対象であり（`disk_image`と違う）、元のフォルダーをそのまま読む。`search_strings`の対象にはしない。収集ツール自身の判定結果も、ほかのファイルと同じ扱いで、解析の表には取り込まない。

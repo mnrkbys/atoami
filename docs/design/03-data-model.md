@@ -23,6 +23,7 @@ class ArtifactType(StrEnum):
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
     FILE_COLLECTION = "file_collection"  # Runnerを持たない任意ファイル群（参照専用。6章・docs/mcp/06-evidence-access.md）
+    COLLECTION_DIR = "collection_dir"  # 収集ツールの出力（extractの抽出元。3.1.14節・15.13節）
     DERIVED_FILES = "derived_files"  # アドホックの派生のジョブが書き出したファイル群（参照専用。3.1.10節）
     BROWSER_DIR = "browser_dir"  # ユーザーのブラウザのディレクトリ（Chromium系のUser Data・Firefox・Internet Explorer。3.1.11節）
     WINDOWS_DPAPI_DIR = "windows_dpapi_dir"  # ブラウザ復号のDPAPI・CNG鍵素材（補助入力。3.1.12節）
@@ -307,6 +308,10 @@ windows_dpapi_dir/
 - ボリュームごとに1件。ディレクトリを指し、直下に`strings-ascii.tsv`・`strings-utf16le-ascii.tsv`（行の形は10.10節と同じで、オフセットはボリューム上のバイト位置）と、走査した区間の表`segments.tsv`を持つ
 - 生成経路は`extract`だけで、`add-artifact`では登録できない（4.8節）
 - `file_collection`・`derived_files`と同じく、どのCapabilityの`artifact_types`にも列挙せず、タスクを生成せず、`E_NO_ENABLED_RUNNER`を生成しない。MCPの証拠ファイル参照の対象になり、`search_strings`は2つのTSVを文字列のTSVとして読む（`docs/mcp/06-evidence-access.md`「`search_strings`」）
+
+### 3.1.14 `collection_dir`（収集ツールの出力）
+
+収集ツールが集めたファイルを、ドライブごとのフォルダーに元のパスのまま置いた出力（収集レイアウトは15.13節）である。ディスクイメージと同じく**容器**であり、`extract`が派生アーティファクトを作る。どのCapabilityの`artifact_types`にも列挙せず、タスクを生成せず、`E_NO_ENABLED_RUNNER`を生成しない。`sha256`と整合性表はほかのディレクトリ型と同じである。`disk_image`と違い、MCPの証拠ファイル参照の対象になる。
 
 ## 3.2 Capability
 
