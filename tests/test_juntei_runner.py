@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""The Juntei runners (docs/design/10-normalized-schema.md 10.13), with the external program replaced by a fake.
+
+The fake writes JSON Lines in the shape Juntei 1.5.1 writes them.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from atoami.mcp.query_profile import field_types
+from atoami.runners.base import RunContext
+from atoami.runners.juntei import juntei
+from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner
+from atoami.vocabulary import ArtifactType
+
+
+def _context(tmp_path: Path, artifact_type: ArtifactType, capability: str) -> RunContext:
+    return RunContext(
+        host_id="host-1",
+        artifact_id=f"{artifact_type.value}-001",
+        artifact_type=artifact_type,
+        capability=capability,
+        output_dir=tmp_path / "out",
+    )
+
+
+def _fake(monkeypatch: pytest.MonkeyPatch, runner: type, records: list[dict[str, Any]]) -> list[list[str]]:
+    calls: list[list[str]] = []
+    records = [dict.fromkeys(runner.fields) | {"Problems": []} | record for record in records]
+
+    def run_tool(command: list[str], *, tool_name: str, accepted_exit_codes: tuple[int, ...]) -> subprocess.CompletedProcess[str]:
+        assert (tool_name, accepted_exit_codes) == ("juntei", (0, 1))
+        calls.append(command)
+        Path(command[command.index("-o") + 1]).write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(juntei, "run_tool", run_tool)
+    return calls
+
+
+def _run(tmp_path: Path, runner: Any, context: RunContext, artifact: Path) -> list[dict[str, Any]]:  # noqa: ANN401 -- any of the three runners
+    tool = tmp_path / "juntei"
+    tool.write_bytes(b"")
+    db_path = runner.run(context=context, tool_path=tool, artifact_path=artifact)
+    json_path = tmp_path / "readback.json"
+    runner.export_db_to_json(db_path=db_path, json_path=json_path, capability=context.capability)
+    return json.loads(json_path.read_text(encoding="utf-8"))
+
+
+def _files(tmp_path: Path, *names: str) -> Path:
+    artifact = tmp_path / "artifact"
+    for name in names:
+        (artifact / name).parent.mkdir(parents=True, exist_ok=True)
+        (artifact / name).write_bytes(b"x")
+    return artifact
+
+
+def test_task_times_without_a_zone_get_no_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base = {"ActionIndex": 0, "Enabled": True, "COM-ClassID": None, "Triggers": [], "UnknownXML": [], "Problems": []}
+    records = [
+        base | {"TaskName": "\\zoned", "RegistrationDate": "2005-06-23T13:48:00-08:00", "SourceFile": "Tasks/zoned", "TaskData": "d"},
+        base | {"TaskName": "\\local", "RegistrationDate": "2010-09-30T14:53:37.9516706", "SourceFile": "Tasks/local"},
+        base | {"TaskName": "\\broken", "ActionIndex": None, "SourceFile": "Tasks/broken", "Problems": ["not well-formed"]},
+    ]
+    calls = _fake(monkeypatch, ScheduledTasksRunner, records)
+    artifact = _files(tmp_path, "Tasks/zoned", "Tasks/local", "Tasks/broken", "Tasks/silent")
+    context = _context(tmp_path, ArtifactType.SCHEDULED_TASKS_DIR, "scheduled_tasks")
+
+    rows = _run(tmp_path, ScheduledTasksRunner(), context, artifact)
+
+    assert calls[0][1:5] == ["parse-file", "scheduled-tasks", "-d", str(artifact)]
+    by_name = {row["task_name"]: row for row in rows}
+    assert by_name["\\zoned"]["timestamp"] == "2005-06-23T21:48:00.000000Z"
+    assert by_name["\\zoned"]["time_kind"] == "registration_date"
+    assert by_name["\\local"].get("timestamp") is None
+    assert by_name["\\local"]["registration_date"] == "2010-09-30T14:53:37.9516706"
+    assert by_name["\\broken"]["action_index"] is None
+    # Structured values come back as JSON values, not as quoted text.
+    assert by_name["\\broken"]["problems"] == ["not well-formed"]
+    assert {field_types("scheduled_tasks")[name] for name in ("triggers", "problems")} == {"json"}
+    assert field_types("defender_log_entries")["entry_details"] == "json"
+    assert {row["action"] for row in rows} == {None}
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_PROBLEMS", "W_JUNTEI_NO_RECORDS"]
+    assert "first=Tasks/silent" in context.warnings[1]
+
+
+def test_defender_times_of_unknown_zone_stay_as_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base = {"SourceFile": "MPLog-1.log", "Action": "quarantine", "Details": {"Id": "1"}, "ProcessID": 4, "SHA256": None, "Problems": []}
+    records = [
+        base | {"Time": "2020-09-18T21:42:40.805Z", "TimeZone": "UTC", "Line": 1},
+        base | {"Time": "2020-09-17 22:42:00", "TimeZone": "Unknown", "Line": 193},
+    ]
+    _fake(monkeypatch, DefenderLogsRunner, records)
+    context = _context(tmp_path, ArtifactType.DEFENDER_LOG_DIR, "defender_log_entries")
+
+    rows = _run(tmp_path, DefenderLogsRunner(), context, _files(tmp_path, "MPLog-1.log", "other.bin"))
+
+    assert [row["timestamp"] for row in rows] == ["2020-09-18T21:42:40.805000Z", None]
+    assert rows[1]["time"] == "2020-09-17 22:42:00"
+    assert rows[0]["defender_action"] == "quarantine"
+    assert rows[0]["entry_details"] == {"Id": "1"}
+    assert rows[0]["process_id"] == 4
+    assert [row["row_index"] for row in rows] == [0, 1]
+    assert context.warnings == []
+
+
+def test_history_has_no_time_and_keeps_repeated_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = "Users/a/PSReadLine/ConsoleHost_history.txt"
+    record = {"SourceFile": name, "User": "a", "Command": "whoami", "FileLastWriteTime": "2026-12-29T05:39:01Z", "FileSize": 7, "Problems": []}
+    _fake(monkeypatch, PowerShellHistoryRunner, [record | {"LineNumber": 1}, record | {"LineNumber": 2}])
+    context = _context(tmp_path, ArtifactType.POWERSHELL_HISTORY_DIR, "powershell_history")
+
+    rows = _run(tmp_path, PowerShellHistoryRunner(), context, _files(tmp_path, name))
+
+    assert [row["command"] for row in rows] == ["whoami", "whoami"]
+    assert {row["timestamp"] for row in rows} == {None}
+    assert "2026-12-29" not in json.dumps(rows)
+
+
+def test_nothing_to_read_does_not_launch_the_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Juntei exits 1 when it finds no file of its kind.
+    calls = _fake(monkeypatch, PowerShellHistoryRunner, [])
+    context = _context(tmp_path, ArtifactType.POWERSHELL_HISTORY_DIR, "powershell_history")
+
+    rows = _run(tmp_path, PowerShellHistoryRunner(), context, _files(tmp_path, "readme.md"))
+
+    assert rows == []
+    assert calls == []
+
+
+def test_a_field_that_is_gone_fails_and_a_new_one_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake(monkeypatch, DefenderLogsRunner, [{"SourceFile": "MPLog-1.log", "Line": 1, "NewThing": "v"}])
+    context = _context(tmp_path, ArtifactType.DEFENDER_LOG_DIR, "defender_log_entries")
+    artifact = _files(tmp_path, "MPLog-1.log")
+
+    rows = _run(tmp_path, DefenderLogsRunner(), context, artifact)
+
+    assert rows[0]["details"] == {"NewThing": "v"}
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_UNKNOWN_FIELDS"]
+
+    def without_time(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        Path(command[command.index("-o") + 1]).write_text('{"SourceFile": "MPLog-1.log"}\n', encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(juntei, "run_tool", without_time)
+    with pytest.raises(RuntimeError, match="E_TOOL_OUTPUT_INVALID.*Time"):
+        _run(tmp_path, DefenderLogsRunner(), context, artifact)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("zone", ["Unknown", "Local", None])
+def test_a_defender_time_gets_no_timestamp_unless_its_zone_is_utc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, zone: str | None) -> None:
+    _fake(monkeypatch, DefenderLogsRunner, [{"SourceFile": "MPLog-1.log", "Time": "2026-01-02T03:04:05+09:00", "TimeZone": zone}])
+    context = _context(tmp_path, ArtifactType.DEFENDER_LOG_DIR, "defender_log_entries")
+
+    rows = _run(tmp_path, DefenderLogsRunner(), context, _files(tmp_path, "MPLog-1.log"))
+
+    assert (rows[0]["timestamp"], rows[0]["time"]) == (None, "2026-01-02T03:04:05+09:00")
+
+
+def test_exit_1_is_no_record_only_with_the_tools_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    printed = ["No supported Defender log entries were found\n"]
+
+    def exit_1(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, 1, printed[0], "")
+
+    monkeypatch.setattr(juntei, "run_tool", exit_1)
+    context = _context(tmp_path, ArtifactType.DEFENDER_LOG_DIR, "defender_log_entries")
+    artifact = _files(tmp_path, "MPLog-1.log")
+
+    assert _run(tmp_path, DefenderLogsRunner(), context, artifact) == []
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_NO_RECORDS"]
+    printed[0] = "The directory does not exist\n"
+    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
+        _run(tmp_path, DefenderLogsRunner(), context, artifact)

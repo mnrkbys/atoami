@@ -5405,7 +5405,10 @@ MemProcFSのフォレンジックモードが`/forensic/csv/`に書くCSV（8章
 - 出力はJSON Linesで受け取り、列名はsnake_caseにする（`COM-ClassID`は`com_class_id`）。配列とオブジェクトはJSON文字列にする
 - `problems`のある行が1つでもあれば、件数と先頭の内容を`W_JUNTEI_PROBLEMS`に入れる
 - 入力のファイルのうち、出力の行が1つも無いものは`W_JUNTEI_NO_RECORDS`で名指しする。ジョブの定義でない`SA.DAT`のように対象でないファイルは、抽出プロファイルで取り出さない
-- Junteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
+- Junteiは版ごとに列を変えることがある。固定した版がすべての行に出すキーが欠けていれば`E_TOOL_OUTPUT_INVALID`とする。知らないキーは列にせず`details`に残し、`W_JUNTEI_UNKNOWN_FIELDS`を出す
+- 入力を読んでも記録が1件も無いとき、Junteiは出力を作らず終了コード1で終わり、その旨の文を出す。この文があるときだけ、0行と`W_JUNTEI_NO_RECORDS`にする（PowerShellの履歴は0行でも終了コード0である）
+- Junteiは入力を決まった構成で探す。タスクは`Windows/System32/Tasks`・`Windows/Tasks`、履歴は`PSReadLine`フォルダーの下である。抽出した派生アーティファクトはこの構成になる。構成の違うフォルダーを登録したときは、次の項の失敗になる
+- それ以外でJunteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
 
 ### scheduled_tasks（パターンB）
 
@@ -5421,11 +5424,13 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 
 カラム: `time`・`time_zone`・`log`・`entry_type`・`threat_name`・`process`・`process_id`・`path`・`command_line`・`sha1`・`sha256`・`defender_action`（Junteiの`Action`）・`entry_details`（同`Details`）・`line`（Junteiが示す元の行番号）・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
 
+**MPLog・MPDetectionの全行ではない。** Junteiは知っている種類の項目だけを出し、出さなかった行を知らせない。たとえば`Internal signature match:subtype=Lowfi, ... resource="<パス>"`の行は1つも出ないので、この行にだけ現れるファイルは結果に現れない。行が無いことは記録が無いことを示さない。元のログは抽出したファイルで読める。Runnerが自分で行を補うことはしない。
+
 `time_zone`が`UTC`の行だけが`timestamp`・`timestamp_unix_ms`を持つ。`Unknown`（時差を付けずに書かれた行）と時刻の無い行ではnullで、`time`は元の値のままである。
 
 ### powershell_history（パターンA）
 
-カラム: `line_number`・`entry_start_line`・`command`・`shell_host`・`user`（Junteiがパスから得た値。得られなければnull）・`encoding`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。複数行の入力は行ごとに1行で、`entry_start_line`が同じ行が1つの入力である。空行はJunteiが出力しない。
+カラム: `line_number`・`entry_start_line`・`command`・`shell_host`・`user`（Junteiがパスから得た値。得られなければnull）・`encoding`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。`details`は知らないキーが無ければ空のオブジェクトである。複数行の入力は行ごとに1行で、`entry_start_line`が同じ行が1つの入力である。空行はJunteiが出力しない。
 
 **実行の時刻は無い。** `timestamp`・`timestamp_unix_ms`は常にnullである。Junteiが出すファイルの更新時刻と大きさは格納しない（抽出したファイルの更新時刻は抽出の時刻であり、実行の時刻でもない）。
 

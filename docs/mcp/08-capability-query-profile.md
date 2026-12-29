@@ -271,6 +271,9 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `jumplist_access`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`lnk_access`の4つと`destlist_creation_time`・`destlist_last_modified`（10.5節） |
 | `shellbag_access`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`timestamp`（値を持つキーの最終書き込み）・`subkey_last_write`・`created`・`modified`・`accessed`（10.5節） |
 | `recycle_bin_entries`    | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。削除時刻が0の行は時系列クエリから外れる       |
+| `scheduled_tasks`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`registration_date`・`last_run_time`。時差の無い時刻は行にならない（10.13節） |
+| `defender_log_entries`   | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。時差が`UTC`でない行は時系列クエリから外れる（10.13節） |
+| `powershell_history`     | —                                  | —                  | 実行の時刻が無い（10.13節） |
 | `recentfilecache_entries` | —                                  | —                  | 時刻を記録しない（10.4節）                              |
 | `binary_strings`          | —                                  | —                  | 文字列は時刻を持たない（10.10節）。`capability_tags`に登録せず、時刻順の横断の対象にもしない（`docs/mcp/02-query-contract.md`「タグ解決メタデータ」） |
 | `ual_client_access`      | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`day`（UTC 0時。精度は日）・`insert_date`・`last_access`（10.9節） |
@@ -375,6 +378,8 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `lnk_access` | `target_modified` | ショートカットのターゲットのファイルの更新時刻（LNKに記録された値） |
 | `lnk_access` | `target_accessed` | ショートカットのターゲットのファイルのアクセス時刻（LNKに記録された値） |
 | `lnk_access` | `tracker_created_on` | TrackerDataBaseBlockが記録するショートカットの生成時刻 |
+| `scheduled_tasks` | `registration_date` | タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ） |
+| `scheduled_tasks` | `last_run_time` | .jobに記録された最後の実行時刻（時差のあるものだけ） |
 | `jumplist_access` | `target_created` | ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_modified` | ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_accessed` | ジャンプリストの項目のターゲットのファイルのアクセス時刻（項目のLNKに記録された値） |
@@ -642,6 +647,9 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `jumplist_access`        | `timestamp` `time_kind` `action` `app_id` `app_id_description` `entry_type` `entry_name` `local_path` `target_id_path` `arguments` `source_file`             |
 | `shellbag_access`        | `timestamp` `time_kind` `named_path` `item_type` `mru_position` `source_file`                                                                    |
 | `recycle_bin_entries`    | `timestamp` `action` `original_path` `size` `format` `sid` `content_name` `source_file`                                                           |
+| `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `source_file` |
+| `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
+| `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
 | `recentfilecache_entries` | `path` `entry_index` `source_file`                                                                                                              |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |
@@ -702,6 +710,9 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `jumplist_access`        | `time_kind` `app_id` `app_id_description` `entry_type` `pin_status` `machine_id` `mac_addr` `destlist_hostname` `destlist_mac_addr` `volume_serial` `volume_label` |
 | `shellbag_access`        | `source_file` `time_kind` `item_type` `name` `guid_name` `guid_name_source` `mru_position`                                                             |
 | `recycle_bin_entries`    | `source_file` `sid` `format`                                                                                                                           |
+| `scheduled_tasks`        | `action_type` `user` `logon_type` `run_level` `author` `task_name` |
+| `defender_log_entries`   | `entry_type` `log` `threat_name` `process` `path` `source_file` |
+| `powershell_history`     | `user` `shell_host` `source_file` `command` |
 | `recentfilecache_entries` | `source_file` `path`                                                                                                                                  |
 | `binary_strings`          | `file`                                                                                                                                                |
 | `ual_client_access`      | `source_file` `time_kind` `year` `role_name` `tenant_id` `address` `authenticated_user_name` `client_name`                                             |
@@ -731,6 +742,8 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 
 現在はどのソースも絞り込まず、Capability単位の集合を用いる。
 
+`defender_log_entries`が`class_scoped`なのは、JunteiがMPLog・MPDetectionのうち知っている種類の項目だけを行にするためである。行が無いことは、ログに記録が無いことを示さない（`docs/design/10-normalized-schema.md` 10.13節）。
+
 `binary_strings`を`class_scoped`とするのは、行が指すTSVの文字列について、抽出する符号化（`ascii`と`utf16le-ascii`）と最短の長さ（4文字）をRunnerが固定し、設定では広げられないためである（`docs/design/10-normalized-schema.md` 10.10節）。他の符号化の文字列が無いことは、そこに文字列が無かったことを意味しない。
 
 **`coverage`に既定値を持たせない。** `(Capability, source)`の組は`config/config.yaml`が割り当てた
@@ -750,6 +763,9 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `jumplist_access`        | `...jumplist.jlecmd.JLECmdRunner`                       | `full`               | 絞り込みなし                                         |
 | `shellbag_access`        | `...registry.shellbags.ShellBagRunner`                  | `full`               | 絞り込みなし                                         |
 | `recycle_bin_entries`    | `...recycle_bin.recycle_bin.RecycleBinRunner`           | `full`               | 絞り込みなし                                         |
+| `scheduled_tasks`        | `...juntei.juntei.ScheduledTasksRunner`                 | `full`               | 絞り込みなし                                         |
+| `defender_log_entries`   | `...juntei.juntei.DefenderLogsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
+| `powershell_history`     | `...juntei.juntei.PowerShellHistoryRunner`              | `full`               | 絞り込みなし                                         |
 | `recentfilecache_entries` | `...appcompat.recentfilecache.RecentFileCacheRunner`   | `full`               | 絞り込みなし                                         |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |

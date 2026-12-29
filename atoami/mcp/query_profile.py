@@ -220,6 +220,9 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("shellbag_access", "atoami.runners.registry.shellbags.ShellBagRunner"): "full",
         ("recycle_bin_entries", "atoami.runners.recycle_bin.recycle_bin.RecycleBinRunner"): "full",
         ("recentfilecache_entries", "atoami.runners.appcompat.recentfilecache.RecentFileCacheRunner"): "full",
+        ("scheduled_tasks", "atoami.runners.juntei.juntei.ScheduledTasksRunner"): "full",
+        ("defender_log_entries", "atoami.runners.juntei.juntei.DefenderLogsRunner"): "class_scoped",
+        ("powershell_history", "atoami.runners.juntei.juntei.PowerShellHistoryRunner"): "full",
         ("binary_strings", "atoami.runners.strings.pstrings.PstringsRunner"): "class_scoped",
         **dict.fromkeys(
             (

@@ -64,6 +64,10 @@ TIME_KIND_MEANINGS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
             "target_accessed": "ショートカットのターゲットのファイルのアクセス時刻（LNKに記録された値）",
             "tracker_created_on": "TrackerDataBaseBlockが記録するショートカットの生成時刻",
         },
+        "scheduled_tasks": {
+            "registration_date": "タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ）",
+            "last_run_time": ".jobに記録された最後の実行時刻（時差のあるものだけ）",
+        },
         "jumplist_access": {
             "target_created": "ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値）",
             "target_modified": "ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値）",

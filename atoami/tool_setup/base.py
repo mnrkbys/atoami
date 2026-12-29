@@ -28,6 +28,7 @@ ToolName = Literal[
     "evtx_dump",
     "pstrings",
     "rg",
+    "juntei",
     "yara_x",
     "yara_forge",
     "capa",

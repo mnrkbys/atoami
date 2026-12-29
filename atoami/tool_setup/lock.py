@@ -48,6 +48,7 @@ ARTIFACT_KEYS: Final[dict[str, tuple[str, ...]]] = {
     "evtx_dump": ENVIRONMENT_KEYS,
     "pstrings": ENVIRONMENT_KEYS,
     "rg": ENVIRONMENT_KEYS,
+    "juntei": ENVIRONMENT_KEYS,
     "yara_x": ENVIRONMENT_KEYS,
     "capa": ENVIRONMENT_KEYS,
     "floss": FLOSS_KEYS,
@@ -69,7 +70,9 @@ _SIGNED_KEYS: Final = frozenset(EZTOOLS_ARCHIVE_KEYS)
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 #: Artifacts whose URL file name is used as a path (installed under it, or the archive saved and unpacked under it): that name is a path component too.
-_NAMED_BY_URL: Final = frozenset({"hayabusa", "evtx_dump", "pstrings", "rg", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"})
+_NAMED_BY_URL: Final = frozenset(
+    {"hayabusa", "evtx_dump", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"}
+)
 
 
 def is_plain_name(value: str) -> bool:
