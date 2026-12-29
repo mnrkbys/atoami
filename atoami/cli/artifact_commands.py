@@ -54,6 +54,7 @@ from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, 
 from atoami.core.run_lock import case_run_lock
 from atoami.core.spawn import new_operation_id
 from atoami.core.store import remove_artifact_status
+from atoami.extract.collection import check_collection
 from atoami.extract.extractor import extracted_root
 from atoami.extract.manifest import MANIFEST_FILENAME, ExtractManifest
 from atoami.extract.manifest import load_manifest as load_extract_manifest
@@ -455,7 +456,9 @@ def _clear_derivation_metadata(artifact: ArtifactEntry) -> None:
 
 
 #: The types that have no record of their own to withdraw, only what is derived from them (4.8節).
-_SOURCE_TYPES = frozenset({ArtifactType.DISK_IMAGE, ArtifactType.MEMORY_DIR})
+_SOURCE_TYPES = frozenset({ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR, ArtifactType.MEMORY_DIR})
+#: The types extract reads, whose derivatives' files are under ``extracted/``.
+_EXTRACT_SOURCE_TYPES = frozenset({ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR})
 
 
 @dataclass(frozen=True, slots=True)
@@ -501,7 +504,7 @@ class _RemovalScope:
         host_dir = case_dir / self.host.host_id
         paths = [host_dir / self.artifact.artifact_id, *(host_dir / derived.artifact_id for derived in self.derived)]
         paths.extend(self._dumped_dirs(case_dir))
-        if self.artifact.type is ArtifactType.DISK_IMAGE and self.derived:
+        if self.artifact.type in _EXTRACT_SOURCE_TYPES and self.derived:
             paths.append(extracted_root(case_dir, self.host.host_id, self.artifact.artifact_id))
         if self.extract_entry is not None:
             paths.append(self.extract_entry.output_dir)
@@ -560,7 +563,7 @@ class _RemovalScope:
     def _drop_derived_files(self, case_dir: Path) -> None:
         """Delete what the artifact's derivatives are made of: ``extracted/`` of a disk image and every ``dumped/<artifact_id>/``."""
         directories = self._dumped_dirs(case_dir)
-        if self.artifact.type is ArtifactType.DISK_IMAGE and self.derived:
+        if self.artifact.type in _EXTRACT_SOURCE_TYPES and self.derived:
             directories.append(extracted_root(case_dir, self.host.host_id, self.artifact.artifact_id))
         for directory in directories:
             if directory.exists():
@@ -730,6 +733,8 @@ def replace_artifact(args: argparse.Namespace) -> int:
 
         # Compute sha256 of new input; an image's files are what it depends on, not only the path it is named by
         new_path = Path(args.path)
+        if target_artifact.type is ArtifactType.COLLECTION_DIR:
+            check_collection(new_path)
         new_image = measure_image(new_path) if target_artifact.type is ArtifactType.DISK_IMAGE else None
         incoming_sha256 = new_image.sha256 if new_image is not None else _sha256_for_path(new_path)
 

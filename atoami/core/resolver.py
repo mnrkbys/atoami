@@ -90,7 +90,7 @@ def has_unextracted_disk_image(case_manifest: CaseManifest) -> bool:
     to be told to run ``extract`` rather than shown a runner/config error.
     """
     for host in case_manifest.hosts:
-        disk_ids = {a.artifact_id for a in host.artifacts if a.type == ArtifactType.DISK_IMAGE}
+        disk_ids = {a.artifact_id for a in host.artifacts if a.type in (ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR)}
         if not disk_ids:
             continue
         derived_sources = {extraction_source_id(artifact) for artifact in host.artifacts}

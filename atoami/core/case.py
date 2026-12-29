@@ -37,6 +37,7 @@ from atoami.core.integrity import (
     tree_sha256,
 )
 from atoami.core.manifest_lock import manifest_lock
+from atoami.extract.collection import check_collection
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
 
 if TYPE_CHECKING:
@@ -564,6 +565,8 @@ def _refuse_job_registered_type(artifact_type: ArtifactType) -> None:
 
 def _registration_sha256(resolved_path: Path, artifact_type: ArtifactType, measurements: dict[Path, ImageMeasure] | None) -> str:
     """The hash to record for a path being registered; a ``disk_image``'s measurement is also handed to ``measurements`` when given."""
+    if artifact_type is ArtifactType.COLLECTION_DIR:
+        check_collection(resolved_path)  # before hashing, which would follow a link out of the folder
     if artifact_type is not ArtifactType.DISK_IMAGE:
         return _sha256_for_path(resolved_path)
     measured = measure_image(resolved_path)

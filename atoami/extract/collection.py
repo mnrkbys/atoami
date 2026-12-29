@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 E_UNKNOWN = "E_COLLECTION_LAYOUT_UNKNOWN"
 E_UNSAFE = "E_COLLECTION_UNSAFE_ENTRY"
+#: Relative to the working directory, like the extraction profiles.
+DEFAULT_LAYOUTS_DIR = Path("config/collection_layouts")
 #: The version of each record reader, part of the layout fingerprint. Raise it when a reader maps a file differently.
 _READER_VERSIONS = {"kumade": 1}
 
@@ -175,3 +177,13 @@ _READERS: dict[str, Callable[[Path], dict[str, CollectedFile]]] = {"kumade": _re
 def read_records(folder: Path, layout: CollectionLayout) -> dict[str, CollectedFile]:
     """The collector's records, keyed by the path of the output file relative to ``folder``."""
     return _READERS[layout.records](folder)
+
+
+def check_collection(folder: Path, layouts_dir: Path = DEFAULT_LAYOUTS_DIR) -> CollectionLayout:
+    """What registering a ``collection_dir`` requires: exactly one layout, readable records and no unsafe entry."""
+    if not folder.is_dir():
+        msg = f"E_INPUT_TYPE_MISMATCH: artifact type collection_dir requires a directory: {folder}"
+        raise ValueError(msg)
+    layout = detect_layout(folder, load_layouts(layouts_dir))
+    read_records(folder, layout)
+    return layout

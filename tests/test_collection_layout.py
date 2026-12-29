@@ -8,7 +8,9 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
+from atoami.cli import main
 from atoami.extract.collection import detect_layout, list_files, load_layouts, read_records
 from atoami.extract.collection_source import CollectionSource
 
@@ -74,3 +76,17 @@ def test_a_drive_folder_is_read_at_the_original_paths(tmp_path: Path) -> None:
     assert (found.path.casefold(), found.size, found.inode, found.mft_sequence) == ("/dir/a%4.evtx", 1, "42", None)
     assert content == b"x"
     assert [name for name, _ in source.incomplete] == ["C/unrecorded", "Volume-2"]
+
+
+def test_add_artifact_registers_a_collection_and_refuses_a_folder_without_records(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    case = ["--case-id", "IR-2026-040", "--cases-dir", str(tmp_path / "cases")]
+    assert main(["create-case", *case]) == 0
+    assert main(["add-host", *case, "--host-id", "windows-host-001", "--os", "windows"]) == 0
+    add = ["add-artifact", *case, "--host-id", "windows-host-001", "--type", "collection_dir", "--path"]
+    (tmp_path / "plain" / "C").mkdir(parents=True)
+
+    assert main([*add, str(tmp_path / "plain")]) != 0
+    assert "E_COLLECTION_LAYOUT_UNKNOWN" in capsys.readouterr().err
+    assert main([*add, str(_collection(tmp_path))]) == 0
+    [artifact] = yaml.safe_load((tmp_path / "cases" / "IR-2026-040" / "case.yaml").read_text(encoding="utf-8"))["hosts"][0]["artifacts"]
+    assert artifact["type"] == "collection_dir"
