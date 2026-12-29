@@ -72,6 +72,14 @@ TIME_KIND_MEANINGS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
             "destlist_creation_time": "DestListの項目が作られた時刻（`CreationTime`）。Customのジャンプリストは持たない",
             "destlist_last_modified": "DestListの項目が最後に開かれた時刻（`LastModified`）。Customのジャンプリストは持たない",
         },
+        "onedrive_items": {
+            "last_change": "同期データベースが持つ項目の`lastChange`",
+            "disk_creation": "同期データベースが持つ`diskCreationTime`",
+            "disk_last_access": "同期データベースが持つ`diskLastAccessTime`",
+            "first_hydration": "`od_HydrationData`の`firstHydrationTime`（秒として読む。試料で確かめていない）",
+            "last_hydration": "`od_HydrationData`の`lastHydrationTime`（秒として読む。試料で確かめていない）",
+            "hydration_notification": "古い版の`od_HydrationData`の`notificationTime`（秒として読む。試料で確かめていない）",
+        },
         "shellbag_access": {
             "timestamp": "値を持つキー（`key_path`）の最終書き込み時刻。そのキーの値（子の項目・`MRUListEx`）のいずれかが最後に書かれた時刻",
             "subkey_last_write": "項目のサブキー（`key_path\\value_name`）の最終書き込み時刻。その項目の子が最後に書かれた時刻",

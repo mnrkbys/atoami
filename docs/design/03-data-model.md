@@ -19,6 +19,7 @@ class ArtifactType(StrEnum):
     AMCACHE_DIR = "amcache_dir"  # Amcacheハイブ一式（3.1.5節）
     WMI_REPOSITORY_DIR = "wmi_repository_dir"  # CIMリポジトリ一式（3.1.4節）
     RECYCLE_BIN_DIR = "recycle_bin_dir"  # ごみ箱の$I・INFO2（3.1.6節）
+    ONEDRIVE_DIR = "onedrive_dir"  # OneDriveのsettingsとlogs（3.1.16節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
@@ -362,6 +363,9 @@ class Capability(StrEnum):
     JUMPLIST_ACCESS = "jumplist_access"
     SHELLBAG_ACCESS = "shellbag_access"  # NTUSER.DAT / UsrClass.dat の BagMRU（1値1行）
     RECYCLE_BIN_ENTRIES = "recycle_bin_entries"  # ごみ箱の$I・INFO2（1削除1行）
+    ONEDRIVE_ITEMS = "onedrive_items"  # OneDriveの同期データベースの項目（10.14節）
+    ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
+    ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

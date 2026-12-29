@@ -5463,7 +5463,7 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 - 子の行の`time_kind`は`last_change`（`lastChange`）・`disk_creation`（`diskCreationTime`）・`disk_last_access`（`diskLastAccessTime`）・`first_hydration`・`last_hydration`・`hydration_notification`（古い版の`od_HydrationData.notificationTime`）で、Unix時刻の秒として読む。`lastChange`・`diskCreationTime`・`diskLastAccessTime`は試料の値で秒と分かる。`od_HydrationData`は試料に行が無く、参考の実装（OneDriveExplorer）の扱いによる。値が無いか0の列は行にしない
 - 一意キーは`(_host_id, _artifact_id, _source, source_file, item_type, resource_id)`とする
 
-**端末にあるか、クラウドだけかは判定しない。** `file_status`・`last_known_pin_state`・`disk_creation_time`の元の値を残す。公開の試料（282版、6,934件）は`fileStatus`がすべて8、`lastKnownPinState`がすべてnullで、値の意味を確かめていない。MCPの列の説明にもそう書く。
+**端末にあるか、クラウドだけかは判定しない。** `file_status`・`last_known_pin_state`・`disk_creation_time`の元の値を残す。公開の試料（282版、6,934件）は`fileStatus`がすべて8、`lastKnownPinState`がすべてnullで、値の意味を確かめていない。MCPの調査ガイドにもそう書く。
 
 `od_ScopeInfo_Records`・`od_ClientFolder_Records`・`od_ClientFile_Records`は必須で、無ければ`W_ONEDRIVE_SCHEMA_UNSUPPORTED`にする。`od_GraphMetadata_Records`・`od_HydrationData`は任意で、無い版があり、警告しない。管理用の`__oddbm_schema`・`od_GraphMetadata_LastWrite`は行があっても読まず、警告しない。
 

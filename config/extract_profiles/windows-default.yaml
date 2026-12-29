@@ -112,6 +112,13 @@ targets:
       - "/Recycler/{dir}/INFO2" # XP and earlier
       - "/Recycled/INFO2"
 
+  - artifact_type: onedrive_dir
+    # The sync databases with their sidecars, and the activity logs with the keys that reveal their names
+    # (docs/design/10-normalized-schema.md 10.14).
+    per_user_trees:
+      - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"
+      - "/Users/{username}/AppData/Local/Microsoft/OneDrive/logs"
+
   - artifact_type: recentfilecache_dir
     optional_paths:
       - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # up to Windows 7
