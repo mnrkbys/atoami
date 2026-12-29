@@ -253,6 +253,45 @@ targets:
     per_user_trees:
       - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"
       - "/Users/{username}/AppData/Local/Microsoft/OneDrive/logs"
+  - artifact_type: file_collection
+    # Files that start or load something on their own and that no runner reads (docs/design/15-disk-image-extraction.md
+    # 「永続化に使われるファイル」). Kept at their paths on the volume.
+    preserve_paths: true
+    optional_paths:
+      - "/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/**"
+      - "/Windows/System32/WindowsPowerShell/v1.0/*profile.ps1"
+      - "/Windows/SysWOW64/WindowsPowerShell/v1.0/*profile.ps1"
+      - "/Program Files/PowerShell/7*/*profile.ps1"
+      - "/Windows/System32/config/systemprofile/Documents/WindowsPowerShell/*profile.ps1"
+      - "/Windows/System32/config/systemprofile/Documents/PowerShell/*profile.ps1"
+      - "/Windows/System32/GroupPolicy/Machine/Scripts/**"
+      - "/Windows/System32/GroupPolicy/User/Scripts/**"
+      - "/Windows/System32/GroupPolicyUsers/*/User/Scripts/**"
+      - "/Windows/SYSVOL/domain/Policies/*/Machine/Scripts/**"
+      - "/Windows/SYSVOL/domain/Policies/*/User/Scripts/**"
+      - "/Windows/SYSVOL/domain/scripts/**"
+      - "/Program Files/Microsoft Office/root/Office*/XLSTART/**"
+      - "/Program Files/Microsoft Office/root/Office*/STARTUP/**"
+      - "/Program Files/Microsoft Office/Office*/XLSTART/**"
+      - "/Program Files/Microsoft Office/Office*/STARTUP/**"
+      - "/Program Files (x86)/Microsoft Office/root/Office*/XLSTART/**"
+      - "/Program Files (x86)/Microsoft Office/root/Office*/STARTUP/**"
+      - "/Program Files (x86)/Microsoft Office/Office*/XLSTART/**"
+      - "/Program Files (x86)/Microsoft Office/Office*/STARTUP/**"
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/**"
+      - "/Users/{username}/Documents/WindowsPowerShell/*profile.ps1"
+      - "/Users/{username}/Documents/PowerShell/*profile.ps1"
+      - "/Users/{username}/OneDrive*/*/WindowsPowerShell/*profile.ps1"
+      - "/Users/{username}/OneDrive*/*/PowerShell/*profile.ps1"
+      - "/Users/{username}/AppData/Local/Packages/Microsoft.WindowsTerminal*/LocalState/settings.json"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows Terminal/settings.json"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Word/STARTUP/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Excel/XLSTART/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/AddIns/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Templates/Normal.dotm"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM"
+
   - artifact_type: recentfilecache_dir
     optional_paths:
       - "/Windows/AppCompat/Programs/RecentFileCache.bcf" # Windows 7まで
@@ -510,6 +549,24 @@ LOGs should have same base name as the hive. Aborting!!
 - 何を探したかは、抽出マニフェストのボリュームごとの`profile_name`と`profile_sha256`が示すプロファイルから分かる。見つからなかったことを別に記録しない（`per_user_trees`のディレクトリが無い場合と同じ）
 - 読めない・取得できない（NTFSでない等）場合の警告は、`paths`と同じく記録する。記録しないのは「見つからない」ことだけである
 - ターゲットは`paths`か`optional_paths`の少なくとも一方、または`per_user_paths`・`optional_per_user_paths`・`per_user_trees`を持つ。`optional_paths`だけのターゲットもよい（`recentfilecache_dir`・`ual_dir`）
+
+### 永続化に使われるファイル
+
+起動やログオンの時に、または対象のソフトを開いた時に自動で実行・読み込まれるファイルのうち、定型の解析が読まないものを、既定のプロファイルで`file_collection`に取り出す（ADR-0296）。`run`のタスクは増えず、中身は証拠ファイルの参照（`list_evidence_files`・`read_evidence_file`・`search_strings`）とアドホックの解析で読む。
+
+| 場所 | 取り出すもの |
+| ---- | ------------ |
+| スタートアップフォルダー（全ユーザー共通と各ユーザー） | 全ファイル |
+| PowerShellのプロファイル（Windows PowerShellと7、全ユーザー用・各ユーザー用・SYSTEM） | `*profile.ps1`。OneDriveへ移されたドキュメントのフォルダーも含む（名前は表示言語で変わるので、`OneDrive*`の直下は`*`にする） |
+| Windows Terminal | `settings.json` |
+| グループポリシーのスクリプト | ローカルのグループポリシーと、DCのSYSVOLの`Scripts`・`scripts`フォルダーの全ファイル |
+| Office | Wordの`STARTUP`、Excelの`XLSTART`（利用者とOfficeのインストール先）、`AddIns`、`Normal.dotm`、Outlookの`VbaProject.OTM` |
+
+- すべて`optional_paths`・`optional_per_user_paths`に置く。どれも無いのが普通であり、警告しない。1つも無ければ`file_collection`は登録しない
+- スタートアップの`.lnk`は`lnk_dir`にも取り出す。`lnk_dir`はLECmdが読む入力、こちらはフォルダーの中身の一覧であり、同じファイルを2か所に置く
+- 大きさと件数の上限は設けず、範囲を上の場所に限る。SYSVOLはポリシーの`Scripts`と`domain/scripts`（NETLOGON）だけで、ポリシーの他の設定は取り出さない。`domain/scripts`に配布物が置かれたDCでは、その分だけ抽出に時間と容量がかかる
+- `SYSVOL`の下の`sysvol`はジャンクションなので指定しない。既定の場所（`/Windows/SYSVOL`）から移したSYSVOLは取り出さない
+- 値の解析と悪性の判定はしない。マクロの解析は別に扱う
 
 ### 木の複製（per_user_trees）
 

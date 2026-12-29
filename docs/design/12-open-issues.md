@@ -144,14 +144,14 @@
     | 場所 | 定型の解析 |
     | --- | --- |
     | スタートアップフォルダーの`.lnk` | `lnk_access` |
-    | スタートアップフォルダーの`.lnk`以外（実行ファイル、スクリプト） | 中身は読まない |
+    | スタートアップフォルダーの`.lnk`以外（実行ファイル、スクリプト） | 無い。ファイルは`file_collection`に取り出す（15.4節） |
     | WMIのイベント購読 | `wmi_subscriptions` |
     | タスク | TaskCache（レジストリ）とイベントログ。定義のXML（コマンド、引数、トリガー）は読まない（10.13節のJunteiで読む予定） |
-    | PowerShellのプロファイル | 読まない |
-    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | 読まない（アドインのレジストリの登録の一部は行になる） |
+    | PowerShellのプロファイル | 無い。`file_collection`に取り出す |
+    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | 無い。`file_collection`に取り出す（アドインのレジストリの登録の一部は行になる。マクロの解析は別の作業） |
     | BITSのジョブ（`qmgr.db`） | 読まない（BITS-Clientのイベントログは`evtx_dir`に入れば行になる） |
-    | Windows Terminalの`settings.json` | 読まない |
-    | グループポリシーのスクリプトのファイル | 読まない（レジストリの登録は行になる） |
+    | Windows Terminalの`settings.json` | 無い。`file_collection`に取り出す |
+    | グループポリシーのスクリプトのファイル | 無い。`file_collection`に取り出す（レジストリの登録は行になる） |
     | ブラウザの拡張 | ブラウザの拡張のCapability |
     | DLLの検索順を使って置かれたDLL | 読まない（署名やcapaで個別に確かめる） |
 
