@@ -1792,7 +1792,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | ------------------ | -------- | ---- | -------------------------------------------- |
 | `case_id`          | string   | 必須 |                                              |
 | `host_id`          | string   | 必須 |                                              |
-| `artifact_id`      | string   | 必須 | `disk_image`型。抽出済みのアーティファクトと同じイメージなら、その`list_artifacts`の`derived_from.artifact_id` |
+| `artifact_id`      | string   | 必須 | `disk_image`型か`collection_dir`型。抽出済みのアーティファクトと同じ抽出元なら、その`list_artifacts`の`derived_from.artifact_id` |
 | `paths`            | string[] | 任意 | ボリュームルートからの絶対パス（glob可）     |
 | `as_artifact_type` | string   | 任意 | `paths`指定時の派生型。既定`file_collection` |
 | `partition`        | string   | 任意 | `partition_key`（例: `p2`）。イメージの中のキーなので、抽出済みのアーティファクトから写すときは、同じ`derived_from`の`artifact_id`を`artifact_id`に、`partition_key`をここに渡す（同じホストに複数のイメージがあると、別のイメージの同じキーは別のボリュームを指す） |
