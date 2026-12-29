@@ -312,6 +312,16 @@ windows_dpapi_dir/
 
 収集ツールが集めたファイルを、ドライブごとのフォルダーに元のパスのまま置いた出力（収集レイアウトは15.13節）である。ディスクイメージと同じく**容器**であり、`extract`が派生アーティファクトを作る。どのCapabilityの`artifact_types`にも列挙せず、タスクを生成せず、`E_NO_ENABLED_RUNNER`を生成しない。`sha256`と整合性表はほかのディレクトリ型と同じである。`disk_image`と違い、MCPの証拠ファイル参照の対象になる。
 
+### 3.1.15 `scheduled_tasks_dir`・`defender_log_dir`・`powershell_history_dir`
+
+Juntei（ADR-0294）が読むファイルの型である。いずれもディレクトリを指し、ボリュームのルートからの相対パスを保って置く。
+
+| 型                       | 中身                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `scheduled_tasks_dir`    | タスクの定義。`Windows/System32/Tasks`のXML、`Windows/Tasks`の`.job`             |
+| `defender_log_dir`       | Microsoft Defenderの`Support`フォルダーの`MPLog-*.log`・`MPDetection-*.log`                      |
+| `powershell_history_dir` | 各利用者のPSReadLineの履歴（`*_history.txt`）                                                    |
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。

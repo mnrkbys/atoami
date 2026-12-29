@@ -5387,3 +5387,50 @@ MemProcFSのフォレンジックモードが`/forensic/csv/`に書くCSV（8章
 ### Capabilityの宣言
 
 `CapabilitySpec`はカタログから導く（本章「Capabilityの宣言の出所」、ADR-0141）。MCPの読み取りの宣言は`docs/mcp/08-capability-query-profile.md`「MemProcFS系Capabilityのプロファイル」が定める規則でカタログから導き、手で書かない。
+
+## 10.13 Juntei系（タスクの定義・Defenderのログ・PowerShellの履歴）
+
+[Juntei](https://github.com/Yamato-Security/juntei)の`parse-file`を呼び、出力の値をそのまま格納する（ADR-0294）。判定や推測の行は足さない。各行は`source_file`（アーティファクト内の相対パス）と、Junteiがその行に挙げた問題`problems`（無ければnull）を持つ。以下のほかに共通カラムを持つ。
+
+3つとも`action`は常にnullである。定義や履歴の行は、実行されたことの記録ではない。
+
+`row_index`は、同じ`source_file`の中でのJunteiの出力の順序（0始まり）で、Runnerが付ける。どのCapabilityも一意キーは`(_host_id, _artifact_id, _source, source_file, row_index)`とする。Junteiが出した行は、内容が同じでもすべて残る。
+
+| Capability             | 呼ぶサブコマンド                | 対象の型                 |
+| ---------------------- | ------------------------------- | ------------------------ |
+| `scheduled_tasks`      | `parse-file scheduled-tasks`    | `scheduled_tasks_dir`    |
+| `defender_log_entries` | `parse-file defender-logs`      | `defender_log_dir`       |
+| `powershell_history`   | `parse-file powershell-history` | `powershell_history_dir` |
+
+- 出力はJSON Linesで受け取り、列名はsnake_caseにする（`COM-ClassID`は`com_class_id`）。配列とオブジェクトはJSON文字列にする
+- `problems`のある行が1つでもあれば、件数と先頭の内容を`W_JUNTEI_PROBLEMS`に入れる
+- 入力のファイルのうち、出力の行が1つも無いものは`W_JUNTEI_NO_RECORDS`で名指しする。ジョブの定義でない`SA.DAT`のように対象でないファイルは、抽出プロファイルで取り出さない
+- Junteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
+
+### scheduled_tasks（パターンB）
+
+Junteiの出力の1件が親の1行。アクションの無い定義（壊れたもの等）も1行になり、`action_index`はnullである。
+
+親のカラム: `task_name`・`enabled`・`hidden`・`action_index`・`action_count`・`action_type`・`command`・`args`・`working_directory`・`com_class_id`・`action_data`・`user`・`user_source`・`logon_type`・`run_level`・`triggers`・`registration_date`・`registration_time_zone`・`last_run_time`・`last_run_time_zone`・`exit_code`・`status`・`author`・`description`・`uri`・`path_matches_uri`・`security_descriptor`・`format`・`problems`・`source_file`・`row_index`。残りの項目は`details`に入れる。
+
+親の`registration_date`・`last_run_time`はJunteiが出した文字列のままで、正規化した時刻ではない。
+
+時刻は、時差の分かるものだけを子の行にする（`time_kind`は`registration_date`・`last_run_time`。`timestamp`・`timestamp_unix_ms`はUTCに変換した値で、`action`はnull）。時差の無い時刻（`registration_time_zone`が`Local`）は、親の列に元の文字列のまま残し、子の行を作らない。どの時間帯かを推測しない。`last_run_time`は`.job`だけが持つ。
+
+### defender_log_entries（パターンA）
+
+カラム: `time`・`time_zone`・`log`・`entry_type`・`threat_name`・`process`・`process_id`・`path`・`command_line`・`sha1`・`sha256`・`defender_action`（Junteiの`Action`）・`entry_details`（同`Details`）・`line`（Junteiが示す元の行番号）・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
+
+`time_zone`が`UTC`の行だけが`timestamp`・`timestamp_unix_ms`を持つ。`Unknown`（時差を付けずに書かれた行）と時刻の無い行ではnullで、`time`は元の値のままである。
+
+### powershell_history（パターンA）
+
+カラム: `line_number`・`entry_start_line`・`command`・`shell_host`・`user`（Junteiがパスから得た値。得られなければnull）・`encoding`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。複数行の入力は行ごとに1行で、`entry_start_line`が同じ行が1つの入力である。空行はJunteiが出力しない。
+
+**実行の時刻は無い。** `timestamp`・`timestamp_unix_ms`は常にnullである。Junteiが出すファイルの更新時刻と大きさは格納しない（抽出したファイルの更新時刻は抽出の時刻であり、実行の時刻でもない）。
+
+利用者を知る手がかりは、各行の`user`と`source_file`である。`user`はプロファイルのパスから推定した値で、確かめた本人確認の結果ではない。`user_map`はほかの型と同じく`case.yaml`のメタデータにとどまり、MCPの相関には使わない（`docs/mcp/05-open-issues.md`）。
+
+### 確かめていない形式
+
+タスクのXMLとDefenderのログは実物で確かめた。`.job`とPSReadLineの履歴は実物の標本で確かめていない。

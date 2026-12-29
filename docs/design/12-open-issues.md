@@ -129,6 +129,11 @@
   - 現状: Kumadeの展開済みのフォルダーだけを扱う（ADR-0292）
   - 再検討条件: 対応していない形の実物の標本が手に入ったとき
 
+- **Junteiで読む対象の残り（10.13節）**
+  - Defenderの検出履歴（`DetectionHistory`）と隔離: 記録の形がログと違うため別のCapabilityになる。標本が無く、値を確かめられないため扱わない
+  - PowerShellのトランスクリプト: 保存場所が設定で決まるため抽出プロファイルに入れない。`extract --path "/**/PowerShell_transcript.*.txt"`で`file_collection`に取り出し、テキストとして読む・探す
+  - 再検討条件: 実物の標本が手に入ったとき。トランスクリプトを行の形で調べる必要が出たとき
+
 - **休止状態の主イメージの残り**
   - 現状: 他に主イメージが無い`hiberfil.sys`はMemProcFSで解析し、Volatilityは飛ばす（3.1.2節、ADR-0228）
   - 確かめた限界（Digital Corpora「2019 Owl」、署名`WAKE`）: PFNデータベースがすべて空に読め、文字列の持ち主は引けない。`net`・`eventlog`・`prefetch`・`amcache`・`tasks`のCSVが0行だった（休止状態ファイルのためか、この試料のためかは分からない。圧縮の展開とシンボルのライブラリを置いた状態でも同じで、`netdns`は0行から1810行になった。ADR-0230）
