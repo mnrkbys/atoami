@@ -1011,7 +1011,7 @@ DFIRBatch.rebに無い、永続化に使われるレジストリの場所を維�
 - DFIRBatch.rebが扱う場所（Run系のキー、サービス、Winlogonの`Shell`・`Userinit`、IFEOの`Debugger`、`SilentProcessExit`、App Pathsなど）は重ねない
 - 値はそのまま出力し、良し悪しを判定しない
 - COMの`InprocServer32`・`LocalServer32`とTypeLibは、利用者の`UsrClass.dat`だけを読む。`SOFTWARE`の全件はIR04の2台で4,414行と6,560行になり、ほとんどがWindowsの部品の登録だからである
-- Officeは、アドインの登録（利用者・マシン・32ビット側・Click-to-Run）、Excelの`Options`キー全体（`OPEN`等の名前は番号が付き、値の名前を前もって指定できない）、Wordの`STARTUP-PATH`・`GlobalDotName`、Outlookのホームページの`URL`とマクロの`Level`、`VBAWarnings`・`AccessVBOM`・`blockcontentexecutionfrominternet`と信頼できる場所を読む。利用者側はPoliciesの下の同じ場所も読む。`TrustRecords`はDFIRBatch.rebが扱う。COMアドインの登録はProgIDで、DLLは出力の行からは決まらない
+- Officeは、アドインの登録（利用者・マシン・32ビット側・Click-to-Run）、Excelの`Options`キー全体（`OPEN`等の名前は番号が付き、値の名前を前もって指定できない）、Wordの`STARTUP-PATH`・`GlobalDotName`、Outlookのホームページの`URL`とマクロの`Level`、`VBAWarnings`・`AccessVBOM`・`blockcontentexecutionfrominternet`と信頼できる場所を読む。利用者とマシンの両方で、Excelの`Options`、Wordの起動の値、Outlookのホームページと`Level`、マクロと保護の設定、信頼できる場所はPoliciesの下も読む。アドインの登録はPoliciesの下を読まず、管理者が有効・無効を固定するポリシーは出力に無いので、登録の行だけではアドインが読み込まれるかは分からない。Officeが入った実物のハイブは無く人工のハイブでだけ確かめ、`Outlook\Today`の`Url`と`Outlook\Security`の`Level`は公式の文書で確かめていない。`TrustRecords`はDFIRBatch.rebが扱う。COMアドインの登録はProgIDで、DLLは出力の行からは決まらない
 - ファイルの関連付けは、実行に使う拡張子と`search-ms`のコマンドだけを読み、全拡張子は読まない
 - RECmdは値の無いキーを行にしないため、サブキーの名前だけで登録される拡張（既定の値の無いContext Menu Handlerなど）は出ない。`HKCU`と`HKLM`の登録の突き合わせ（COMの上書きの判定）もバッチでは表せない
 
