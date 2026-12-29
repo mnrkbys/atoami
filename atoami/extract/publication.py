@@ -197,6 +197,7 @@ def _write_manifest(  # noqa: PLR0913 -- keyword-only assembly of the manifest c
             hashes=hashes,
         ),
         warnings=reconcile.plan_warnings(plan),
+        collection=plan.collection,
     )
 
 

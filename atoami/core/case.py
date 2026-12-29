@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
@@ -37,6 +38,7 @@ from atoami.core.integrity import (
     tree_sha256,
 )
 from atoami.core.manifest_lock import manifest_lock
+from atoami.extract.collection import check_collection, list_files, open_member
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
 
 if TYPE_CHECKING:
@@ -321,11 +323,32 @@ def _resolve_input_path(path_value: str | Path, base_dir: Path | None) -> Path:
     return base_dir / path
 
 
-def _sha256_for_directory(path: Path, *, strict: bool = True, check: Callable[[], None] | None = None) -> str:
-    return tree_sha256(scan_tree(path, strict=strict, check=check))
+def scan_artifact_tree(  # noqa: PLR0913 -- the switches of scan_tree it passes on
+    path: Path,
+    artifact_type: str | None,
+    *,
+    strict: bool = True,
+    check: Callable[[], None] | None = None,
+    reuse: Callable[[str, Path], TreeEntry | None] | None = None,
+    stamped: bool = False,
+) -> list[TreeEntry]:
+    """:func:`scan_tree` of a directory artifact: the one way a whole artifact is read.
+
+    A ``collection_dir`` is listed first, which refuses an unsafe entry before anything is read, and each file is checked again for a
+    link as it is opened (docs/design/15-disk-image-extraction.md 15.13「安全性」).
+    """
+    opener = None
+    if artifact_type == ArtifactType.COLLECTION_DIR:
+        list_files(path)
+        opener = partial(open_member, path)
+    return scan_tree(path, strict=strict, check=check, reuse=reuse, stamped=stamped, opener=opener)
 
 
-def sha256_and_files_for_path(path: Path, *, check: Callable[[], None] | None = None) -> tuple[str, dict[str, str]]:
+def _sha256_for_directory(path: Path, artifact_type: str | None = None, *, strict: bool = True, check: Callable[[], None] | None = None) -> str:
+    return tree_sha256(scan_artifact_tree(path, artifact_type, strict=strict, check=check))
+
+
+def sha256_and_files_for_path(path: Path, *, check: Callable[[], None] | None = None, artifact_type: str | None = None) -> tuple[str, dict[str, str]]:
     """What :func:`_sha256_for_path` (strict) returns, with the hash of every file it read on the way: ``(hash, {relative path: sha256})``.
 
     One read of each byte gives both. A file artifact has no entries (its hash is its one file's); a directory has one per file, spelled
@@ -339,13 +362,13 @@ def sha256_and_files_for_path(path: Path, *, check: Callable[[], None] | None = 
     if found == "file":
         return read_checked(path, lambda: sha256_of_file(path, check)), {}
     if found == "dir":
-        entries = scan_tree(path, strict=True, check=check)
+        entries = scan_artifact_tree(path, artifact_type, check=check)
         return tree_sha256(entries), {entry.path: entry.sha256 for entry in entries if entry.kind == "file" and entry.sha256 is not None}
     msg = f"E_INPUT_NOT_FOUND: path not found or unsupported type: {path}"
     raise FileNotFoundError(msg)
 
 
-def _sha256_for_path(path: Path, *, strict: bool = True, check: Callable[[], None] | None = None) -> str:
+def _sha256_for_path(path: Path, *, strict: bool = True, check: Callable[[], None] | None = None, artifact_type: str | None = None) -> str:
     """The hash ``case.yaml`` records for ``path``.
 
     A file that cannot be read, or a directory that cannot be listed, is rejected with ``E_INPUT_UNREADABLE``
@@ -361,7 +384,7 @@ def _sha256_for_path(path: Path, *, strict: bool = True, check: Callable[[], Non
     if found == "file":
         return read_checked(path, lambda: sha256_of_file(path, check)) if strict else sha256_of_file(path, check)
     if found == "dir":
-        return _sha256_for_directory(path, strict=strict, check=check)
+        return _sha256_for_directory(path, artifact_type, strict=strict, check=check)
     msg = f"E_INPUT_NOT_FOUND: path not found or unsupported type: {path}"
     raise FileNotFoundError(msg)
 
@@ -424,7 +447,7 @@ def sha256_for_artifact(path: Path, artifact_type: ArtifactType) -> str:
     """The hash ``case.yaml`` records for an artifact of ``artifact_type`` at ``path``: a ``disk_image`` covers every file its reader opens."""
     if artifact_type is ArtifactType.DISK_IMAGE:
         return measure_image(path).sha256
-    return _sha256_for_path(path)
+    return _sha256_for_path(path, artifact_type=artifact_type)
 
 
 def _artifact_id_prefix(artifact_type: ArtifactType) -> str:
@@ -564,8 +587,10 @@ def _refuse_job_registered_type(artifact_type: ArtifactType) -> None:
 
 def _registration_sha256(resolved_path: Path, artifact_type: ArtifactType, measurements: dict[Path, ImageMeasure] | None) -> str:
     """The hash to record for a path being registered; a ``disk_image``'s measurement is also handed to ``measurements`` when given."""
+    if artifact_type is ArtifactType.COLLECTION_DIR:
+        check_collection(resolved_path)  # what registering a collection folder requires, before it is hashed
     if artifact_type is not ArtifactType.DISK_IMAGE:
-        return _sha256_for_path(resolved_path)
+        return sha256_for_artifact(resolved_path, artifact_type)
     measured = measure_image(resolved_path)
     if measurements is not None:
         measurements[resolved_path] = measured
@@ -1174,7 +1199,7 @@ def verify_artifact_integrity(artifact: ArtifactEntry, case_dir: Path, host_id: 
     if read_checked(resolved_path, resolved_path.is_dir):
         table = load_trusted_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, frozenset({"tree"}))
         log = _ReuseLog(table, enabled=reuse)
-        entries = scan_tree(resolved_path, reuse=log.lookup, stamped=True)
+        entries = scan_artifact_tree(resolved_path, artifact.type, reuse=log.lookup, stamped=True)
         if tree_sha256(entries) != artifact.sha256:
             _reject_changed(artifact, case_dir, host_id, resolved_path)
         record_integrity_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, entries)

@@ -545,6 +545,6 @@ def test_the_integrity_table_scan_names_a_full_disk_on_one_line(
 
     for raiser, traced in ((_raise_enospc, False), (_raise_other_oserror, True)):
         caplog.clear()
-        monkeypatch.setattr(artifact_commands, "scan_tree", raiser)
+        monkeypatch.setattr(artifact_commands, "scan_artifact_tree", raiser)
         artifact_commands._record_integrity_table(tmp_path, "host-1", artifact, source_dir)
         assert (_one_record(caplog, "could not build the integrity table of host-1/ART-1").exc_info is not None) is traced

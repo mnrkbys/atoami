@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: kumade
+os: windows
+fs_type: ntfs
+detect:
+  require_paths:
+    - "Kumade/Run.json"
+    - "Kumade/Manifest.jsonl"
+    - "Kumade/Plan.json"
+volumes:
+  drive_letter_folders: true # a top-level folder named with one letter is that drive
+  other_folder_patterns: ["Volume-*"] # volumes that had no drive letter
+records: kumade # reader of the collector's own records

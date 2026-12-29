@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- The output folder of a collection tool can be registered as `collection_dir` and extracted with
+  the same profiles as a disk image
+  ([ADR-0292](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0292-extract-from-a-collection-folder.md)).
+  Kumade is the layout shipped. A target missing from the folder does not mean the host lacked it.
 - BITS jobs: `bits_jobs` reads `qmgr.db` (with its logs) and `qmgr0.dat`/`qmgr1.dat` from the new artifact
   type `bits_dir`, with the jobs recovered from the raw bytes beside the live ones
   ([ADR-0297](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0297-read-bits-queues-with-an-own-parser.md)).

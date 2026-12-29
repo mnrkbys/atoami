@@ -63,6 +63,8 @@ class ArtifactType(StrEnum):
     # artifact_path (docs/design/03-data-model.md §3.1.2).
     MEMORY_DIR = "memory_dir"
     DISK_IMAGE = "disk_image"
+    # A collector's output folder: a container like disk_image, which extract reads (docs/design/15 §15.13).
+    COLLECTION_DIR = "collection_dir"
     # $MFT / $J / $LogFile / $SDS / $Boot collected together (docs/design/03 §3.1.1).
     # $J and $LogFile cannot be resolved to full paths without the $MFT of the same
     # volume, and a runner task receives exactly one artifact_path, so they have to

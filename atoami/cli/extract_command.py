@@ -44,6 +44,7 @@ from atoami.core.case import (
     preview_integrity,
     require_artifact_present,
     resolve_artifact_path,
+    verify_artifact_integrity,
     verify_image_integrity,
 )
 from atoami.core.integrity import link_reuse_warning
@@ -51,7 +52,13 @@ from atoami.core.operation_log import append_operation_entry, record_case_operat
 from atoami.core.run_lock import case_run_lock
 from atoami.core.stage_clock import StageClock
 from atoami.extract import reconcile
+from atoami.extract.collection import check_collection
+from atoami.extract.collection_source import CollectionSource
 from atoami.extract.extractor import (
+    W_COLLECTION_INCOMPLETE,
+    W_COLLECTOR_HASH_MISMATCH,
+    W_NOT_COLLECTED,
+    W_TARGET_MISSING,
     ExtractError,
     build_adhoc_plan,
     build_plan,
@@ -61,6 +68,8 @@ from atoami.extract.extractor import (
 from atoami.extract.image_source import open_image
 from atoami.extract.manifest import (
     MANIFEST_FILENAME,
+    CollectionLayoutRecord,
+    CollectionRecord,
     ExtractManifest,
     ProfileRecord,
     load_manifest_or_none,
@@ -79,7 +88,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from atoami.cli.background import OperationContext
-    from atoami.core.case import HostEntry
+    from atoami.core.case import ArtifactEntry, HostEntry, Verification
+    from atoami.extract.collection import CollectionLayout
     from atoami.extract.extractor import ExtractionPlan
     from atoami.extract.image_source import ImageSource
     from atoami.extract.profile import ExtractProfile
@@ -110,12 +120,57 @@ def _existing_extract_manifest(root: Path, *, force: bool) -> ExtractManifest | 
 # ---------------------------------------------------------------------------
 
 
+def _open_source(source: ArtifactEntry, path: Path, *, covered: Collection[Path] | None, layout: CollectionLayout | None) -> ImageSource:
+    """The reader of what is extracted from: a disk image, or a collection folder, read with the ``layout`` its record was checked against."""
+    if source.type is not ArtifactType.COLLECTION_DIR or layout is None:
+        return open_image(path, covered=covered)
+    return CollectionSource(path, layout)
+
+
+def _refuse_changed_layout(source: ArtifactEntry, case_dir: Path, root: Path) -> CollectionLayout | None:
+    """Refuse a layout other than the one the extraction under ``root`` was made with, before anything is planned or recovered (15.13).
+
+    An interrupted publication keeps the earlier record in a backup beside ``root``, so those are looked at too. A record
+    that cannot be read says nothing here; the run itself refuses it, or rebuilds it with ``--force``.
+
+    Returns the layout of a collection folder, for the reader to use as it is: one run does not load the definition twice.
+    """
+    if source.type is not ArtifactType.COLLECTION_DIR:
+        return None
+    layout = check_collection(require_artifact_present(source, case_dir))
+    current = CollectionLayoutRecord(name=layout.name, fingerprint=layout.fingerprint)
+    for directory in (root, *PublicationPaths.leftovers(root, "backup")):
+        with contextlib.suppress(ExtractError):
+            manifest = load_manifest_or_none(directory / MANIFEST_FILENAME)
+            if manifest is not None and manifest.collection is not None and manifest.collection.layout != current:
+                msg = (
+                    "E_EXTRACT_LAYOUT_CHANGED: the collection layout differs from the one the extraction was made with; "
+                    "delete the collection_dir with delete-artifact --confirm, add it again and extract"
+                )
+                raise ValueError(msg)
+    return layout
+
+
+def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource) -> None:
+    """Record the layout, and word the warnings for a folder that holds only what was collected (15.13)."""
+    if not isinstance(image, CollectionSource):
+        return
+    layout = CollectionLayoutRecord(name=image.layout.name, fingerprint=image.layout.fingerprint)
+    plan.collection = CollectionRecord(layout=layout, hostname=image.hostname)
+    plan.warnings.extend(f"{W_COLLECTION_INCOMPLETE}: {name}: {reason}" for name, reason in image.incomplete)
+    plan.warnings.extend(f"{W_COLLECTOR_HASH_MISMATCH}: {name} differs from the seal of the records" for name in image.broken_seal)
+    for warnings in (plan.warnings, *(volume.warnings for volume in plan.volumes)):
+        warnings[:] = [warning.replace(W_TARGET_MISSING, W_NOT_COLLECTED, 1) for warning in warnings]
+
+
 @contextlib.contextmanager
-def _timed_open_image(clock: StageClock, image_path: Path, *, covered: Collection[Path] | None) -> Iterator[ImageSource]:
+def _timed_open_image(
+    clock: StageClock, source: ArtifactEntry, image_path: Path, *, covered: Collection[Path] | None, layout: CollectionLayout | None
+) -> Iterator[ImageSource]:
     """``open_image``, with the time it takes to open the reader and find the volumes counted as the ``open`` stage."""
     with contextlib.ExitStack() as stack:
         with clock.stage("open"):
-            image = stack.enter_context(open_image(image_path, covered=covered))
+            image = stack.enter_context(_open_source(source, image_path, covered=covered, layout=layout))
         yield image
 
 
@@ -146,7 +201,7 @@ def _build_requested_plan(  # noqa: PLR0913 -- one parameter per input the two p
         # the merge and the publication run over exactly the scope a --path run would,
         # and every ad-hoc record inside it is left behind rather than carried forward.
         # --drop-path instead plans what survives the withdrawal, per volume.
-        return build_adhoc_plan(
+        plan = build_adhoc_plan(
             image,
             list(request.paths),
             artifact_type=request.adhoc_artifact_type.value,
@@ -155,16 +210,40 @@ def _build_requested_plan(  # noqa: PLR0913 -- one parameter per input the two p
             output_root=output_root,
             recorded_by_partition=request.recorded_outputs(existing_manifest),
         )
-    return build_plan(
-        image,
-        profiles,
-        host_os=host_os,
-        partition_keys=partition_keys,
-        profile_name=request.profile_name,
-        output_root=output_root,
-        adhoc_by_partition=request.recorded_adhoc_outputs(existing_manifest),
-        tools_config=tools_config,
-    )
+    else:
+        plan = build_plan(
+            image,
+            profiles,
+            host_os=host_os,
+            partition_keys=partition_keys,
+            profile_name=request.profile_name,
+            output_root=output_root,
+            adhoc_by_partition=request.recorded_adhoc_outputs(existing_manifest),
+            tools_config=tools_config,
+        )
+    _adapt_to_collection(plan, image)
+    return plan
+
+
+def _verify_source(source: ArtifactEntry, case_dir: Path, host_id: str) -> tuple[Verification, Collection[Path] | None]:
+    """Verify what is about to be read; an image also says which files were covered, for its reader to be checked against."""
+    if source.type is ArtifactType.COLLECTION_DIR:
+        return verify_artifact_integrity(source, case_dir, host_id, warn_link=True), None
+    image = verify_image_integrity(source, case_dir, host_id, warn_link=True)
+    return image.verification, image.files
+
+
+def _warn_of_collector_hashes(plan: ExtractionPlan, image: ImageSource) -> None:
+    """Compare the files about to be copied with the hashes the collector recorded (15.13); extraction goes on either way."""
+    if not isinstance(image, CollectionSource):
+        return
+    for volume, artifact in plan.planned_artifacts():
+        key = volume.volume.partition_key
+        volume.warnings.extend(
+            f"{W_COLLECTOR_HASH_MISMATCH}: {key} {item.source_path}"
+            for item in artifact.files
+            if image.hash_mismatch(key, item.source_path, item.stream)
+        )
 
 
 def _require_destructive_confirm(args: argparse.Namespace) -> None:
@@ -299,16 +378,17 @@ def preview_extraction(args: argparse.Namespace) -> dict[str, object]:
     manifest = load_case_manifest(case_dir / "case.yaml", base_dir=args.cases_dir)
     host = find_host(manifest, args.host_id)
     source = find_artifact(host, args.artifact_id)
-    if source.type != ArtifactType.DISK_IMAGE:
-        msg = f"E_INPUT_UNSUPPORTED_TYPE: extract requires a disk_image artifact, got {source.type}"
+    if source.type not in (ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR):
+        msg = f"E_INPUT_UNSUPPORTED_TYPE: extract requires a disk_image or collection_dir artifact, got {source.type}"
         raise ValueError(msg)
     request = ExtractRequest.from_namespace(args)
     profiles, _ = _load_profiles(request, args.profiles_dir)
     # A preview does not hash the whole image (ADR-0247); it says what the records allow (ADR-0249) and the real extraction verifies.
     image_path = require_artifact_present(source, case_dir)
     paths = PublicationPaths.for_operation(extracted_root(case_dir, request.host_id, request.artifact_id), "preview")
+    layout = _refuse_changed_layout(source, case_dir, paths.root)
     existing_manifest = _existing_extract_manifest(paths.root, force=request.force)
-    with open_image(image_path) as image:
+    with _open_source(source, image_path, covered=None, layout=layout) as image:
         plan = _build_requested_plan(
             image,
             request,
@@ -347,6 +427,10 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
 ) -> int:
     case_dir = args.cases_dir / args.case_id
     manifest_path = case_dir / "case.yaml"
+    before = load_case_manifest(manifest_path, base_dir=args.cases_dir, verify_hashes=False)
+    layout = _refuse_changed_layout(
+        find_artifact(find_host(before, args.host_id), args.artifact_id), case_dir, extracted_root(case_dir, args.host_id, args.artifact_id)
+    )
     recover_interrupted_publication(
         case_dir=case_dir,
         manifest_path=manifest_path,
@@ -358,8 +442,8 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
 
     host = find_host(manifest, args.host_id)
     source = find_artifact(host, args.artifact_id)
-    if source.type != ArtifactType.DISK_IMAGE:
-        msg = f"E_INPUT_UNSUPPORTED_TYPE: extract requires a disk_image artifact, got {source.type}"
+    if source.type not in (ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR):
+        msg = f"E_INPUT_UNSUPPORTED_TYPE: extract requires a disk_image or collection_dir artifact, got {source.type}"
         raise ValueError(msg)
 
     _require_destructive_confirm(args)
@@ -368,21 +452,21 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
     profiles, profile_records = _load_profiles(request, args.profiles_dir)
     # Loading the manifest no longer rehashes anything, so the source image is checked
     # here, immediately before open_image reads it (ADR-0002). A dry run only checks that it exists (ADR-0247).
-    verified = None
+    verification, covered = None, None
     integrity: dict[str, str] = {}  # how the source was verified; only a real run has one to report
     if args.dry_run:
         image_path = require_artifact_present(source, case_dir)
     else:
         with clock.stage("verify"):
-            verified = verify_image_integrity(source, case_dir, args.host_id, warn_link=True)
+            verification, covered = _verify_source(source, case_dir, args.host_id)
         image_path = resolve_artifact_path(source, case_dir)
-        integrity = verified.verification.as_record()
+        integrity = verification.as_record()
     paths = PublicationPaths.for_operation(extracted_root(case_dir, request.host_id, request.artifact_id), operation_id)
     # Read before planning: --drop-path resolves what survives the withdrawal from the
     # patterns each volume already records, and the plan is built from that.
     existing_manifest = _existing_extract_manifest(paths.root, force=request.force)
 
-    with _timed_open_image(clock, image_path, covered=None if verified is None else verified.files) as image:
+    with _timed_open_image(clock, source, image_path, covered=covered, layout=layout) as image:
         with clock.stage("plan"):
             plan = _build_requested_plan(
                 image,
@@ -409,7 +493,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
         # actually be written.
         longest_path, path_warnings = check_path_lengths(plan, paths.staging, enforce=not args.dry_run)
         plan.warnings.extend(path_warnings)
-        link_warning = link_reuse_warning(image.members) if verified is None else verified.verification.link_warning
+        link_warning = link_reuse_warning(image.members) if verification is None else verification.link_warning
         if link_warning is not None:
             plan.run_warnings.append(link_warning)
             print(f"WARNING: {link_warning}", file=sys.stderr)
@@ -454,6 +538,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
             )
 
         dropped_searches: list[str] = []
+        _warn_of_collector_hashes(plan, image)
 
         extract_manifest = materialize_and_publish(
             image,

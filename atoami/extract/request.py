@@ -23,13 +23,20 @@ if TYPE_CHECKING:
 
     from atoami.extract.manifest import ExtractManifest
 
-#: Types ``--as-artifact-type`` refuses. ``disk_image`` would be re-detected as an
+#: Types ``--as-artifact-type`` refuses. ``collection_dir`` is registered by ``add-artifact`` only, after its layout is checked. ``disk_image`` would be re-detected as an
 #: unextracted image and keep prompting for an extract that cannot succeed, ``bodyfile``
 #: is a generate-type target rather than a copy, ``memory_dir`` cannot be assembled
 #: by copying files out of a disk image (docs/design/11-entrypoints.md), and ``derived_files`` comes from a
 #: memory_dir through the dump job alone (docs/design/03-data-model.md 3.1.10); ``unallocated_strings`` is a generate-type target (3.1.13).
 ADHOC_FORBIDDEN_TYPES = frozenset(
-    {ArtifactType.DISK_IMAGE, ArtifactType.MEMORY_DIR, ArtifactType.BODYFILE, ArtifactType.DERIVED_FILES, ArtifactType.UNALLOCATED_STRINGS}
+    {
+        ArtifactType.DISK_IMAGE,
+        ArtifactType.COLLECTION_DIR,
+        ArtifactType.MEMORY_DIR,
+        ArtifactType.BODYFILE,
+        ArtifactType.DERIVED_FILES,
+        ArtifactType.UNALLOCATED_STRINGS,
+    }
 )
 
 

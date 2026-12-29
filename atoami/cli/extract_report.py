@@ -60,6 +60,11 @@ def _record_extract_event(  # noqa: PLR0913 -- the run, who to log it as, and wh
     )
 
 
+def _collection_fields(plan: ExtractionPlan) -> dict[str, str | None]:
+    """The computer a collection's records name, so that a folder of the wrong host is noticed (docs/design/15.13)."""
+    return {} if plan.collection is None else {"hostname": plan.collection.hostname}
+
+
 def dry_run_payload(  # noqa: PLR0913 -- the plan, host and request it describes, and how the source was verified
     plan: ExtractionPlan,
     host: HostEntry,
@@ -142,6 +147,7 @@ def dry_run_payload(  # noqa: PLR0913 -- the plan, host and request it describes
         artifact_id=request.artifact_id,
         extra={
             **integrity,
+            **_collection_fields(plan),
             "volumes": volumes,
             "path_length": {
                 "longest": longest_path,
@@ -269,6 +275,7 @@ def report_extraction(  # noqa: PLR0913 -- the run, both manifests it spans, and
         "skipped_volume_count": skipped,
         "derived_artifact_ids": [derived.artifact_id for _, derived in produced],
         "warnings": [*plan_warnings(plan), *plan.run_warnings],
+        **_collection_fields(plan),
         **_dropped_search_details(dropped_searches),
     }
     withdrawn_file_count = 0

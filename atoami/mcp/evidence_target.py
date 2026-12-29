@@ -247,6 +247,10 @@ def unreadable_as_failure(target: EvidenceTarget, *, fallback: Path | None = Non
         yield
     except UnreadableInputError as exc:
         raise evidence_unreadable(target, exc.path, exc.reason) from exc
+    except ValueError as exc:
+        if not str(exc).startswith("E_COLLECTION_UNSAFE_ENTRY"):
+            raise
+        raise evidence_unreadable(target, target.root, "the collection folder holds a link or a special file") from exc
     except (OSError, MemoryError) as exc:
         if (reason := out_of_memory_reason(exc)) is not None:
             # Not a property of the evidence: the host is short of memory (ADR-0186).
@@ -268,7 +272,7 @@ def verify_integrity(target: EvidenceTarget, check: Callable[[], None] | None = 
     require_materialized(target)
     before = stamp_of(target.root) if kind_of(target, target.root) == "file" else None
     with unreadable_as_failure(target):
-        actual = _sha256_for_path(target.root, check=check)
+        actual = _sha256_for_path(target.root, check=check, artifact_type=target.artifact_type)
     _require_recorded_hash(target, actual)
     refresh_whole_file(target, before, actual)
     return actual
@@ -414,7 +418,7 @@ def verify_files(target: EvidenceTarget, files: list[Path], check: Callable[[], 
         # The whole artifact is read once: the walk that makes its hash also gives each file's, so a file it covers is not read again.
         before = stamp_of(target.root) if kind_of(target, target.root) == "file" else None
         with unreadable_as_failure(target):
-            whole, measured = sha256_and_files_for_path(target.root, check=check)
+            whole, measured = sha256_and_files_for_path(target.root, check=check, artifact_type=target.artifact_type)
         _require_recorded_hash(target, whole)
         refresh_whole_file(target, before, whole)
         with unreadable_as_failure(target):
@@ -641,6 +645,21 @@ def host_artifact_ids(context: McpContext, *, case_id: str, host_id: str) -> lis
             details={"field": "host_id", "case_id": case_id},
         )
     return sorted(str(item["artifact_id"]) for item in host.get("artifacts") or [] if isinstance(item, dict) and "artifact_id" in item)
+
+
+def derived_artifact_ids(context: McpContext, *, case_id: str, host_id: str, source_artifact_id: str) -> list[str]:
+    """The artifacts ``case.yaml`` records as derived from ``source_artifact_id``, ascending; none of them is opened."""
+    mapping = _read_mapping(context.cases_dir, case_id) or {}
+    derived = []
+    for host in mapping.get("hosts") or []:
+        if not isinstance(host, dict) or host.get("host_id") != host_id:
+            continue
+        for item in host.get("artifacts") or []:
+            metadata = item.get("metadata") if isinstance(item, dict) else None
+            origin = metadata.get("derived_from") if isinstance(metadata, dict) else None
+            if isinstance(origin, dict) and origin.get("artifact_id") == source_artifact_id and "artifact_id" in item:
+                derived.append(str(item["artifact_id"]))
+    return sorted(derived)
 
 
 def check_glob(glob: str) -> None:

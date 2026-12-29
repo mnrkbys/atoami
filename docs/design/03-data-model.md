@@ -8,6 +8,7 @@
 class ArtifactType(StrEnum):
     MEMORY_DIR = "memory_dir"  # メモリイメージ本体とpagefile等をまとめたディレクトリ（3.1.2節）
     DISK_IMAGE = "disk_image"
+    COLLECTION_DIR = "collection_dir"  # 収集ツールの出力フォルダー（extractの入力。3.1.14節）
     NTFS_METADATA_DIR = "ntfs_metadata_dir"  # $MFT・$J・$LogFile等をまとめたディレクトリ（3.1.1節）
     BODYFILE = "bodyfile"  # extractステージが生成するTSK bodyfile形式の中間ファイル（15.4節）
     EVTX_DIR = "evtx_dir"

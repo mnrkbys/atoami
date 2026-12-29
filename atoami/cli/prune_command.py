@@ -54,16 +54,19 @@ class _PruneTarget:
         return [derived.artifact_id for volume in self.manifest.volumes for derived in volume.derived_artifacts]
 
 
+_SOURCE_TYPES = frozenset({ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR})
+
+
 def _target_disk_image_ids(host: HostEntry, artifact_id: str | None) -> list[str]:
     """Resolve ``--artifact-id`` to the disk images this run may prune (11章)."""
     if artifact_id is None:
-        return [artifact.artifact_id for artifact in host.artifacts if artifact.type is ArtifactType.DISK_IMAGE]
+        return [artifact.artifact_id for artifact in host.artifacts if artifact.type in _SOURCE_TYPES]
     artifact = find_artifact_or_none(host, artifact_id)
     if artifact is None:
         msg = f"E_INPUT_NOT_FOUND: artifact_id not found: {artifact_id}"
         raise FileNotFoundError(msg)
-    if artifact.type is not ArtifactType.DISK_IMAGE:
-        msg = f"E_INPUT_UNSUPPORTED_TYPE: prune-extracted requires a disk_image artifact, got {artifact.type.value}"
+    if artifact.type not in _SOURCE_TYPES:
+        msg = f"E_INPUT_UNSUPPORTED_TYPE: prune-extracted requires a disk_image or collection_dir artifact, got {artifact.type.value}"
         raise ValueError(msg)
     return [artifact.artifact_id]
 

@@ -242,7 +242,7 @@ def _extracted(context: McpContext, case_id: str, host: HostRecord) -> bool:
     ``extract_manifest.json`` records, per volume, the profile the last profile extraction applied (empty or absent when none did).
     A path-only extraction registers files without searching for any type, so it says nothing about a type's absence.
     """
-    images = [artifact.artifact_id for artifact in host.artifacts if artifact.type is ArtifactType.DISK_IMAGE]
+    images = [artifact.artifact_id for artifact in host.artifacts if artifact.type in (ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR)]
     return bool(images) and all(
         _profile_applied(context.cases_dir / case_id / host.host_id / "extracted" / image / "extract_manifest.json") for image in images
     )

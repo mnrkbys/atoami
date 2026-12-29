@@ -1047,7 +1047,7 @@ records: kumade # reader of the collector's own records
 
 - 記録の読み手（`records`）は、コードが持つ名前の中から選ぶ。記録の形と、出力のファイル名の付け方はツールごとに違うため、宣言では表さない
 - 同梱するレイアウトは`kumade`だけである。実物で形を確かめていないツールの定義は入れない
-- `add-artifact`と`replace-artifact`は、記録の読み手が必要とする記録が読めることも確かめる。壊れている、版が違う、必要な項目（`Manifest.jsonl`の`ObservationId`・`RelativeOutputPath`、`Plan.json`の`Files[]`の`Id`・`SourceId`・`RelativePath`）が無い場合は`E_COLLECTION_LAYOUT_UNKNOWN`で拒否し、理由をメッセージに書く。個々のファイルに対応する行が無いことは、拒否ではなく下記の警告である
+- `add-artifact`と`replace-artifact`は、記録の読み手が必要とする記録が読めることも確かめる。壊れている、版が違う、必要な項目（`Manifest.jsonl`の`ObservationId`・`RelativeOutputPath`、`Plan.json`の`Files[]`の`Id`・`SourceId`・`RelativePath`）が無い場合は`E_COLLECTION_LAYOUT_UNKNOWN`で拒否し、理由をメッセージに書く。`Plan.json`の`Id`や`Manifest.jsonl`の`RelativeOutputPath`が重複する記録も同じく拒否する。個々のファイルに対応する行が無いことは、拒否ではなく下記の警告である
 - どのレイアウトにも合わないフォルダーと、2つ以上に合うフォルダーは、`add-artifact`で`E_COLLECTION_LAYOUT_UNKNOWN`で拒否する。記録の無い「ドライブ文字のフォルダーだけ」のフォルダーも拒否する
 
 ### 元のパスの対応
@@ -1058,6 +1058,9 @@ records: kumade # reader of the collector's own records
 
 - ドライブ文字のフォルダーにあるが、対応する記録を引けないもの
 - ファイルの中身ではなく記録を保存したもの（`Method`が`AppExecLink`・`VssAppExecLink`）
+- 記録の`SourceId`が、置かれているドライブのフォルダーと違うもの
+- 元のパスとストリーム（大文字小文字を区別しない）が別のファイルの記録と重なるもの。どれか1つを選ばず、重なったものをすべて除く
+- 元のパスが、別のファイルの元のパスの親フォルダーでもあるもの
 
 ### ボリューム
 
@@ -1077,6 +1080,7 @@ records: kumade # reader of the collector's own records
 
 - フォルダーの中にシンボリックリンクかジャンクションがあれば、`add-artifact`と`extract`で`E_COLLECTION_UNSAFE_ENTRY`で拒否する。たどると収集フォルダーの外を読みうるためである
 - 元はNTFSなので、対象は大文字小文字を区別せずに探す。同じフォルダーに大文字小文字だけが違う名前があれば、同じく`E_COLLECTION_UNSAFE_ENTRY`で拒否する
+- 信用しないのはフォルダーの中身である。ファイルを開くとき（登録と検証のハッシュ計算を含む）にも、リンクを経由していないことを確かめ、見つければ拒否する。処理中にフォルダーが同時に書き換えられる場合は保証しないので、解析中は収集フォルダーを変更しない
 - 記録に書かれたパスでファイルを開かない。フォルダーを列挙して見つけたファイルの情報を、記録から引くだけにする
 - 記録から引いた元のパスにも「出力相対パスの安全性」を当てる
 - `add-artifact`と`replace-artifact`は、同じ検査（レイアウトの判定と、この節の拒否）をする。`replace-artifact`は、旧アーティファクトの結果と派生を消す前に、新しいフォルダーを検査する
