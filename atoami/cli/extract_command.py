@@ -56,6 +56,7 @@ from atoami.extract.collection import check_collection
 from atoami.extract.collection_source import CollectionSource
 from atoami.extract.extractor import (
     W_COLLECTION_INCOMPLETE,
+    W_COLLECTOR_HASH_MISMATCH,
     W_NOT_COLLECTED,
     W_TARGET_MISSING,
     ExtractError,
@@ -139,6 +140,7 @@ def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource, existing_mani
         raise ValueError(msg)
     plan.collection = CollectionRecord(layout=layout, hostname=image.hostname)
     plan.warnings.extend(f"{W_COLLECTION_INCOMPLETE}: {name}: {reason}" for name, reason in image.incomplete)
+    plan.warnings.extend(f"{W_COLLECTOR_HASH_MISMATCH}: {name} differs from the seal of the records" for name in image.broken_seal)
     for warnings in (plan.warnings, *(volume.warnings for volume in plan.volumes)):
         warnings[:] = [warning.replace(W_TARGET_MISSING, W_NOT_COLLECTED, 1) for warning in warnings]
 
@@ -209,6 +211,19 @@ def _verify_source(source: ArtifactEntry, case_dir: Path, host_id: str) -> tuple
         return verify_artifact_integrity(source, case_dir, host_id, warn_link=True), None
     image = verify_image_integrity(source, case_dir, host_id, warn_link=True)
     return image.verification, image.files
+
+
+def _warn_of_collector_hashes(plan: ExtractionPlan, image: ImageSource) -> None:
+    """Compare the files about to be copied with the hashes the collector recorded (15.13); extraction goes on either way."""
+    if not isinstance(image, CollectionSource):
+        return
+    for volume, artifact in plan.planned_artifacts():
+        key = volume.volume.partition_key
+        volume.warnings.extend(
+            f"{W_COLLECTOR_HASH_MISMATCH}: {key} {item.source_path}"
+            for item in artifact.files
+            if image.hash_mismatch(key, item.source_path, item.stream)
+        )
 
 
 def _require_destructive_confirm(args: argparse.Namespace) -> None:
@@ -498,6 +513,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
             )
 
         dropped_searches: list[str] = []
+        _warn_of_collector_hashes(plan, image)
 
         extract_manifest = materialize_and_publish(
             image,

@@ -114,8 +114,9 @@ UNALLOCATED_TSVS = ("strings-ascii.tsv", "strings-utf16le-ascii.tsv")
 _UNALLOCATED_SEGMENTS = "segments.tsv"
 _EXTRACT_MANIFEST = "extract_manifest.json"
 
-#: A disk image is not a search target: its files are reached by extracting them.
-_NOT_SEARCHED = frozenset({"disk_image"})
+#: Neither is a search target: a disk image's files are reached by extracting them, and a collection folder holds a
+#: collector's whole output, of which the extracted files are searched.
+_NOT_SEARCHED = frozenset({"disk_image", "collection_dir"})
 
 #: Where a row's TSV is, relative to the Capability directory, and the only place the tool reads from.
 _RAW_DIR = PurePosixPath("raw", "pstrings")
@@ -652,6 +653,9 @@ def _eligible(context: McpContext, arguments: dict[str, Any]) -> list[EvidenceTa
         if named is None and (target.artifact_type in _NOT_SEARCHED or kind_of(target, target.root) is None):
             continue
         if named is not None:
+            if target.artifact_type == "collection_dir":
+                message = "collection_dir is not searched; extract it and search the extracted artifacts"
+                raise invalid_param(message=message, field="artifact_id")
             require_materialized(target)
         targets.append(target)
     return targets

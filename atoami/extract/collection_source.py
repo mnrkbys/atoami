@@ -9,6 +9,8 @@ Nothing the analysis host's filesystem says about a file but its size and conten
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 from typing import TYPE_CHECKING, BinaryIO
 
@@ -24,6 +26,29 @@ if TYPE_CHECKING:
 _DRIVE = re.compile(r"[A-Za-z]")
 #: The methods that save what a collector noted about a file instead of its content.
 _NOT_CONTENT = frozenset({"AppExecLink", "VssAppExecLink"})
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _broken_seal(folder: Path, present: set[str]) -> Iterator[str]:
+    """The record files whose hash is not the one Kumade's ``Seal.json`` holds; its signature is not checked."""
+    if "Kumade/Seal.json" not in present:
+        return
+    try:
+        seal = json.loads((folder / "Kumade/Seal.json").read_text(encoding="utf-8-sig"))
+        sealed = dict(seal.get("MetadataSHA256") or {})
+        if seal.get("ManifestSHA256"):
+            sealed["Kumade/Manifest.jsonl"] = seal["ManifestSHA256"]
+    except (ValueError, TypeError, AttributeError):
+        yield "Kumade/Seal.json"
+        return
+    for name, expected in sorted(sealed.items()):
+        # Only a file found by listing the folder is opened, whatever the seal names.
+        if name not in present or _sha256(folder / name) != str(expected).lower():
+            yield name
 
 
 def _one_computer(records: dict[str, CollectedFile]) -> str | None:
@@ -57,6 +82,8 @@ class CollectionSource(ImageSource):
         self._content: dict[tuple[str, str], Path] = {}
         self._streams: dict[tuple[str, str], dict[str, Path]] = {}
         self._inodes: dict[tuple[str, str], int] = {}
+        #: By (volume, folded path, stream): the sha256 the collector recorded.
+        self._recorded: dict[tuple[str, str, str | None], str] = {}
         mapped: list[tuple[str, str, Path]] = []
         records = read_records(folder, layout)
         letters: dict[str, str] = {}
@@ -64,6 +91,7 @@ class CollectionSource(ImageSource):
         self.hostname = _one_computer(records)
         files = list_files(folder)
         self.incomplete.extend(_unmet_records(records, set(files)))
+        self.broken_seal = list(_broken_seal(folder, set(files)))
         for relative in files:
             top, _, rest = relative.partition("/")
             if not rest:
@@ -90,6 +118,8 @@ class CollectionSource(ImageSource):
 
     def _add(self, key: str, host: Path, record: CollectedFile, mapped: list[tuple[str, str, Path]]) -> None:
         folded = (key, record.path.casefold())
+        if record.sha256:
+            self._recorded[(*folded, record.stream)] = record.sha256.lower()
         if folded not in self._content and folded not in self._streams:
             mapped.append((key, record.path, host))
         if record.stream:
@@ -98,6 +128,13 @@ class CollectionSource(ImageSource):
             self._content[folded] = host
         if record.inode is not None:
             self._inodes[folded] = record.inode
+
+    def hash_mismatch(self, volume_key: str, path: str, stream: str | None) -> bool:
+        """Whether the file read for ``path`` differs from the hash the collector recorded; a file without one does not."""
+        folded = (volume_key, path.strip("/").casefold())
+        recorded = self._recorded.get((*folded, stream))
+        host = self._content.get(folded) if stream is None else self._streams.get(folded, {}).get(stream)
+        return recorded is not None and host is not None and _sha256(host) != recorded
 
     def close(self) -> None:
         self._filesystems.clear()

@@ -119,3 +119,14 @@ def test_a_collection_is_extracted_with_the_image_profiles(tmp_path: Path, capsy
     assert any(warning.startswith("W_EXTRACT_COLLECTION_INCOMPLETE: Volume-2") for warning in warnings)
     assert any(warning.startswith("W_EXTRACT_NOT_COLLECTED") for warning in warnings)
     assert not any(warning.startswith("W_EXTRACT_TARGET_MISSING") for warning in warnings)
+
+
+def test_a_file_that_differs_from_the_record_and_a_broken_seal_are_seen(tmp_path: Path) -> None:
+    folder = _collection(tmp_path)
+    row = json.loads((folder / "Kumade" / "Manifest.jsonl").read_text(encoding="utf-8"))
+    (folder / "Kumade" / "Manifest.jsonl").write_text(json.dumps({**row, "SHA-256": "0" * 64}) + "\n", encoding="utf-8")
+    (folder / "Kumade" / "Seal.json").write_text(json.dumps({"ManifestSHA256": "0" * 64}), encoding="utf-8")
+    source = CollectionSource(folder, detect_layout(folder, LAYOUTS))
+
+    assert source.hash_mismatch("drive-c", "/DIR/a%4.evtx", None)
+    assert source.broken_seal == ["Kumade/Manifest.jsonl"]

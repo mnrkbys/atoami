@@ -378,8 +378,8 @@ def _start_extraction(context: McpContext, arguments: dict[str, Any]) -> StartEx
     case_id, host_id, artifact_id = arguments["case_id"], arguments["host_id"], arguments["artifact_id"]
     catalog = load_catalog(context.cases_dir, case_id)
     artifact_type = _require_scope(catalog, host_id, artifact_id)
-    if artifact_type is not ArtifactType.DISK_IMAGE:
-        message = f"artifact {artifact_id!r} is a {artifact_type.value if artifact_type else 'unknown'}, not a disk_image"
+    if artifact_type not in (ArtifactType.DISK_IMAGE, ArtifactType.COLLECTION_DIR):
+        message = f"artifact {artifact_id!r} is a {artifact_type.value if artifact_type else 'unknown'}, not a disk_image or collection_dir"
         raise _invalid(message, "artifact_id")
     dry_run = bool(arguments.get("dry_run", False))
     options = _extract_arguments(arguments)
@@ -399,7 +399,7 @@ def _start_extraction(context: McpContext, arguments: dict[str, Any]) -> StartEx
 START_EXTRACTION_TOOL = ToolSpec(
     name="start_extraction",
     description=(
-        "登録済みディスクイメージからアーティファクトファイルを抽出する。抽出プロファイルの対象外にあるファイルは\n"
+        "登録済みディスクイメージ（`disk_image`）か収集フォルダー（`collection_dir`）からアーティファクトファイルを抽出する。抽出プロファイルの対象外にあるファイルは\n"
         "`paths` を指定して個別に取り出す。処理は非同期で `operation_id` を返す。\n"
         "`paths` で取り出したファイルは、`get_operation_status` の結果でこの操作の `operations[]` の要素が `completed` になった後、その要素の `derived_artifact_ids` が示すアーティファクト（`file_collection`）に入る。それを `artifact_id` として `list_evidence_files` / `read_evidence_file` に渡す。\n"
         "プロファイルで抽出したアーティファクトはファイルを一覧せず、`start_analysis` で解析した後に `query_records` で読む。\n"
@@ -416,7 +416,7 @@ START_EXTRACTION_TOOL = ToolSpec(
         "host_id": {"type": "string"},
         "artifact_id": {
             "type": "string",
-            "description": "`disk_image`型。抽出済みのアーティファクトと同じイメージなら、その`list_artifacts`の`derived_from.artifact_id`",
+            "description": "`disk_image`型か`collection_dir`型。抽出済みのアーティファクトと同じ抽出元なら、その`list_artifacts`の`derived_from.artifact_id`",
         },
         "paths": {"type": "array", "items": {"type": "string"}, "description": "ボリュームルートからの絶対パス（glob可）"},
         "as_artifact_type": {"type": "string", "description": "`paths`指定時の派生型。既定`file_collection`"},

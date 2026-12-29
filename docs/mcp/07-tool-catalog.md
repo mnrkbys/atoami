@@ -1776,7 +1776,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 ### `start_extraction`
 
-> 登録済みディスクイメージからアーティファクトファイルを抽出する。抽出プロファイルの対象外にあるファイルは
+> 登録済みディスクイメージ（`disk_image`）か収集フォルダー（`collection_dir`）からアーティファクトファイルを抽出する。抽出プロファイルの対象外にあるファイルは
 > `paths` を指定して個別に取り出す。処理は非同期で `operation_id` を返す。
 > `paths` で取り出したファイルは、`get_operation_status` の結果でこの操作の `operations[]` の要素が `completed` になった後、その要素の `derived_artifact_ids` が示すアーティファクト（`file_collection`）に入る。それを `artifact_id` として `list_evidence_files` / `read_evidence_file` に渡す。
 > プロファイルで抽出したアーティファクトはファイルを一覧せず、`start_analysis` で解析した後に `query_records` で読む。

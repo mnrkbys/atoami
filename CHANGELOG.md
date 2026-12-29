@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- The output folder of a collection tool can be registered as `collection_dir` and extracted with
+  the same profiles as a disk image
+  ([ADR-0292](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0292-extract-from-a-collection-folder.md)).
+  Kumade is the layout shipped. A target missing from the folder does not mean the host lacked it.
 - The default Windows extraction profile now takes the files that persistence uses outside the registry
   (startup folders, PowerShell profiles, Windows Terminal settings, Group Policy scripts, Office startup
   files) into `file_collection`
