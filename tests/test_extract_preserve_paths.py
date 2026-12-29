@@ -108,6 +108,7 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
         "scheduled_tasks_dir",
         "defender_log_dir",
         "powershell_history_dir",
+        "file_collection",
     ]
 
 
@@ -262,4 +263,40 @@ def test_optional_per_user_paths_keep_equal_names_apart_and_are_silent_when_no_u
     extracted, manifest = _run(tmp_path, target, files)
 
     assert _tree(_out(extracted)) == {name: data for name, data in files.items() if name.startswith("Users/")}
+    assert _warnings(manifest) == []
+
+
+PERSISTENCE_FILES = [
+    "ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/all.exe",
+    "Users/alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/sub/run.vbs",
+    "Windows/System32/WindowsPowerShell/v1.0/profile.ps1",
+    "Program Files/PowerShell/7/Microsoft.PowerShell_profile.ps1",
+    "Users/alice/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1",
+    "Users/alice/OneDrive - Contoso/ドキュメント/PowerShell/profile.ps1",
+    "Users/alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json",
+    "Windows/System32/GroupPolicy/Machine/Scripts/Startup/boot.cmd",
+    "Windows/SYSVOL/domain/Policies/{31B2F340}/User/Scripts/Logon/logon.ps1",
+    "Windows/SYSVOL/domain/scripts/netlogon.bat",
+    "Program Files/Microsoft Office/root/Office16/XLSTART/app.xlam",
+    "Users/alice/AppData/Roaming/Microsoft/Word/STARTUP/word.dotm",
+    "Users/alice/AppData/Roaming/Microsoft/AddIns/addin.xlam",
+    "Users/alice/AppData/Roaming/Microsoft/Templates/Normal.dotm",
+    "Users/alice/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM",
+]
+
+
+@pytest.mark.parametrize("present", [True, False], ids=["present", "absent"])
+def test_the_shipped_profile_takes_the_persistence_files_and_is_silent_without_them(tmp_path: Path, present: bool) -> None:
+    """The file_collection target of the default profile (design 15.4「永続化に使われるファイル」, ADR-0296)."""
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+    target = next(target for target in profile.targets if target.artifact_type == "file_collection")
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/NTUSER.DAT": b"hive"}
+    files["Users/alice/Documents/notes.ps1"] = b"not a profile"
+    if present:
+        files.update({path: path.encode() for path in PERSISTENCE_FILES})
+
+    extracted, manifest = _run(tmp_path, target.model_dump(exclude_defaults=True, mode="json"), files)
+
+    taken = _tree(next(extracted.glob("p*/file_collection"), extracted / "none"))
+    assert sorted(taken) == (sorted(PERSISTENCE_FILES) if present else [])
     assert _warnings(manifest) == []

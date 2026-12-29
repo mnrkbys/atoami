@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- The default Windows extraction profile now takes the files that persistence uses outside the registry
+  (startup folders, PowerShell profiles, Windows Terminal settings, Group Policy scripts, Office startup
+  files) into `file_collection`
+  ([ADR-0296](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0296-extract-persistence-files-into-a-file-collection.md)).
+  They are not parsed; extract a disk image again to get them for an existing case.
 - `registry_entries` now reads the Office locations used for persistence: add-in registrations, the
   Excel options key and Word startup values, the Outlook home page and macro level, the macro and
   protected-content settings and trusted locations, per user (policies included) and per machine
