@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from atoami.cli import main
+from atoami.cli.artifact_commands import _record_integrity_table
 from atoami.core.case import ArtifactEntry, verify_artifact_integrity
 from atoami.extract.collection import check_collection, detect_layout, list_files, load_layouts, open_member, read_records
 from atoami.extract.collection_source import CollectionSource
@@ -212,6 +213,51 @@ def test_a_member_reached_through_a_link_made_after_the_listing_is_not_read(tmp_
             source.open_file(source.volumes()[0], "dir/a%4.evtx")
     with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
         open_member(folder, member)
+
+
+def _link_in_as_it_is_opened(monkeypatch: pytest.MonkeyPatch, outside: Path) -> None:
+    """Swap the folder of the evtx file for a link just before the file is opened, after the folder was listed."""
+
+    def swapping(folder: Path, path: Path) -> object:
+        if path.name == "a%254.evtx" and not (folder / "moved").exists():
+            path.parent.rename(folder / "moved")
+            path.parent.symlink_to(outside)
+        return open_member(folder, path)
+
+    monkeypatch.setattr("atoami.core.case.open_member", swapping)
+
+
+@pytest.mark.parametrize("path_of_reading", ["add", "replace", "table", "verify"])
+def test_every_reading_of_the_whole_folder_refuses_a_link_made_after_the_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_of_reading: str
+) -> None:
+    folder = _collection(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "a%254.evtx").write_text("secret", encoding="utf-8")
+    case = ["--case-id", "IR-2026-042", "--cases-dir", str(tmp_path / "cases")]
+    host = ["--host-id", "windows-host-001"]
+    add = ["add-artifact", *case, *host, "--type", "collection_dir", "--path", str(folder)]
+    assert main(["create-case", *case]) == 0
+    assert main(["add-host", *case, *host, "--os", "windows"]) == 0
+    if path_of_reading == "replace":
+        assert main(add) == 0
+    _link_in_as_it_is_opened(monkeypatch, outside)
+    entry = ArtifactEntry(
+        artifact_id="collection_dir-001", type=ArtifactType.COLLECTION_DIR, path=str(folder), sha256="0" * 64, registered_at=datetime.now(UTC)
+    )
+
+    if path_of_reading == "add":
+        assert main(add) != 0
+    elif path_of_reading == "replace":
+        assert main(["replace-artifact", *case, *host, "--artifact-id", "collection_dir-001", "--path", str(folder), "--confirm"]) != 0
+    elif path_of_reading == "table":
+        _record_integrity_table(tmp_path, "host-1", entry, folder)
+        assert not (tmp_path / "integrity").exists()
+    else:
+        with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
+            verify_artifact_integrity(entry, tmp_path, "host-1")
+    assert (folder / "moved").exists()
 
 
 @pytest.mark.parametrize("name", ["Plan.json", "Manifest.jsonl"])

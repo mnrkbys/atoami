@@ -38,6 +38,7 @@ from atoami.core.case import (
     measure_image,
     require_path_within,
     resolve_artifact_path,
+    scan_artifact_tree,
 )
 from atoami.core.dump_promotion import dumped_dir
 from atoami.core.failure import is_disk_full
@@ -48,7 +49,6 @@ from atoami.core.integrity import (
     path_exists,
     read_checked,
     record_integrity_table,
-    scan_tree,
 )
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.run_lock import case_run_lock
@@ -301,7 +301,7 @@ def _record_integrity_table(case_dir: Path, host_id: str, artifact: ArtifactEntr
     if not path.is_dir():
         return
     try:
-        entries = scan_tree(path)
+        entries = scan_artifact_tree(path, artifact.type)
     except (OSError, ValueError) as exc:
         # The registration is already committed; a table that cannot be built only means reads hash the whole artifact.
         # (ValueError: E_INPUT_UNREADABLE for a path that stopped being readable since the hash was taken.)
@@ -736,7 +736,7 @@ def replace_artifact(args: argparse.Namespace) -> int:
         if target_artifact.type is ArtifactType.COLLECTION_DIR:
             check_collection(new_path)
         new_image = measure_image(new_path) if target_artifact.type is ArtifactType.DISK_IMAGE else None
-        incoming_sha256 = new_image.sha256 if new_image is not None else _sha256_for_path(new_path)
+        incoming_sha256 = new_image.sha256 if new_image is not None else _sha256_for_path(new_path, artifact_type=target_artifact.type)
 
         scope = _RemovalScope.resolve(case_dir=case_dir, host=target_host, artifact=target_artifact)
         for member in new_image.files if new_image is not None else [new_path]:
