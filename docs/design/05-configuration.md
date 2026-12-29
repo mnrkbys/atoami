@@ -356,7 +356,7 @@ capabilities:
         os: [windows]
         enabled: true
         recmd:
-          batches: [DFIRBatch.reb, wmi-persistence.reb]
+          batches: [DFIRBatch.reb, wmi-persistence.reb, persistence.reb]
           # include_categories と maps の全量は本章「RECmd標準マップセット」を正本とする
           include_categories: [...]
           maps: [...]
@@ -960,6 +960,18 @@ DFIRBatch.rebは`SOFTWARE\Microsoft\Wbem`配下を一切対象にしない。WMI
 
 **バッチファイルへのキー追加は`recmd.maps`の変更と同じ承認フローを要する**（本章「RECmdマップ更新承認フロー」）。新しい`Category`を導入する場合は`recmd.maps`と`include_categories`、`config/mcp.yaml`の`registry_category_tags`を同時に更新する。
 
+### `persistence.reb`（同梱）
+
+DFIRBatch.rebに無い、永続化に使われるレジストリの場所を維持するバッチ（ADR-0293）。場所の一覧はバッチファイルを正本とする。`Category`は`Persistence`（`recmd.maps`で`persistence`へ変換する）、`Description`（`sub_category`）は場所の種類（`LSA Packages`・`Print Monitors`・`Per-User COM Servers`など）である。
+
+- DFIRBatch.rebが扱う場所（Run系のキー、サービス、Winlogonの`Shell`・`Userinit`、IFEOの`Debugger`、`SilentProcessExit`、App Pathsなど）は重ねない
+- 値はそのまま出力し、良し悪しを判定しない
+- COMの`InprocServer32`・`LocalServer32`とTypeLibは、利用者の`UsrClass.dat`だけを読む。`SOFTWARE`の全件はIR04の2台で4,414行と6,560行になり、ほとんどがWindowsの部品の登録だからである
+- ファイルの関連付けは、実行に使う拡張子と`search-ms`のコマンドだけを読み、全拡張子は読まない
+- RECmdは値の無いキーを行にしないため、サブキーの名前だけで登録される拡張（既定の値の無いContext Menu Handlerなど）は出ない。`HKCU`と`HKLM`の登録の突き合わせ（COMの上書きの判定）もバッチでは表せない
+
+`config/recmd_batches/persistence.reb`の全項目は、項目ごとの値を置いたハイブを実際のRECmdで読む試験で確かめる（キーの書き誤りはエラーにも行にもならないため）。
+
 ## RECmd標準マップセット
 
 `recmd.maps`は`recmd.batches`が挙げる全バッチ（`DFIRBatch.reb`および本章「リポジトリ所有のRECmdバッチ」）の全マップを対象とし、既定ですべて有効化する。本節が`config/config.yaml`の`recmd`設定の正本であり、Capabilityマッピング例の`registry_entries`ブロックは本節を参照する。
@@ -969,6 +981,7 @@ recmd:
   batches:
     - DFIRBatch.reb
     - wmi-persistence.reb
+    - persistence.reb
   include_categories:
     [
       system_info,
@@ -1025,6 +1038,8 @@ recmd:
     - name: "Threat Hunting"
       category: security_config
     - name: "WMI"
+      category: persistence
+    - name: "Persistence"
       category: persistence
 ```
 

@@ -133,8 +133,11 @@ def _key_cell(cells: _Cells, key: Key, parent: int, flags: int) -> int:
     return reserved
 
 
-def build_hive(root: Key, *, dirty: bool = False) -> bytes:
-    """Serialize ``root`` as a hive. ``dirty`` leaves the two sequence numbers different, as a hive with unmerged logs has."""
+def build_hive(root: Key, *, dirty: bool = False, file_name: str = "") -> bytes:
+    """Serialize ``root`` as a hive. ``dirty`` leaves the two sequence numbers different, as a hive with unmerged logs has.
+
+    ``file_name`` is the name kept in the base block, by which RECmd tells a SYSTEM hive from a SOFTWARE one.
+    """
     cells = _Cells()
     root_offset = _key_cell(cells, root, _NO_OFFSET, _ROOT_FLAGS)
     size = (_HBIN_HEADER + len(cells.data) + 4 + 4095) & ~4095
@@ -146,6 +149,8 @@ def build_hive(root: Key, *, dirty: bool = False) -> bytes:
     struct.pack_into("<Q", header, 12, root.last_written * 10_000_000 + _FILETIME_UNIX_EPOCH)
     struct.pack_into("<IIII", header, 20, 1, 5, 0, 1)
     struct.pack_into("<III", header, 36, root_offset, size, 1)
+    encoded_name = file_name.encode("utf-16-le")[:62]
+    header[48 : 48 + len(encoded_name)] = encoded_name
     checksum = 0
     for index in range(127):
         checksum ^= struct.unpack_from("<I", header, index * 4)[0]

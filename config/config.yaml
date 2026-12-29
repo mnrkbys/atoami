@@ -603,10 +603,11 @@ capabilities:
         recmd:
           # RECmd runs one batch per invocation, so each entry is a separate pass
           # over the same hives. wmi-persistence.reb is repository-owned
-          # (config/recmd_batches/); DFIRBatch.reb ships with RECmd.
+          # (config/recmd_batches/), as is persistence.reb; DFIRBatch.reb ships with RECmd.
           batches:
             - DFIRBatch.reb
             - wmi-persistence.reb
+            - persistence.reb
           include_categories:
             [
               system_info,
@@ -663,6 +664,8 @@ capabilities:
             - name: "Threat Hunting"
               category: security_config
             - name: "WMI"
+              category: persistence
+            - name: "Persistence"
               category: persistence
 
   # Amcache.hve only. registry_hive is the type for SYSTEM/NTUSER-shaped hives,
