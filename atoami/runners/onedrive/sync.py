@@ -286,7 +286,8 @@ class OneDriveItemsRunner(_DatabaseRunnerMixin, ChildTableRunner):
 
         scopes = set()
         for row in rows(SCOPES):
-            scopes.add(row.get("scopeID"))
+            if (identifier := row.get("scopeID")) is not None:
+                scopes.add(identifier)
             named, rest = _split(row, _SCOPE_COLUMNS)
             yield {"item_type": "scope", **named, "details": rest, "events": []}
         for item_type, table, columns in (("folder", FOLDERS, _FOLDER_COLUMNS), ("file", FILES, _FILE_COLUMNS)):
@@ -314,7 +315,8 @@ class OneDriveItemsRunner(_DatabaseRunnerMixin, ChildTableRunner):
         try:
             for row in connection.execute(f"SELECT * FROM {_quote(table)}"):  # noqa: S608 -- quoted
                 values = dict(row)
-                folders[values.get("resourceID")] = (values.get("folderName"), values.get("parentResourceID"))
+                if (identifier := values.get("resourceID")) is not None:
+                    folders[identifier] = (values.get("folderName"), values.get("parentResourceID"))
         except sqlite3.Error:
             pass  # noted when the folder rows themselves are read
         return folders

@@ -227,22 +227,28 @@ def _open_log(path: Path) -> tuple[IO[bytes], bytes, int] | str:
         file = path.open("rb")
     except OSError:
         return "a log file could not be read"
+    opened = None
+    try:
+        opened = _read_header(file)
+    except OSError:
+        return "a log file could not be read"
+    finally:
+        # The file is handed on only with a stream over it.
+        if not isinstance(opened, tuple):
+            file.close()
+    return opened
+
+
+def _read_header(file: IO[bytes]) -> tuple[IO[bytes], bytes, int] | str:
     header = file.read(_HEADER_SIZE)
-    reason = None
     if len(header) < _HEADER_SIZE or not header.startswith(_SIGNATURE):
-        reason = "a file has no ODL header"
-    else:
-        (version,) = struct.unpack_from("<I", header, len(_SIGNATURE))
-        if version not in (2, 3):
-            reason = f"ODL version {version} is not supported"
-    if reason:
-        file.close()
-        return reason
+        return "a file has no ODL header"
+    (version,) = struct.unpack_from("<I", header, len(_SIGNATURE))
+    if version not in (2, 3):
+        return f"ODL version {version} is not supported"
     compressed = file.read(len(_GZIP)) == _GZIP
     file.seek(_HEADER_SIZE)
-    if compressed:
-        return cast("IO[bytes]", _OwningGzip(file)), header, version
-    return file, header, version
+    return (cast("IO[bytes]", _OwningGzip(file)) if compressed else file), header, version
 
 
 class OneDriveLogsRunner(BaseRunner):

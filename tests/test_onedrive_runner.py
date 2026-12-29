@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 import json
 import sqlite3
 import struct
@@ -292,3 +293,41 @@ def test_a_name_that_was_not_read_gives_no_path(tmp_path: Path) -> None:
 
     assert {row["resource_id"]: row["path"] for row in rows if row["resource_id"] in {"d1", "f1", "f3"}} == {"d1": None, "f1": None, "f3": "top.txt"}
     assert any("W_ONEDRIVE_SCHEMA_UNSUPPORTED" in warning for warning in context.warnings)
+
+
+def test_a_missing_id_is_not_a_scope_or_a_folder(tmp_path: Path) -> None:
+    """ODR-002: without scopeID, a file without a parent id is not placed directly below a scope."""
+    tables = _sync_tables()
+    del tables["od_ScopeInfo_Records"][0]["scopeID"]
+    tables["od_ClientFile_Records"].append({"resourceID": "f4", "parentResourceID": None, "fileName": "no-parent.txt"})
+    _database(_folder(tmp_path, "settings", "Personal") / "SyncEngineDatabase.db", tables)
+
+    _, rows = _run(OneDriveItemsRunner, tmp_path, tmp_path / "onedrive", "onedrive_items")
+
+    assert {row["path"] for row in rows} == {None}
+
+
+def test_a_log_that_fails_after_opening_leaves_the_others(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ODR-006: a read error on the header is a warning for that file, and its handle is closed."""
+    personal = _folder(tmp_path, "logs", "Personal")
+    (personal / "a-1.odl").write_bytes(_log(_record(["kept"])))
+    (personal / "b-1.odl").write_bytes(_log(_record(["lost"])))
+    real_open = Path.open
+    opened = []
+
+    class Failing(io.BytesIO):
+        def read(self, size: int | None = -1) -> bytes:
+            raise OSError
+
+    def fake_open(path: Path, *args: object, **kwargs: object) -> object:
+        if path.name != "b-1.odl":
+            return real_open(path, *args, **kwargs)
+        opened.append(Failing())
+        return opened[-1]
+
+    monkeypatch.setattr(Path, "open", fake_open)
+    context, rows = _run(OneDriveLogsRunner, tmp_path, tmp_path / "onedrive", "onedrive_logs")
+
+    assert [json.loads(row["params"]) for row in rows] == [["kept"]]
+    assert any("W_ONEDRIVE_LOG_UNREADABLE" in warning for warning in context.warnings)
+    assert [handle.closed for handle in opened] == [True]
