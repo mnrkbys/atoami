@@ -5565,3 +5565,58 @@ IDを確かめられないファイルは結ばず、ジョブの列がnullの�
 エラーを持つジョブの記録には一時エラー回数を持たない形があり、記録の時刻がすべて妥当になる並びで読む（持たないときは`transient_error_count`がnull）。どちらとも決まらないときは回数（`error_count`を除く）と時刻をnullにし、`details`の`metadata_ambiguous`を真にする。
 
 形式の知識は[Sootmark/bits](https://github.com/Sootmark/bits)（MITかApache-2.0）と、エラーを持つジョブの並びについて[KotlaAvinash/qmgr_bits_parser](https://github.com/KotlaAvinash/qmgr_bits_parser)（MIT）による。コードは移植せず、同じ目印と並びを読む。`THIRD_PARTY_NOTICES.md`に出典を載せる。
+
+## 10.16 Juntei系（検索の索引・タイムライン・CryptnetUrlCache・Webのログ）
+
+10.13と同じく、Junteiの出力の値をそのまま格納する（ADR-0298）。共通カラム、`source_file`・`problems`・`row_index`と一意キー、列名の付け方、知らないキーと欠けたキーの扱いは10.13のとおりである。`action`は常にnullである。
+
+| Capability           | 呼ぶサブコマンド                                                | 対象の型                   |
+| -------------------- | --------------------------------------------------------------- | -------------------------- |
+| `search_index_items` | `parse-ese windows-search`・`parse-sqlite windows-search`       | `windows_search_dir`       |
+| `activity_timeline`  | `parse-sqlite activities-cache`                                 | `activity_timeline_dir`    |
+| `cryptnet_url_cache` | `parse-file cryptnet-url-cache`                                 | `cryptnet_url_cache_dir`   |
+| `web_access_logs`    | `parse-file iis`                                                | `web_log_dir`              |
+
+時刻は、時差の分かるものだけを子の行（`timestamp`・`timestamp_unix_ms`・`time_kind`）にする。`time_kind`は元の列名である。時刻の列が1つの`web_access_logs`は子を持たない（パターンA）。ほかはパターンBである。
+
+ブラウザーの履歴（10.11）とは分ける。検索の索引とタイムラインにもURLや開いた項目が入るが、書く仕組みも意味も違い、同じ閲覧が両方に現れうる。件数を足し合わせない。
+
+### search_index_items
+
+索引の1項目が親の1行。親のカラム: `document_id`・`in_tables`・`item_path`・`item_url`・`name`・`item_type`・`kind`・`store`・`is_folder`・`is_deleted`・`size`・`file_owner`・`comp_name`・`title`・`author`・`auto_summary`・`target_url`・`activity_app`・`activity_text`・`activity_content_uri`・`user`・`problems`・`source_file`・`row_index`。`properties`・`gather`を含むほかの項目は`details`に入れる。子の`time_kind`は`date_created`・`date_modified`・`date_accessed`・`item_date`・`gather_time`・`gather_last_modified`・`date_visited`・`activity_start_time`・`activity_end_time`である。
+
+- **索引は端末のファイルの一覧ではない。** 索引の対象の場所だけが入る。行が無いことは、ファイルが無かったことを示さない
+- `name`は表示名で、ファイル名と違うことがある（`Public Desktop`等）
+- `Windows.edb`（Windows 11 21H2以前）は、Junteiが隣のトランザクションログを使ってメモリ上で再生する。AtoAmiのESEの再生（8章）は使わず、入力も書き換えない
+- **ログが無い・壊れているとき、Junteiは終了コード0のまま古い内容を読み、画面の文章だけがそれを伝える。** `problems`の列には出ない。Runnerは標準出力の`<パス>: dirty shutdown:`で始まる行と`<パス>: log replay refused:`で始まる行を拾い、`W_ESE_DATABASE_DIRTY`にファイルと理由を入れる。部分的な結果として扱う。文言は固定した版（1.5.1）のもので、実物を使うテストで変化に気付けるようにする
+- `Windows.db`（22H2以降）は`Windows-gather.db`・`-wal`と一緒に読む
+- 1つの`windows_search_dir`に両方があれば、両方を読む。`document_id`は`source_file`ごとの値である
+
+量の目安: 16MBの`Windows.edb`で1,674行、出力9MB。大きな端末の索引は数GBになりうる。
+
+### activity_timeline
+
+Junteiの出力の1件（`Activity`・`ActivityOperation`の行と、空き領域からの復元）が親の1行。親のカラム: `record_type`・`status`・`activity_type`・`activity_type_name`・`app`・`app_display_name`・`app_path`・`display_text`・`description`・`content_uri`・`payload_type`・`activity_status`・`active_duration_seconds`・`user_timezone`・`platform_device_id`・`recovered_from`・`confidence`・`problems`・`source_file`・`row_index`。`payload`を含むほかの項目は`details`に入れる。子の`time_kind`は`start_time`・`end_time`・`last_modified_time`・`last_modified_on_client`・`expiration_time`と、行にあれば同じ形のほかの時刻である。
+
+`status`が`Deleted`の行は空き領域から復元した値で、同じ活動の古い版のこともある。`confidence`と`recovered_from`をそのまま出し、`Live`の行と足し合わせない。
+
+### cryptnet_url_cache
+
+`MetaData`の1ファイルが親の1行。親のカラム: `url`・`host`・`profile`・`package`・`object_type`・`content_kind`・`content_size`・`md5`・`sha1`・`sha256`・`etag`・`response_type`・`content_file`・`problems`・`source_file`・`row_index`。残りは`details`に入れる。子の`time_kind`は`last_sync_time`・`last_modified`・`this_update`・`next_update`・`publish_time`・`expire_time`である。
+
+**利用者がURLを開いた記録ではない。** CryptoAPIが取得したもの（証明書の失効の確認、ルート証明書の更新、`certutil -urlcache`の取得など）の控えである。`Content`のファイルが無い行は、そのまま`problems`に現れる。
+
+### web_access_logs
+
+IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシのログは今は読まず、足すときは同じCapabilityに`log_type`を増やす。
+
+カラム: `log_type`・`timestamp`・`timestamp_unix_ms`・`time_kind`（`request`）・`site`・`server_computer`・`client_ip`・`client_port`・`server_ip`・`server_port`・`host_header`・`method`・`uri_stem`・`uri_query`・`status`・`substatus`・`win32_status`・`bytes_sent`・`bytes_received`・`time_taken`・`user`・`user_agent`・`referer`・`error_reason`・`source_line`・`source_file`・`row_index`。元の行の項目は`details.fields`に入れる。
+
+- **圧縮されたローテーション:** Junteiは`.gz`を読まない。Runnerが`raw/juntei`の下の作業用の場所へ、相対パスを保って展開してから渡す。`source_file`は元の`.gz`の名前にする。展開後の大きさは1ファイル4GiBまでとし、超えた・壊れたファイルは`W_WEB_LOG_UNREADABLE`で名指しする
+- **読まなかった行とファイル:** Junteiは壊れた行を捨てて件数だけを画面に出し、`#Fields:`の無いファイルやUTF-16のファイルは知らせずに飛ばす。Runnerは件数を`W_WEB_LOG_ROWS_SKIPPED`に、出力の行が無い入力を`W_JUNTEI_NO_RECORDS`に入れ、どちらも部分的な結果とする。元の行は抽出したファイルで読む
+- 時刻はW3Cの定めによりUTCである
+- 値はログの文字列のままで、URLのエンコードは戻さない。`host_header`と`uri_stem`は別の列なので、URLの形の値の一括検索には当たらない。MCPの調査ガイドに書く
+- 文字コードはJunteiの既定（UTF-8でない行は1252）に従う
+- 同じログを二重に数えないよう、抽出プロファイルはWebのログを`file_collection`に入れない
+
+確かめた実物はHTTPERRだけである。IISのW3Cは自作の行でだけ確かめた。

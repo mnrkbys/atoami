@@ -305,6 +305,7 @@
 | 0295 | [Read OneDrive Sync Databases and Logs With Own Parsers](0295-read-onedrive-sync-databases-and-logs-with-own-parsers.md) |
 | 0296 | [Extract Persistence Files Into a File Collection](0296-extract-persistence-files-into-a-file-collection.md) |
 | 0297 | [Read BITS Queues With an Own Parser](0297-read-bits-queues-with-an-own-parser.md) |
+| 0298 | [Read the Search Index, Timeline, CryptoAPI URL Cache and Web Logs With Juntei](0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。

@@ -249,6 +249,39 @@ targets:
     optional_paths:
       - "/Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
       - "/Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt"
+  - artifact_type: windows_search_dir
+    # The index with its logs; the gatherer's own folders are not read (docs/design/10-normalized-schema.md 10.16).
+    preserve_paths: true
+    optional_paths:
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.edb"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.jtx"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.jcp"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.log"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.chk"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows*.db*"
+  - artifact_type: activity_timeline_dir
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/ConnectedDevicesPlatform/*/ActivitiesCache.db*"
+  - artifact_type: cryptnet_url_cache_dir
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
+      - "/Users/{username}/AppData/Local/Packages/*/AC/Microsoft/CryptnetUrlCache/**"
+    optional_paths:
+      - "/Windows/System32/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
+      - "/Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
+      - "/Windows/ServiceProfiles/*/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
+  - artifact_type: web_log_dir
+    # Default locations only. A site can log elsewhere: applicationHost.config says where (taken below), and --path fetches it.
+    preserve_paths: true
+    optional_paths:
+      - "/inetpub/logs/LogFiles/**/*.log"
+      - "/inetpub/logs/LogFiles/**/*.log.gz"
+      - "/Windows/System32/LogFiles/W3SVC*/*.log"
+      - "/Windows/System32/LogFiles/W3SVC*/*.log.gz"
+      - "/Windows/System32/LogFiles/HTTPERR/*.log"
+      - "/Windows/System32/LogFiles/HTTPERR/*.log.gz"
   - artifact_type: onedrive_dir
     per_user_trees:
       - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"
@@ -259,6 +292,7 @@ targets:
     preserve_paths: true
     optional_paths:
       - "/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/**"
+      - "/Windows/System32/inetsrv/config/applicationHost.config" # where IIS writes its logs
       - "/Windows/System32/WindowsPowerShell/v1.0/*profile.ps1"
       - "/Windows/SysWOW64/WindowsPowerShell/v1.0/*profile.ps1"
       - "/Program Files/PowerShell/7*/*profile.ps1"

@@ -22,6 +22,10 @@ class ArtifactType(StrEnum):
     RECYCLE_BIN_DIR = "recycle_bin_dir"  # ごみ箱の$I・INFO2（3.1.6節）
     ONEDRIVE_DIR = "onedrive_dir"  # OneDriveのsettingsとlogs（3.1.16節）
     BITS_DIR = "bits_dir"  # BITSのキューとESEのログ（3.1.17節）
+    WINDOWS_SEARCH_DIR = "windows_search_dir"  # Windows Searchの索引（3.1.15節）
+    ACTIVITY_TIMELINE_DIR = "activity_timeline_dir"  # ActivitiesCache.db
+    CRYPTNET_URL_CACHE_DIR = "cryptnet_url_cache_dir"
+    WEB_LOG_DIR = "web_log_dir"  # IIS・HTTPERRのログ
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
@@ -328,6 +332,15 @@ Juntei（ADR-0294）が読むファイルの型である。いずれもディレ
 | `defender_log_dir`       | Microsoft Defenderの`Support`フォルダーの`MPLog-*.log`・`MPDetection-*.log`                      |
 | `powershell_history_dir` | 各利用者のPSReadLineの履歴（`*_history.txt`）                                                    |
 
+`windows_search_dir`・`activity_timeline_dir`・`cryptnet_url_cache_dir`・`web_log_dir`もJunteiが読む型である（ADR-0298）。同じくボリュームのルートからの相対パスを保って置く。
+
+| 型                       | 中身                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `windows_search_dir`     | `ProgramData/Microsoft/Search/Data/Applications/Windows`の`Windows.edb`とログ、または`Windows.db`・`Windows-gather.db` |
+| `activity_timeline_dir`  | 各利用者の`ActivitiesCache.db`と`-wal`・`-shm`                                       |
+| `cryptnet_url_cache_dir` | `CryptnetUrlCache`の`MetaData`と`Content`                                             |
+| `web_log_dir`            | IISのログ（W3C、HTTPERR）。ローテーションで`.gz`にしたものを含む                       |
+
 ### 3.1.16 `onedrive_dir`（OneDriveの同期の記録と動作ログ）
 
 各利用者の`AppData/Local/Microsoft/OneDrive`の`settings`と`logs`を、利用者のホームからの相対パスを保って置いた型である（10.14節、ADR-0295）。ディレクトリを指す。OneDriveのフォルダー1つを指してもよい。
@@ -379,6 +392,10 @@ class Capability(StrEnum):
     ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
+    SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
+    ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
+    CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
+    WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"
