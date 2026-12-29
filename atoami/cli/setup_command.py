@@ -104,6 +104,7 @@ def setup_tools(args: argparse.Namespace) -> int:
                     "evtx_dump": settings.evtx_dump.release_url,
                     "pstrings": settings.pstrings.release_url,
                     "rg": settings.rg.release_url,
+                    "juntei": settings.juntei.release_url,
                     "yara_x": settings.yara_x.release_url,
                     "yara_forge": settings.yara_forge.release_url,
                     "capa": settings.capa.release_url,

@@ -5,6 +5,8 @@ tools:
     release_url: https://github.com/omerbenamram/evtx/releases
   pstrings:
     release_url: https://github.com/mnrkbys/pstrings/releases
+  juntei:
+    release_url: https://github.com/Yamato-Security/juntei/releases
   rg:
     release_url: https://github.com/BurntSushi/ripgrep/releases
   yara_x:

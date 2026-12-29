@@ -9,6 +9,7 @@ from atoami.tool_setup.handlers.evtx_dump import EvtxDumpSetupHandler
 from atoami.tool_setup.handlers.eztools import EZToolsSetupHandler
 from atoami.tool_setup.handlers.floss import FlossSetupHandler
 from atoami.tool_setup.handlers.hayabusa import HayabusaSetupHandler
+from atoami.tool_setup.handlers.juntei import JunteiSetupHandler
 from atoami.tool_setup.handlers.memprocfs import MemProcFSSetupHandler
 from atoami.tool_setup.handlers.pstrings import PstringsSetupHandler
 from atoami.tool_setup.handlers.rg import RgSetupHandler
@@ -26,6 +27,7 @@ __all__ = [
     "EvtxDumpSetupHandler",
     "FlossSetupHandler",
     "HayabusaSetupHandler",
+    "JunteiSetupHandler",
     "MemProcFSSetupHandler",
     "PstringsSetupHandler",
     "RgSetupHandler",

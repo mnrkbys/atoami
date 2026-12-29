@@ -65,6 +65,11 @@ class ArchiveToolSetupHandler(ToolSetupHandler):
     def tool(self) -> ToolName:
         return self.name
 
+    def _archived_name(self, archive_root: str, executable_name: str) -> str:
+        """The executable's file name inside the archive."""
+        del archive_root
+        return executable_name
+
     def _release_url(self) -> str:
         """Where ``pin`` finds the tool's releases; shown by ``list`` and ``--dry-run``."""
         raise NotImplementedError
@@ -145,7 +150,8 @@ class ArchiveToolSetupHandler(ToolSetupHandler):
             else:
                 extract_tar_checked(archive_path, unpacked)
 
-            expected = f"{archive_root}/{executable_name}" if self.executable_in_archive_dir else executable_name
+            member = self._archived_name(archive_root, executable_name)
+            expected = f"{archive_root}/{member}" if self.executable_in_archive_dir else member
             extracted = unpacked / expected
             if not extracted.is_file():
                 msg = f"E_SETUP_INSTALL_FAILED: {self.name} executable not found in {asset_name}; expected={expected}"
