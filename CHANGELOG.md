@@ -51,6 +51,15 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   `E_IMAGE_OPEN_FAILED`, `E_IMAGE_UNSUPPORTED_CONTAINER`, `E_EXTRACT_PROFILE_INVALID` or
   `E_EXTRACT_IO_FAILED`) instead of `E_INTERNAL` ([ADR-0286](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0286-answer-an-extraction-preview-failure-with-its-own-code.md)).
 
+### Security
+
+- CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5. Version 1.5.0 includes the
+  upstream security fixes listed in the
+  [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).
+  CyberChef itself is unchanged.
+
+When updating, run `uv run atoami setup-tools update --tool cyberchef`.
+
 ## [2026.12.0a4] - 2026-12-28
 
 When updating from 2026.12.0a3:
