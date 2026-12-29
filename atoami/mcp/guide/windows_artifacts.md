@@ -22,7 +22,7 @@
 ## 2. 何が実行されたか
 
 - `prefetch_execution`（実行の回数と、最終の実行時刻と以前の最大7回の実行時刻。時刻ごとに別の行になり、どの時刻かは`time_kind`が示す。保持された中で最も古い時刻も初回の実行とは限らない）、`amcache_file_entries`（ファイルのハッシュとパス）、`srum_app_resource_usage`・`srum_app_timeline`（アプリケーションごとの使用量。SRUMは1時間程度ごとの集計で、時刻は使った瞬間ではない。`srum_app_resource_usage`は子を持たず、`srum_app_timeline`の子の時刻は`time_kind`で区別する（`timestamp`はプロバイダが記録を書いた時刻、`end_time`は区間の終わり）。値が得られた行では、`user_sid`が使用をアカウントに結び付ける）
-- `lnk_access`・`jumplist_access`は、引数付きの行をリンク先の名前で絞らずに拾い、リンク先と`arguments`を同じ行で読む。`local_path`・`target_id_path`が空なら`relative_path`・`environment_variables`を確かめ、`lnk_access`の`anomalies`も読む。リンク先が引数をコマンドやスクリプトとして扱うなら、その内容と参照先を確かめる（PowerShellは一例で、`cmd.exe`・`mshta`・`wscript`・`rundll32`・`regsvr32`なども同じ）。引数付きのリンクは通常のソフトも作り、LNKがあるだけでは実行の根拠にならないので、プロセス生成や実行の記録と照合する
+- `lnk_access`・`jumplist_access`は、引数付きの行をリンク先の名前で絞らずに拾い、リンク先と`arguments`を同じ行で読む。`local_path`・`target_id_path`が空なら`relative_path`を確かめる。`lnk_access`では`environment_variables`と`anomalies`も読む。リンク先が引数をコマンドやスクリプトとして扱うなら、その内容と参照先を確かめる（PowerShellは一例で、`cmd.exe`・`mshta`・`wscript`・`rundll32`・`regsvr32`なども同じ）。引数付きのリンクは通常のソフトも作り、LNKがあるだけでは実行の根拠にならないので、プロセス生成や実行の記録と照合する
 - `files_loaded`は`fields`に指定して読む（数百個になり、既定は先頭100個）。`_truncated`の`/files_loaded`が総数で、`array_offset`で最後まで読む。DLL名から`.pf`を探すのは、`prefetch.files_loaded`（`topic="adhoc"`）の結果の`where.path`
 - `event_timeline`のサービスの登録・プロセスの生成・PowerShellのスクリプトブロックのイベント（記録されていれば）。スクリプトの本文は`details`にある
 - 実行ファイルの中身を調べるときは、ファイルを取り出してアドホックの解析（YARA・PEの情報・Detect It Easy・capa・FLOSS）を当てる（`topic="adhoc"`。抽出していないファイルは`topic="disk_image"`）
