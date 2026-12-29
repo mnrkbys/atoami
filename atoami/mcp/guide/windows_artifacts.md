@@ -42,6 +42,7 @@
 
 - `usn_journal`: ファイルの作成・名前の変更・削除の記録。`update_reasons`に理由が`|`区切りで入る（`FileCreate`・`RenameOldName`・`RenameNewName`・`FileDelete`等）。名前の変更は`RenameOldName`と`RenameNewName`の2行で、前後の名前が分かる。消えたファイルの名前もここに残る
 - `lnk_access`・`jumplist_access`: ショートカットと利用履歴の参照先。`source_file`の場所とプロファイルで、どの利用者の領域かが分かる。`Recent`以外のLNKは開いた根拠にならない
+- `scheduled_tasks`・`defender_log_entries`・`powershell_history`: タスクの定義・Defenderのログ・PowerShellの入力。`powershell_history`は実行の時刻を持たず、時差の無い時刻は`timestamp`にならない
 - `shellbag_access`: ユーザーが開いたフォルダ。`recycle_bin_entries`: ごみ箱へ移したファイルの元のパスと時刻。中身（`$R…`）の取り出し方は`topic="disk_image"`の2節
 - `mft_entries`: ファイルのメタ情報と、削除済みのエントリ。`file_timeline`はMFTの時刻ごとの行で非常に多い。必ず時刻の範囲と`fields`で絞る
 - 圧縮ファイル・別のユーザーの文書・共有フォルダへの操作は、収集と持ち出しの手がかりになる。中身が消えていても、名前と時刻は上の行に残る

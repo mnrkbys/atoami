@@ -25,6 +25,9 @@ PROFILES = ROOT / "config" / "extract_profiles"
 
 #: The tool each runner drives. "In-house" is a parser of this repository.
 RUNNER_TOOLS = {
+    "ScheduledTasksRunner": "Juntei",
+    "DefenderLogsRunner": "Juntei",
+    "PowerShellHistoryRunner": "Juntei",
     "AmcacheParserChildTableRunner": "AmcacheParser (EZ Tools)",
     "AmcacheParserRunner": "AmcacheParser (EZ Tools)",
     "BodyfileTimelineRunner": "In-house",
@@ -66,6 +69,9 @@ RUNNER_ROWS = {
     "EvtxDumpRunner": ("evtx_dump", "Event logs: every event record"),
     "EvtxLogCoverageRunner": ("Event log coverage (in-house, with evtx_dump)", "Event logs: what each file holds"),
     "RECmdRunner": ("RECmd", "Registry hives, through RECmd batches and plugins"),
+    "ScheduledTasksRunner": ("Juntei", "Scheduled task definitions, Microsoft Defender logs and PSReadLine history"),
+    "DefenderLogsRunner": ("Juntei", "Scheduled task definitions, Microsoft Defender logs and PSReadLine history"),
+    "PowerShellHistoryRunner": ("Juntei", "Scheduled task definitions, Microsoft Defender logs and PSReadLine history"),
     "ShellBagRunner": ("ShellBags", "ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items"),
     "SccaPrefetchRunner": ("Prefetch", "Prefetch files, including the compressed files of Windows 10 and 11"),
     "RecentFileCacheRunner": ("RecentFileCache", "RecentFileCache.bcf of Windows 7"),
@@ -132,6 +138,9 @@ READS = {
     "srum_other_records": "SRUM: tables of providers that have no capability of their own",
     "ccm_recently_used_apps": "CCM_RecentlyUsedApps instances of the WMI repository (SCCM client)",
     "wmi_subscriptions": "WMI permanent event subscriptions: filters, consumers and bindings",
+    "scheduled_tasks": "Scheduled task definition files (XML and `.job`)",
+    "defender_log_entries": "Microsoft Defender MPLog and MPDetection: the kinds of entry Juntei knows, not every line",
+    "powershell_history": "PSReadLine history files; a command carries no execution time",
     "lnk_access": "Shortcut (.lnk) files: target, times, volume and machine identifiers",
     "jumplist_access": "Jump Lists: automatic and custom destinations, DestList entries",
     "recycle_bin_entries": "Recycle Bin $I files and INFO2: original path, size, deletion time",
@@ -181,8 +190,8 @@ GROUPS = (
         "NTFS metadata",
         ("mft_entries", "file_timeline", "usn_journal", "logfile_records", "logfile_transactions", "ntfs_security_", "volume_info"),
     ),
-    ("execution", "Execution traces", ("prefetch_execution", "amcache_", "recentfilecache_entries", "srum_", "ccm_recently_used_apps")),
-    ("activity", "User activity, WMI and server logs", ("lnk_access", "jumplist_access", "recycle_bin_entries", "wmi_subscriptions", "ual_")),
+    ("execution", "Execution traces", ("prefetch_execution", "amcache_", "recentfilecache_entries", "srum_", "ccm_recently_used_apps", "scheduled_tasks", "powershell_history")),
+    ("activity", "User activity, WMI and server logs", ("lnk_access", "jumplist_access", "recycle_bin_entries", "wmi_subscriptions", "ual_", "defender_log_entries")),
     ("browser", "Browsers", ("chromium_", "firefox_", "ie_")),
     ("memory", "Memory", ("vol_", "mpfs_", "binary_strings")),
 )

@@ -20,6 +20,9 @@ class ArtifactType(StrEnum):
     WMI_REPOSITORY_DIR = "wmi_repository_dir"  # CIMリポジトリ一式（3.1.4節）
     RECYCLE_BIN_DIR = "recycle_bin_dir"  # ごみ箱の$I・INFO2（3.1.6節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
+    SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
+    DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
+    POWERSHELL_HISTORY_DIR = "powershell_history_dir"  # PSReadLineの履歴（3.1.15節）
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
     FILE_COLLECTION = "file_collection"  # Runnerを持たない任意ファイル群（参照専用。6章・docs/mcp/06-evidence-access.md）
@@ -349,6 +352,9 @@ class Capability(StrEnum):
     JUMPLIST_ACCESS = "jumplist_access"
     SHELLBAG_ACCESS = "shellbag_access"  # NTUSER.DAT / UsrClass.dat の BagMRU（1値1行）
     RECYCLE_BIN_ENTRIES = "recycle_bin_entries"  # ごみ箱の$I・INFO2（1削除1行）
+    SCHEDULED_TASKS = "scheduled_tasks"  # タスクの定義ファイル（10.13節）
+    DEFENDER_LOG_ENTRIES = "defender_log_entries"  # MPLog・MPDetectionの記録（10.13節）
+    POWERSHELL_HISTORY = "powershell_history"  # PSReadLineの履歴（10.13節）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

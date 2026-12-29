@@ -80,6 +80,7 @@ tools:
   amcache_parser: C:/Tools/AmcacheParser/AmcacheParser.exe
   lecmd: C:/Tools/LECmd/LECmd.exe
   jlecmd: C:/Tools/JLECmd/JLECmd.exe
+  juntei: C:/Tools/juntei/juntei.exe
   mftecmd: C:/Tools/MFTECmd/MFTECmd.exe
   pstrings: C:/Tools/pstrings/2026.11.1/pstrings.exe
   memprocfs: C:/Tools/MemProcFS/venv/Scripts/python.exe
@@ -469,6 +470,25 @@ capabilities:
     runners:
       # yarp・libfwsiでハイブをインプロセスで読む。外部ツールを起動しない（ADR-0067）
       - class: atoami.runners.registry.shellbags.ShellBagRunner
+        os: [windows]
+        enabled: true
+
+  scheduled_tasks:
+    artifact_types: [scheduled_tasks_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.ScheduledTasksRunner
+        os: [windows]
+        enabled: true
+  defender_log_entries:
+    artifact_types: [defender_log_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.DefenderLogsRunner
+        os: [windows]
+        enabled: true
+  powershell_history:
+    artifact_types: [powershell_history_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.PowerShellHistoryRunner
         os: [windows]
         enabled: true
 
@@ -1094,6 +1114,9 @@ capability_tags:
   jumplist_access: [user_activity]
   shellbag_access: [user_activity, file_access]
   recycle_bin_entries: [user_activity, file_access]
+  scheduled_tasks: [persistence]
+  defender_log_entries: [detection]
+  powershell_history: [execution, user_activity]
   amcache_file_entries: [execution, software_inventory]
   amcache_driver_binaries: [execution, software_inventory]
   amcache_device_containers: [system_info]

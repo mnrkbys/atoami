@@ -713,6 +713,27 @@ capabilities:
         os: [windows]
         enabled: true
 
+  scheduled_tasks:
+    artifact_types: [scheduled_tasks_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.ScheduledTasksRunner
+        os: [windows]
+        enabled: true
+
+  defender_log_entries:
+    artifact_types: [defender_log_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.DefenderLogsRunner
+        os: [windows]
+        enabled: true
+
+  powershell_history:
+    artifact_types: [powershell_history_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.PowerShellHistoryRunner
+        os: [windows]
+        enabled: true
+
   recentfilecache_entries:
     artifact_types: [recentfilecache_dir]
     runners:
