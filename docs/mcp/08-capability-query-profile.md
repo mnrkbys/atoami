@@ -378,6 +378,8 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `lnk_access` | `target_modified` | ショートカットのターゲットのファイルの更新時刻（LNKに記録された値） |
 | `lnk_access` | `target_accessed` | ショートカットのターゲットのファイルのアクセス時刻（LNKに記録された値） |
 | `lnk_access` | `tracker_created_on` | TrackerDataBaseBlockが記録するショートカットの生成時刻 |
+| `scheduled_tasks` | `registration_date` | タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ） |
+| `scheduled_tasks` | `last_run_time` | .jobに記録された最後の実行時刻（時差のあるものだけ） |
 | `jumplist_access` | `target_created` | ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_modified` | ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_accessed` | ジャンプリストの項目のターゲットのファイルのアクセス時刻（項目のLNKに記録された値） |
