@@ -37,7 +37,7 @@ from atoami.core.integrity import (
     tree_sha256,
 )
 from atoami.core.manifest_lock import manifest_lock
-from atoami.extract.collection import check_collection
+from atoami.extract.collection import check_collection, list_files
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
 
 if TYPE_CHECKING:
@@ -1175,6 +1175,8 @@ def verify_artifact_integrity(artifact: ArtifactEntry, case_dir: Path, host_id: 
         return verify_image_integrity(artifact, case_dir, host_id, reuse=reuse, warn_link=warn_link).verification
     now = datetime.now(UTC)
     if read_checked(resolved_path, resolved_path.is_dir):
+        if artifact.type is ArtifactType.COLLECTION_DIR:
+            list_files(resolved_path)  # the hash walk follows links to files, so an unsafe entry is refused before anything is read
         table = load_trusted_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, frozenset({"tree"}))
         log = _ReuseLog(table, enabled=reuse)
         entries = scan_tree(resolved_path, reuse=log.lookup, stamped=True)

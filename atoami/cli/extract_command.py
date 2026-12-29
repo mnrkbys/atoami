@@ -126,18 +126,32 @@ def _open_source(source: ArtifactEntry, path: Path, *, covered: Collection[Path]
     return CollectionSource(path, check_collection(path))
 
 
-def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource, existing_manifest: ExtractManifest | None) -> None:
-    """Refuse a changed layout, record it, and word the warnings for a folder that holds only what was collected (15.13)."""
+def _refuse_changed_layout(source: ArtifactEntry, case_dir: Path, root: Path) -> None:
+    """Refuse a layout other than the one the extraction under ``root`` was made with, before anything is planned or recovered (15.13).
+
+    An interrupted publication keeps the earlier record in a backup beside ``root``, so those are looked at too. A record
+    that cannot be read says nothing here; the run itself refuses it, or rebuilds it with ``--force``.
+    """
+    if source.type is not ArtifactType.COLLECTION_DIR:
+        return
+    layout = check_collection(require_artifact_present(source, case_dir))
+    current = CollectionLayoutRecord(name=layout.name, fingerprint=layout.fingerprint)
+    for directory in (root, *PublicationPaths.leftovers(root, "backup")):
+        with contextlib.suppress(ExtractError):
+            manifest = load_manifest_or_none(directory / MANIFEST_FILENAME)
+            if manifest is not None and manifest.collection is not None and manifest.collection.layout != current:
+                msg = (
+                    "E_EXTRACT_LAYOUT_CHANGED: the collection layout differs from the one the extraction was made with; "
+                    "delete the collection_dir with delete-artifact --confirm, add it again and extract"
+                )
+                raise ValueError(msg)
+
+
+def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource) -> None:
+    """Record the layout, and word the warnings for a folder that holds only what was collected (15.13)."""
     if not isinstance(image, CollectionSource):
         return
     layout = CollectionLayoutRecord(name=image.layout.name, fingerprint=image.layout.fingerprint)
-    recorded = None if existing_manifest is None else existing_manifest.collection
-    if recorded is not None and recorded.layout != layout:
-        msg = (
-            "E_EXTRACT_LAYOUT_CHANGED: the collection layout differs from the one the extraction was made with; "
-            "delete the collection_dir with delete-artifact --confirm, add it again and extract"
-        )
-        raise ValueError(msg)
     plan.collection = CollectionRecord(layout=layout, hostname=image.hostname)
     plan.warnings.extend(f"{W_COLLECTION_INCOMPLETE}: {name}: {reason}" for name, reason in image.incomplete)
     plan.warnings.extend(f"{W_COLLECTOR_HASH_MISMATCH}: {name} differs from the seal of the records" for name in image.broken_seal)
@@ -201,7 +215,7 @@ def _build_requested_plan(  # noqa: PLR0913 -- one parameter per input the two p
             adhoc_by_partition=request.recorded_adhoc_outputs(existing_manifest),
             tools_config=tools_config,
         )
-    _adapt_to_collection(plan, image, existing_manifest)
+    _adapt_to_collection(plan, image)
     return plan
 
 
@@ -366,6 +380,7 @@ def preview_extraction(args: argparse.Namespace) -> dict[str, object]:
     # A preview does not hash the whole image (ADR-0247); it says what the records allow (ADR-0249) and the real extraction verifies.
     image_path = require_artifact_present(source, case_dir)
     paths = PublicationPaths.for_operation(extracted_root(case_dir, request.host_id, request.artifact_id), "preview")
+    _refuse_changed_layout(source, case_dir, paths.root)
     existing_manifest = _existing_extract_manifest(paths.root, force=request.force)
     with _open_source(source, image_path, covered=None) as image:
         plan = _build_requested_plan(
@@ -406,6 +421,10 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
 ) -> int:
     case_dir = args.cases_dir / args.case_id
     manifest_path = case_dir / "case.yaml"
+    before = load_case_manifest(manifest_path, base_dir=args.cases_dir, verify_hashes=False)
+    _refuse_changed_layout(
+        find_artifact(find_host(before, args.host_id), args.artifact_id), case_dir, extracted_root(case_dir, args.host_id, args.artifact_id)
+    )
     recover_interrupted_publication(
         case_dir=case_dir,
         manifest_path=manifest_path,

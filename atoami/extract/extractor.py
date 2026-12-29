@@ -256,22 +256,26 @@ def _apply_profile(
     volume_ref = planned.volume
     planned.profile = select_profile(profiles, image, volume_ref, host_os=host_os, requested_name=profile_name)
     if planned.profile is not None:
-        if not getattr(image, "collected", False):  # duck-typed readers, as the tests use, are images
-            return planned.profile.targets
-        # A generated target reads the filesystem itself, which a collection folder does not have.
-        planned.warnings.extend(
-            f"{W_NOT_COLLECTED}: {volume_ref.partition_key} {target.artifact_type.value} reads the filesystem itself"
-            for target in planned.profile.targets
-            if target.is_generated
-        )
-        return [target for target in planned.profile.targets if not target.is_generated]
+        return _without_generated(image, planned, planned.profile.targets)
     planned.warnings.append(f"{W_NO_MATCHING_PROFILE}: {volume_ref.partition_key}")
     fallback = select_unmatched_target(profiles, volume_ref, host_os=host_os)
     if fallback is None:
         return []
     planned.profile, target = fallback
     planned.unmatched = True
-    return [target]
+    return _without_generated(image, planned, [target])
+
+
+def _without_generated(image: ImageSource, planned: PlannedVolume, targets: list[ExtractTarget]) -> list[ExtractTarget]:
+    """``targets``, without the generated ones on a collection folder: they read the filesystem itself, which it does not have (15.13)."""
+    if not getattr(image, "collected", False):  # duck-typed readers, as the tests use, are images
+        return targets
+    planned.warnings.extend(
+        f"{W_NOT_COLLECTED}: {planned.volume.partition_key} {target.artifact_type.value} reads the filesystem itself"
+        for target in targets
+        if target.is_generated
+    )
+    return [target for target in targets if not target.is_generated]
 
 
 def build_adhoc_plan(  # noqa: PLR0913 -- the patterns, their per-volume override, and the recorded output the names are checked against

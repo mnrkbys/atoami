@@ -104,8 +104,8 @@ class ExtractTarget(BaseModel):
 
     @model_validator(mode="after")
     def _check_type(self) -> ExtractTarget:
-        if self.artifact_type is ArtifactType.DERIVED_FILES:
-            # Only the dump job registers it, from a memory_dir (docs/design/03-data-model.md 3.1.10).
+        if self.artifact_type in (ArtifactType.DERIVED_FILES, ArtifactType.COLLECTION_DIR):
+            # Only the dump job registers derived_files (docs/design/03-data-model.md 3.1.10), and only add-artifact a collection_dir (15.13).
             msg = f"E_EXTRACT_PROFILE_INVALID: target {self.artifact_type} cannot be extracted from a disk image"
             raise ValueError(msg)
         # The generate target and the type it makes go together (docs/design/15.4「未確保領域の文字列」).

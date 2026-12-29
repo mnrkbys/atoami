@@ -257,6 +257,9 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 | `E_IMAGE_OPEN_FAILED`                    | `start_extraction`の`dry_run`で、ディスクイメージを開けない（壊れている、読めない、形式が名前と合わない等） |
 | `E_IMAGE_UNSUPPORTED_CONTAINER`          | `start_extraction`の`dry_run`で、ディスクイメージのコンテナ形式に対応していない |
 | `E_EXTRACT_PROFILE_INVALID`              | `start_extraction`の`dry_run`で、抽出プロファイルを使えない（未知の`profile`、定義の不備） |
+| `E_COLLECTION_LAYOUT_UNKNOWN`            | `start_extraction`の`dry_run`で、収集フォルダーが1つの収集レイアウトに合わないか、記録を読めない |
+| `E_COLLECTION_UNSAFE_ENTRY`              | `start_extraction`の`dry_run`で、収集フォルダーにリンク・特殊ファイル・大文字小文字だけが違う名前がある |
+| `E_EXTRACT_LAYOUT_CHANGED`               | `start_extraction`の`dry_run`で、収集レイアウトの指紋が抽出の記録と違う                   |
 | `E_EXTRACT_IO_FAILED`                    | `start_extraction`の`dry_run`で、計画中のI/Oに失敗した（イメージの中身か以前の抽出の記録`extract_manifest.json`を読めない、ケースディレクトリで出力の名前を確かめる準備ができない） |
 
 `E_OPERATION_NOT_CURRENT`は、`details`に現在の実行の`current_operation_id`（保持者が無い場合は`null`）を

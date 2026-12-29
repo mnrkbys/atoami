@@ -113,6 +113,9 @@ ERROR_CODES: frozenset[str] = frozenset(
         "E_SECRETS_FILE_INVALID",
         "E_IMAGE_OPEN_FAILED",
         "E_IMAGE_UNSUPPORTED_CONTAINER",
+        "E_COLLECTION_LAYOUT_UNKNOWN",
+        "E_COLLECTION_UNSAFE_ENTRY",
+        "E_EXTRACT_LAYOUT_CHANGED",
         "E_EXTRACT_PROFILE_INVALID",
         "E_EXTRACT_IO_FAILED",
         # Resources

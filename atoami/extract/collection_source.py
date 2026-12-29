@@ -92,6 +92,7 @@ class CollectionSource(ImageSource):
         files = list_files(folder)
         self.incomplete.extend(_unmet_records(records, set(files)))
         self.broken_seal = list(_broken_seal(folder, set(files)))
+        taken: dict[tuple[str, str, str], list[tuple[str, CollectedFile]]] = {}
         for relative in files:
             top, _, rest = relative.partition("/")
             if not rest:
@@ -105,9 +106,14 @@ class CollectionSource(ImageSource):
                 self.incomplete.append((relative, "no record gives its original path"))
             elif record.method in _NOT_CONTENT:
                 self.incomplete.append((relative, f"holds a record of the file, not its content ({record.method})"))
+            elif record.volume.casefold() != top.casefold():
+                self.incomplete.append((relative, f"its record names another volume ({record.volume})"))
             else:
-                key = letters.setdefault(top, f"drive-{top.lower()}")
-                self._add(key, folder / relative, record, mapped)
+                key = f"drive-{top.lower()}"
+                taken.setdefault((key, record.path.casefold(), (record.stream or "").casefold()), []).append((relative, record))
+                letters.setdefault(top, key)
+        for key, relative, record in self._without_collisions(taken):
+            self._add(key, folder / relative, record, mapped)
         self._volumes = [
             VolumeRef(partition_key=key, index=index, fs_type=layout.fs_type, mount_hint=f"{letter.upper()}:")
             for index, (letter, key) in enumerate(sorted(letters.items()))
@@ -116,10 +122,21 @@ class CollectionSource(ImageSource):
         for key, original, host in mapped:
             self._filesystems[key].map_file(original, str(host))
 
+    def _without_collisions(self, taken: dict[tuple[str, str, str], list[tuple[str, CollectedFile]]]) -> Iterator[tuple[str, str, CollectedFile]]:
+        """``(volume, output file, record)`` of the files whose original path is theirs alone; the rest go to ``incomplete``."""
+        #: The folders the records put files in; a file of the same name cannot be presented beside them.
+        folders = {(key, "/".join(parts[:end])) for key, path, _ in taken for parts in [path.split("/")] for end in range(1, len(parts))}
+        for (key, path, _), outputs in taken.items():
+            if len(outputs) > 1 or (key, path) in folders:
+                self.incomplete.extend((relative, "its original path collides with another record's") for relative, _record in outputs)
+            else:
+                yield key, *outputs[0]
+
     def _add(self, key: str, host: Path, record: CollectedFile, mapped: list[tuple[str, str, Path]]) -> None:
         folded = (key, record.path.casefold())
+        stream = (record.stream or "").casefold()
         if record.sha256:
-            self._recorded[(*folded, record.stream)] = record.sha256.lower()
+            self._recorded[(*folded, stream)] = record.sha256.lower()
         if folded not in self._content and folded not in self._streams:
             mapped.append((key, record.path, host))
         if record.stream:
@@ -129,11 +146,15 @@ class CollectionSource(ImageSource):
         if record.inode is not None:
             self._inodes[folded] = record.inode
 
-    def hash_mismatch(self, volume_key: str, path: str, stream: str | None) -> bool:
-        """Whether the file read for ``path`` differs from the hash the collector recorded; a file without one does not."""
+    def hash_mismatch(self, volume_key: str, source_path: str, stream: str | None) -> bool:
+        """Whether the file read for ``source_path`` (``<path>:<stream>`` for a named stream) differs from the hash the collector recorded.
+
+        A file without a recorded hash does not.
+        """
+        path = source_path.removesuffix(f":{stream}") if stream else source_path
         folded = (volume_key, path.strip("/").casefold())
-        recorded = self._recorded.get((*folded, stream))
-        host = self._content.get(folded) if stream is None else self._streams.get(folded, {}).get(stream)
+        recorded = self._recorded.get((*folded, (stream or "").casefold()))
+        host = self._host(VolumeRef(partition_key=volume_key, index=0, fs_type="", mount_hint=""), path, stream)
         return recorded is not None and host is not None and _sha256(host) != recorded
 
     def close(self) -> None:

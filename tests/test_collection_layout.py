@@ -5,14 +5,19 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 import yaml
 
 from atoami.cli import main
-from atoami.extract.collection import detect_layout, list_files, load_layouts, read_records
+from atoami.core.case import ArtifactEntry, verify_artifact_integrity
+from atoami.extract.collection import check_collection, detect_layout, list_files, load_layouts, read_records
 from atoami.extract.collection_source import CollectionSource
+from atoami.extract.profile import ExtractTarget
+from atoami.extract.request import ADHOC_FORBIDDEN_TYPES
+from atoami.vocabulary import ArtifactType
 
 LAYOUTS = load_layouts(Path(__file__).resolve().parents[1] / "config" / "collection_layouts")
 
@@ -120,6 +125,13 @@ def test_a_collection_is_extracted_with_the_image_profiles(tmp_path: Path, capsy
     assert any(warning.startswith("W_EXTRACT_NOT_COLLECTED") for warning in warnings)
     assert not any(warning.startswith("W_EXTRACT_TARGET_MISSING") for warning in warnings)
 
+    manifest["collection"]["layout"]["fingerprint"] = "another"
+    (root / "extract_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for extra in ([], ["--dry-run"], ["--force", "--confirm"]):
+        capsys.readouterr()
+        assert main(["extract", *case, *host, "--artifact-id", "collection_dir-001", "--profile", "windows-default", *extra]) != 0
+        assert "E_EXTRACT_LAYOUT_CHANGED" in capsys.readouterr().err
+
 
 def test_a_file_that_differs_from_the_record_and_a_broken_seal_are_seen(tmp_path: Path) -> None:
     folder = _collection(tmp_path)
@@ -130,3 +142,57 @@ def test_a_file_that_differs_from_the_record_and_a_broken_seal_are_seen(tmp_path
 
     assert source.hash_mismatch("drive-c", "/DIR/a%4.evtx", None)
     assert source.broken_seal == ["Kumade/Manifest.jsonl"]
+
+
+def test_extraction_verification_refuses_a_link_before_reading(tmp_path: Path) -> None:
+    folder = _collection(tmp_path)
+    (tmp_path / "outside").write_text("secret", encoding="utf-8")
+    (folder / "C" / "link").symlink_to(tmp_path / "outside")
+    entry = ArtifactEntry(
+        artifact_id="collection_dir-001", type=ArtifactType.COLLECTION_DIR, path=str(folder), sha256="0" * 64, registered_at=datetime.now(UTC)
+    )
+
+    with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
+        verify_artifact_integrity(entry, tmp_path, "host-1")
+
+
+@pytest.mark.parametrize(
+    ("second", "left_out", "reason"),
+    [
+        ({"SourceId": "C", "RelativePath": "Dir\\A%4.evtx"}, "C/second", "collides"),
+        ({"SourceId": "C", "RelativePath": "dir\\a%4.evtx\\below"}, "C/a%254.evtx", "collides"),
+        ({"SourceId": "D", "RelativePath": "other"}, "C/second", "another volume"),
+    ],
+)
+def test_records_that_do_not_fit_are_left_out(tmp_path: Path, second: dict[str, str], left_out: str, reason: str) -> None:
+    folder = _collection(tmp_path)
+    records = folder / "Kumade"
+    plan = json.loads((records / "Plan.json").read_text(encoding="utf-8"))
+    plan["Files"].append({"Id": "2", "Stream": None, **second})
+    (records / "Plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    row = json.loads((records / "Manifest.jsonl").read_text(encoding="utf-8"))
+    other = {**row, "ObservationId": "2", "RelativeOutputPath": "C/second"}
+    (records / "Manifest.jsonl").write_text(f"{json.dumps(row)}\n{json.dumps(other)}\n", encoding="utf-8")
+    (folder / "C" / "second").write_bytes(b"x")
+
+    with CollectionSource(folder, check_collection(folder)) as source:
+        assert any(name == left_out and reason in why for name, why in source.incomplete)
+
+
+def test_a_named_stream_is_compared_with_its_recorded_hash(tmp_path: Path) -> None:
+    folder = _collection(tmp_path)
+    records = folder / "Kumade"
+    plan = json.loads((records / "Plan.json").read_text(encoding="utf-8"))
+    plan["Files"][0]["Stream"] = "Zone.Identifier"
+    (records / "Plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    row = json.loads((records / "Manifest.jsonl").read_text(encoding="utf-8"))
+    (records / "Manifest.jsonl").write_text(json.dumps({**row, "SHA-256": "0" * 64}) + "\n", encoding="utf-8")
+
+    with CollectionSource(folder, check_collection(folder)) as source:
+        assert source.hash_mismatch("drive-c", "/DIR/a%4.evtx:zone.identifier", "zone.identifier")
+
+
+def test_collection_dir_is_not_an_extraction_type() -> None:
+    assert ArtifactType.COLLECTION_DIR in ADHOC_FORBIDDEN_TYPES
+    with pytest.raises(ValueError, match="E_EXTRACT_PROFILE_INVALID"):
+        ExtractTarget(artifact_type=ArtifactType.COLLECTION_DIR, paths=["/a"])

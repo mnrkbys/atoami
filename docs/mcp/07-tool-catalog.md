@@ -1780,7 +1780,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 > `paths` を指定して個別に取り出す。処理は非同期で `operation_id` を返す。
 > `paths` で取り出したファイルは、`get_operation_status` の結果でこの操作の `operations[]` の要素が `completed` になった後、その要素の `derived_artifact_ids` が示すアーティファクト（`file_collection`）に入る。それを `artifact_id` として `list_evidence_files` / `read_evidence_file` に渡す。
 > プロファイルで抽出したアーティファクトはファイルを一覧せず、`start_analysis` で解析した後に `query_records` で読む。
-> 抽出済みでないファイルは証拠参照ツールから読めないため、`E_EVIDENCE_NOT_MATERIALIZED` を受けた場合は本ツールを使う。
+> 抽出済みでないファイルは証拠参照ツールから読めないため、`E_EVIDENCE_NOT_MATERIALIZED` を受けた場合は本ツールを使う（`collection_dir` のファイルは、抽出しなくても `list_evidence_files` / `read_evidence_file` で元のフォルダーを読める）。
 > 抽出（`dry_run` を除く）は、解析・検証・削除と同じくケースのロックを取り、同じケースで同時に動く操作は1つだけである。
 > 先にロックを取った操作が動いている間に投げた操作は `E_STATE_CONFLICT_RUNNING` で拒否される（呼び出しの順は関係しない）。
 > 複数のホストや複数回の抽出は、前の操作を `get_operation_status` で待ち、`state` が終端で `is_current` が `false` になってから1つずつ投げる。
