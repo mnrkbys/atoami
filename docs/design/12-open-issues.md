@@ -148,7 +148,7 @@
     | WMIのイベント購読 | `wmi_subscriptions` |
     | タスク | TaskCache（レジストリ）とイベントログ。定義のXML（コマンド、引数、トリガー）は読まない（10.13節のJunteiで読む予定） |
     | PowerShellのプロファイル | 無い。`file_collection`に取り出す |
-    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | 無い。`file_collection`に取り出す（アドインのレジストリの登録の一部は行になる。マクロの解析は別の作業） |
+    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | 無い。`file_collection`に取り出す（アドインの登録と起動・マクロの設定は`registry_entries`の行になる。マクロの解析は別の作業） |
     | BITSのジョブ（`qmgr.db`） | `bits_jobs`（10.15節）。先頭が上書きされたジョブは読める項目だけになる |
     | Windows Terminalの`settings.json` | 無い。`file_collection`に取り出す |
     | グループポリシーのスクリプトのファイル | 無い。`file_collection`に取り出す（レジストリの登録は行になる） |
