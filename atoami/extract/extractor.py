@@ -255,7 +255,7 @@ def _apply_profile(
     volume_ref = planned.volume
     planned.profile = select_profile(profiles, image, volume_ref, host_os=host_os, requested_name=profile_name)
     if planned.profile is not None:
-        if not image.collected:
+        if not getattr(image, "collected", False):  # duck-typed readers, as the tests use, are images
             return planned.profile.targets
         # A generated target reads the filesystem itself, which a collection folder does not have.
         planned.warnings.extend(
