@@ -320,3 +320,20 @@ def test_a_run_where_every_shortcut_failed_says_why(tmp_path: Path, monkeypatch:
     assert message.endswith(
         "(LECmd errors: reason=File (<file>) has an invalid signature! Is it a valid LNK file? count=1 first=a.lnk)",
     )
+
+
+def test_lecmd_keeps_where_else_a_shortcut_names_its_target_and_what_is_wrong_with_it(tmp_path: Path) -> None:
+    """A shortcut with neither LinkInfo nor shell items has no local_path and no target_id_path (ADR-0291)."""
+    values = {
+        "EnvironmentVariables": r"%SystemRoot%\System32\cmd.exe",
+        "IconLocation": r"C:\Windows\System32\imageres.dll",
+        "ShowWindow": "SwShowminnoactive",
+        "Anomalies": "Arguments are 692 characters long | Arguments contain 600 consecutive whitespace characters",
+    }
+    plain = {key: value for key, value in lecmd_row().items() if key not in values}
+
+    records = list(LECmdRunner().build_lnk_access_records([plain | values, plain], _context(tmp_path)))
+
+    columns = ("environment_variables", "icon_location", "show_window", "anomalies")
+    assert [records[0][column] for column in columns] == list(values.values())
+    assert [records[1][column] for column in columns] == [None, None, None, None]

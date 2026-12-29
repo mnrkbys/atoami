@@ -39,6 +39,7 @@ EZ Toolsは2026.10から、失敗したときに終了コード1を返す。失�
 - 終了コード1で出力がある場合は、タスクを`completed`とし、`W_EZTOOLS_INCOMPLETE`を記録する。ツール自身が「読めなかったものがある」と判断したことの記録である。何を読めなかったかは各Runnerのwarning（`W_LECMD_ERROR`・`W_JLECMD_ERROR`・`W_RECMD_HIVE_SKIPPED`）が示す（14章「warning code定義（EZ Toolsの終了コード）」）
 - 出力を書いている途中で書けなくなり、途中までの出力を残して1で終わった場合も、この規則では部分的な成功になる。出力の形からは切れ目を判定できない（本章「外部ツールの出力と空き容量」）。容量不足はWorkerの空きの確認が失敗にする
 - 1つのファイルを受け取るツール（MFTECmd・AmcacheParser）のRunnerは、0以外をすべて`E_TOOL_EXEC_FAILED`とする。1はその入力を読めなかったか、出力を書けなかったことであり、部分的な結果は無い
+- JLECmdRunnerは`--withDir`を付けた2回目の起動をする。2回目の失敗は`W_JLECMD_ERROR`のwarningで、タスクは1回目の結果で決まる（10章「jumplist_access」、ADR-0291）
 - ツールは標準出力の写しを`<日時>_<Tool>_<版>_ConsoleLog.txt`として出力先のディレクトリ（`raw/`の下）にも書く（既定で有効な`--co`）。Runnerはこれを読まない。各Runnerが読む出力のファイル名の型には当たらず、`raw/`の他の出力と同じく残る。`W_EZTOOLS_INCOMPLETE`はこのファイルを示す
 
 ### evtx_dumpの終了コード

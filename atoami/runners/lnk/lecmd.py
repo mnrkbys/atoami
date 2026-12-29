@@ -45,7 +45,8 @@ class LECmdRunner(ChildTableRunner):
     tool_version_args = ("--version",)
     supported_artifact_types = (ArtifactType.LNK_DIR,)
     merge_operation = "lecmd merge"
-    runner_version = 4
+    #: 5: ``environment_variables``, ``icon_location``, ``show_window`` and ``anomalies`` as LECmd writes them (ADR-0291).
+    runner_version = 5
 
     @staticmethod
     def _resolve_generated_json(raw_dir: Path, existing_json_paths: set[Path]) -> Path:
@@ -168,6 +169,12 @@ class LECmdRunner(ChildTableRunner):
             "target_mft_entry": parse_hex_int(source.get("TargetMFTEntryNumber")),
             "target_mft_sequence": parse_hex_int(source.get("TargetMFTSequenceNumber")),
             "drive_type": source.get("DriveType") or None,
+            # A shortcut with neither LinkInfo nor shell items names its target only here or in ``relative_path``, and what
+            # LECmd found wrong with the file is only in ``Anomalies`` (ADR-0291).
+            "environment_variables": source.get("EnvironmentVariables") or None,
+            "icon_location": source.get("IconLocation") or None,
+            "show_window": source.get("ShowWindow") or None,
+            "anomalies": source.get("Anomalies") or None,
             "source_file": str(source_file),
             "details": json.dumps(details_dict, ensure_ascii=False, separators=(",", ":")),
             "timestamps": [(action, ts, time_kind) for action, ts, time_kind in timestamps if ts is not None],

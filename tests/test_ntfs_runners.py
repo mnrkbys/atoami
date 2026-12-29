@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import struct
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -143,10 +144,10 @@ def resolve(
     )
 
 
-def run_mftecmd_runner(runner, context: RunContext, artifact_dir: Path, rows: list[dict], output_name: str) -> Path:
+def run_mftecmd_runner(runner, context: RunContext, artifact_dir: Path, rows: list[dict], output_name: str, stdout: str = "") -> Path:
     """Run a MFTECmd-backed runner with the tool replaced by a fixture writer."""
 
-    def fake_run_tool(command, *, tool_name):  # noqa: ANN001, ANN202, ARG001
+    def fake_run_tool(command, **_options):  # noqa: ANN001, ANN003, ANN202
         assert "--mp" not in command
         assert command[command.index("--dt") + 1] == "yyyy-MM-dd HH':'mm':'ss.fffffffK"
         assert "--at" in command
@@ -154,6 +155,7 @@ def run_mftecmd_runner(runner, context: RunContext, artifact_dir: Path, rows: li
         # The tool prints the full path of the file it was given; the fixture rows carry a stand-in for it.
         given = command[command.index("-f") + 1]
         write_jsonl(json_dir / output_name, [{**row, "SourceFile": given} if row.get("SourceFile") == MFT_SOURCE_FILE else row for row in rows])
+        return subprocess.CompletedProcess(command, 0, stdout.replace("<mft>", given), "")
 
     with (
         patch.object(mftecmd_module, "run_tool", side_effect=fake_run_tool),
@@ -289,6 +291,25 @@ class TestMftEntries:
         records = {record["mft_entry"]: record["extension"] for record in read_records(db_path)}
         assert records == {100: "txt", 101: "vscdb-journal", 102: None, 103: None, 104: "txt"}
 
+    def test_what_mftecmd_could_not_parse_is_kept_and_counted(self, tmp_path):
+        """ParseErrors stays with its row; the counts MFTECmd only prints become warnings (ADR-0291)."""
+        artifact = ntfs_artifact(tmp_path, "$MFT")
+        context = make_context(tmp_path, "mft_entries")
+        stdout = (
+            "<mft>: FILE records found: 4,087 (Free records: 8) File size: 4MB\n"
+            "<mft>: 1,203 FILE record(s) have damaged attributes; the rest of each record was used. See the ParseErrors column\n"
+            "<mft>: 2 problem(s) with the MFT were found and skipped. Use --debug to see them\n"
+            "  <mft>: 9 FILE record(s) have damaged attributes; the rest of each record was used.\n"
+            "/elsewhere/$MFT: 7 FILE record(s) have damaged attributes; the rest of each record was used.\n"
+        )
+        row = mft_row(ParseErrors="Unknown attribute type 0x12345 at 0x38; skipped")
+
+        db_path = run_mftecmd_runner(MFTECmdRunner(), context, artifact, [row], MFT_OUTPUT_NAME, stdout)
+
+        assert json.loads(read_records(db_path)[0]["details"])["ParseErrors"] == "Unknown attribute type 0x12345 at 0x38; skipped"
+        prefix = f"W_MFTECMD_RECORD_PROBLEM: capability=mft_entries source={MFTECmdRunner().source_name}"
+        assert context.warnings == [f"{prefix} reason=damaged_attributes count=1203", f"{prefix} reason=skipped the MFT count=2"]
+
     def test_deleted_entry_is_flagged(self, tmp_path):
         artifact = tmp_path / "ntfs"
         artifact.mkdir()
@@ -378,9 +399,10 @@ class TestMftEntries:
         )
         seen: list[list[str]] = []
 
-        def fake_run_tool(command, *, tool_name):  # noqa: ANN001, ANN202, ARG001
+        def fake_run_tool(command, **_options):  # noqa: ANN001, ANN003, ANN202
             seen.append(command)
             write_jsonl(Path(command[command.index("--json") + 1]) / MFT_OUTPUT_NAME, [mft_row()])
+            return subprocess.CompletedProcess(command, 0, "", "")
 
         with (
             patch.object(mftecmd_module, "run_tool", side_effect=fake_run_tool),
@@ -693,9 +715,10 @@ class TestRewindInRunners:
         context = make_context(tmp_path, "mft_entries")
         inputs: list[str] = []
 
-        def fake_run_tool(command, *, tool_name):  # noqa: ANN001, ANN202, ARG001
+        def fake_run_tool(command, **_options):  # noqa: ANN001, ANN003, ANN202
             inputs.append(Path(command[command.index("-f") + 1]).name)
             write_jsonl(Path(command[command.index("--json") + 1]) / MFT_OUTPUT_NAME, [self.LIVE_PARENT, self.ORPHAN])
+            return subprocess.CompletedProcess(command, 0, "", "")
 
         with (
             patch.object(mftecmd_module, "run_tool", side_effect=fake_run_tool),

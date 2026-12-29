@@ -296,12 +296,16 @@ JLECmdは、ジャンプリストを読めなかった場合や出力を書け�
 | コード           | 記録する状況                                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
 | `W_JLECMD_ERROR` | JLECmdの標準出力（または標準エラー出力）に、ジャンプリストの読み取り・出力の書き込みのエラー行がある |
+| `W_JLECMD_ENTRY_NOT_IN_DESTLIST` | `--withDir`の起動で、DestListに無い項目の行が足された（10章「jumplist_access」） |
 
 - 対象とする行は、`Error opening <ファイル>. Message: <メッセージ>`・`Error processing <ファイル>. Message: <メッセージ>`（ファイルを開けない、または読み取りの途中で失敗した）と、それ以外の`Error `・`Unable to `で始まる行（ディレクトリの走査、CSVの書き出し、レコードの書き込みの失敗）である。JLECmd 2026.5.0の実行ファイルに含まれる文言から定めた。ファイルを名指しする行は、`<ファイル>`が入力の下のファイルに一致するときだけ数える（ファイル名は改行を含みうるため、出力の本文で照合する。ADR-0242）
 - メッセージごとに1件へ集約し、件数を添える。ファイルを名指しする行は、最初のファイルをアーティファクト内の相対パスで添える。形式は`W_RECMD_UNKNOWN_CATEGORY`にそろえ、`capability=<capability> source=<Runner> reason=<メッセージ> count=<件数> first=<相対パス>`とする。ファイルを名指ししない行は、行全体を`reason`とし、`first`を付けない
 - JLECmdはメッセージの中に当該ファイルのパスを繰り返すことがある（例: `The file length (<長さ>) is less than the length of an OLESS header (512 bytes) - this file (<パス>) is either not an OLE structured storage document or is corrupt.`）。そのままでは失敗の種類が同じでもファイルごとに別のwarningになるため、メッセージ中の当該ファイルのパスは`<file>`に置き換えてから集約する
 - 例外のスタックトレースの行と、最後に出る「`Failed files`」の一覧は、同じエラー行の繰り返しであるため数えない。管理者権限が無いことの通知（`Warning: Administrator privileges not found!`）も対象としない
 - **空のジャンプリストはwarningにしない。** JLECmdはCustomDestinationsに項目が1つも無いと`Error processing <ファイル>. Message: Empty custom destinations jump list`と出すが、ファイル自体は正しい形式であり、失われた証跡は無い。DestListが空のAutomaticDestinationsについては、JLECmdは何も出さない。いずれもWindowsが通常に残す状態であり（参照ホストではCustomDestinations 21件中4件、AutomaticDestinations 28件中13件）、warningにすると毎回出て本来のエラーを埋もれさせる。長さ0のファイル（`Empty file`）は正しい形式ではないためwarningとする
+
+- `W_JLECMD_ENTRY_NOT_IN_DESTLIST`は`capability=<capability> source=<Runner> count=<足した行の数>`とする。数は標準出力の行ではなく出力したCSVの行から数える。`--withDir`が毎回出す見出し（`Directory entries not represented by DestList entries`）は、欠けが無くても出るので読まない
+- 2回目（`--withDir`）の起動だけに出たエラー行は`W_JLECMD_ERROR`とし、起動そのものが失敗した場合は`reason=--withDir run failed: <エラー>`とする。終了コードが0でなければエラー行が無くても`reason=--withDir run exited with code <コード>`を、出力が読めなければ`reason=--withDir output unreadable: <エラー>`を記録し、1回目の行は格納する。どちらもタスクは失敗させない
 
 ### warning code定義（LECmd Runner）
 
@@ -316,6 +320,17 @@ LECmdは、ショートカット（`.lnk`）を読めなかった場合や出力
 - LECmdはメッセージの中にも当該ファイルのパスを繰り返すことが多い（例: `File (<パス>) has an invalid signature! Is it a valid LNK file?`）。そのままでは失敗の種類が同じでもファイルごとに別のwarningになるため、メッセージ中の当該ファイルのパスは`<file>`に置き換えてから集約する
 - 例外のスタックトレースの行と、最後に出る「`Failed files`」の一覧は、同じエラー行の繰り返しであるため数えない。管理者権限が無いことの通知（`Warning: Administrator privileges not found!`）と、未対応の構造を見つけたときの通知（`>> UNMAPPED Type! …`・`Property stores found! …`）も対象としない。後者ではショートカットは読まれ、行も作られる
 - **すべてのショートカットが読めなかった場合**、LECmdはJSONを書かず、タスクは`E_TOOL_OUTPUT_MISSING`で失敗する。失敗したタスクのwarningは残らないため、このエラーに上記の集約したエラー（最大5件）を添える
+
+### warning code定義（MFTECmd Runner）
+
+MFTECmdは、`$MFT`の中で解析できなかったものの件数を標準出力にだけ書く。FileName属性が壊れたレコードは行にならないことがあり、`details.ParseErrors`からは分からない。
+
+| コード                       | 記録する状況                                       |
+| ---------------------------- | -------------------------------------------------- |
+| `W_MFTECMD_RECORD_PROBLEM`   | MFTECmdが解析できなかった属性や構造の件数を出した |
+
+- 読む行は、`<渡した$MFTのパス>: <件数> FILE record(s) have damaged attributes…`（`reason=damaged_attributes`）と`<渡した$MFTのパス>: <件数> problem(s) with <対象> were found and skipped…`（`reason=skipped <対象>`）だけである。行頭がMFTECmdに渡したパスでない行は読まない（ADR-0242）
+- 形式は`capability=<capability> source=<Runner> reason=<理由> count=<件数>`とする。`mft_entries`と`file_timeline`はMFTECmdを別々に起動するため、それぞれに記録する
 
 ### warning code定義（EZ Toolsの終了コード）
 

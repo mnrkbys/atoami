@@ -638,7 +638,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `wmi_subscriptions`      | `timestamp` `record_type` `namespace` `class_name` `filter_name` `filter_query` `consumer_name` `command_line_template` `script_text` `is_bound` |
 | `ccm_recently_used_apps` | `timestamp` `path` `last_user_name` `launch_count` `original_file_name` `product_name` `company_name` `action`                                   |
 | `prefetch_execution`     | `timestamp` `time_kind` `executable_name` `detected_full_path` `run_count` `size`                                                                            |
-| `lnk_access`             | `timestamp` `time_kind` `action` `local_path` `target_id_path` `arguments` `working_directory` `machine_id` `source_file`                                    |
+| `lnk_access`             | `timestamp` `time_kind` `action` `local_path` `target_id_path` `relative_path` `environment_variables` `arguments` `working_directory` `anomalies` `machine_id` `source_file` |
 | `jumplist_access`        | `timestamp` `time_kind` `action` `app_id` `app_id_description` `entry_type` `entry_name` `local_path` `target_id_path` `arguments` `source_file`             |
 | `shellbag_access`        | `timestamp` `time_kind` `named_path` `item_type` `mru_position` `source_file`                                                                    |
 | `recycle_bin_entries`    | `timestamp` `action` `original_path` `size` `format` `sid` `content_name` `source_file`                                                           |
@@ -698,7 +698,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `wmi_subscriptions`      | `record_type` `namespace` `class_name` `consumer_name` `creator_sid` `is_bound` `key_status`                                                           |
 | `ccm_recently_used_apps` | `folder_path` `file_name` `original_file_name` `last_user_name` `product_name` `company_name` `file_description`                                       |
 | `prefetch_execution`     | `time_kind` `executable_name` `detected_full_path`                                                                                                                 |
-| `lnk_access`             | `time_kind` `local_path` `working_directory` `volume_serial` `volume_label` `machine_id` `mac_addr`                                                                |
+| `lnk_access`             | `time_kind` `local_path` `working_directory` `volume_serial` `volume_label` `machine_id` `mac_addr` `show_window`                                                  |
 | `jumplist_access`        | `time_kind` `app_id` `app_id_description` `entry_type` `pin_status` `machine_id` `mac_addr` `destlist_hostname` `destlist_mac_addr` `volume_serial` `volume_label` |
 | `shellbag_access`        | `source_file` `time_kind` `item_type` `name` `guid_name` `guid_name_source` `mru_position`                                                             |
 | `recycle_bin_entries`    | `source_file` `sid` `format`                                                                                                                           |

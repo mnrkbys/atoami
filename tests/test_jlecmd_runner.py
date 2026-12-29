@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+import csv
 import json
 import re
 import sqlite3
@@ -881,3 +882,72 @@ def test_an_empty_custom_destinations_file_is_not_a_warning(tmp_path: Path, monk
     _run_jlecmd_over(tmp_path, monkeypatch, jlecmd_destlist_row(), console=console, warnings=warnings)
 
     assert warnings == []
+
+
+def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(dict.fromkeys(key for row in rows for key in row)))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _run_both_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: tuple[int, str, str]) -> tuple[list[tuple], list[str]]:
+    """A first run that reads one DestList entry, and a second (``--withDir``) that ends as ``second`` says."""
+    jlecmd_path = tmp_path / "JLECmd.exe"
+    jlecmd_path.write_text("", encoding="utf-8")
+    jumplist_dir = tmp_path / "jumplist"
+    jumplist_dir.mkdir()
+    name = "1bc392b8e104a00e.automaticDestinations-ms"
+    (jumplist_dir / name).write_bytes(b"")
+    listed = jlecmd_destlist_row(SourceFile=str(jumplist_dir / name), EntryNumber="9")
+    outside = {**listed, "EntryNumber": "2", "Notes": "Found in Directory, not DestList"}
+
+    def _fake_jlecmd(command: list[str], stdout: object) -> tuple[int, str, str]:
+        _ = stdout
+        output = Path(command[command.index("--csv") + 1]) / f"{CSVF_PREFIX.rsplit('.', 1)[0]}_AutomaticDestinations.csv"
+        if "--withDir" not in command:
+            _write_csv(output, [{**listed, "Notes": ""}])
+            return 0, "", ""
+        if second[0] == 0:
+            # A row the first run already has is not taken again from this one.
+            _write_csv(output, [{**listed, "Notes": ""}, outside])
+        if second[1] == "cut":
+            # A CSV that ends inside a UTF-8 character.
+            _write_csv(output, [outside])
+            output.write_bytes(output.read_bytes() + "あ".encode()[:1])
+        return second[0], second[1].replace("<file>", str(jumplist_dir / name)), second[2]
+
+    patch_tool_launch(monkeypatch, _fake_jlecmd)
+    context = _make_context(output_dir=tmp_path / "output")
+    db_path = JLECmdRunner().run(context=context, tool_path=jlecmd_path, artifact_path=jumplist_dir)
+    with sqlite3.connect(db_path) as connection:
+        rows = connection.execute("SELECT entry_index, entry_number, details FROM jumplist_files ORDER BY entry_index").fetchall()
+    return [(index, number, json.loads(details).get("Notes")) for index, number, details in rows], context.warnings
+
+
+def test_entries_outside_the_destlist_are_added_after_the_listed_ones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows, warnings = _run_both_passes(tmp_path, monkeypatch, (0, "", ""))
+
+    assert rows == [(0, 9, None), (1, 2, "Found in Directory, not DestList")]
+    assert [w for w in warnings if w.startswith("W_JLECMD")] == [
+        f"W_JLECMD_ENTRY_NOT_IN_DESTLIST: capability=jumplist_access source={JLECmdRunner().source_name} count=1"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("second", "reason"),
+    [
+        ((0, "Error opening <file>. Message: Invalid Signature!\n", ""), "reason=Invalid Signature!"),
+        ((2, "", "boom"), "reason=--withDir run failed: E_TOOL_EXEC_FAILED"),
+        ((1, "", "write failed"), "reason=--withDir run exited with code 1"),
+        ((1, "cut", ""), "reason=--withDir output unreadable: "),
+    ],
+)
+def test_a_failing_second_run_keeps_the_rows_of_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: tuple[int, str, str], reason: str
+) -> None:
+    """``--withDir`` fails a whole file over one entry outside the DestList that cannot be read (ADR-0291)."""
+    rows, warnings = _run_both_passes(tmp_path, monkeypatch, second)
+
+    assert rows[0] == (0, 9, None)
+    assert any(w.startswith("W_JLECMD_ERROR: ") and reason in w for w in warnings)

@@ -14,6 +14,8 @@ no tool is run against ``$J`` (ADR-0064).
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from atoami.runners.base import BaseRunner, RunContext
@@ -28,7 +30,7 @@ from atoami.runners.common import (
 from atoami.runners.disk.ntfs_files import find_ntfs_file, optional_file_missing_warning, require_ntfs_dir
 from atoami.runners.disk.usn_rewind import DirectoryMap, read_journal_directories, resolved_path_fields
 from atoami.runners.regional_format import EZ_TOOLS_DATETIME_ARGS
-from atoami.runners.source_files import SourceFiles
+from atoami.runners.source_files import PATH_FLAGS, SourceFiles, path_alternatives
 from atoami.runners.tool_exec import require_tool, run_tool
 from atoami.vocabulary import ArtifactType
 
@@ -44,7 +46,12 @@ if TYPE_CHECKING:
 # every run (docs/design/11), so the match is unambiguous.
 MFT_JSON_GLOB = "*_MFTECmd_$MFT_Output.json"
 
-_MFT_DETAIL_KEYS = ("LoggedUtilStream",)
+#: ``ParseErrors``: what MFTECmd could not parse in a record whose row it still wrote (ADR-0291).
+_MFT_DETAIL_KEYS = ("LoggedUtilStream", "ParseErrors")
+
+#: Recorded when MFTECmd says it could not parse parts of ``$MFT``. A record it lost this way can have no row at all, and
+#: the count is only on standard output (docs/design/14, the MFTECmd runner warning code).
+W_RECORD_PROBLEM = "W_MFTECMD_RECORD_PROBLEM"
 
 # $SI timestamp -> (time_kind, action). The four MACB values are attributes of
 # one MFT entry in mft_entries and separate events in file_timeline (docs/design/10.6).
@@ -72,6 +79,24 @@ def _naming_the_file(rows: Iterator[dict[str, Any]], mft_path: Path) -> Iterator
         if not row.get("SourceFile"):
             row["SourceFile"] = str(mft_path)
         yield row
+
+
+def _record_problems(output: str, mft_path: Path) -> list[str]:
+    """MFTECmd's two counts of what it could not parse, one ``reason=… count=…`` each.
+
+    Only a line that starts with the path MFTECmd was given is read, so no name from the evidence can write one
+    (ADR-0242). The count is written with digit grouping.
+    """
+    line = re.compile(
+        rf"^(?:{path_alternatives([str(mft_path)])}): (?P<count>\d[\d,]*) "
+        r"(?:(?P<damaged>FILE record\(s\) have damaged attributes)|problem\(s\) with (?P<what>[^\r\n]*?) were found and skipped)",
+        PATH_FLAGS,
+    )
+    counts: Counter[str] = Counter()
+    for match in line.finditer(output):
+        reason = "damaged_attributes" if match["damaged"] else f"skipped {match['what']}"
+        counts[reason] += int(match["count"].replace(",", ""))
+    return [f"reason={reason} count={count}" for reason, count in sorted(counts.items())]
 
 
 def _as_bool_int(value: object) -> int:
@@ -143,7 +168,8 @@ class MFTECmdRunner(_NtfsMetadataRunner):
     #: runner version covers both capabilities, so ``file_timeline`` is rerun too although its rows do not change.
     #: 6: ``mft_entries.extension`` without its dot (ADR-0239); ``file_timeline`` is rerun again for nothing.
     tool_version_args = ("--version",)
-    runner_version = 6
+    #: 7: ``details.ParseErrors``, and the counts MFTECmd only prints become warnings (ADR-0291).
+    runner_version = 7
 
     def run_mftecmd(self, *, context: RunContext, tool_path: Path, mft_path: Path) -> Path:
         """Execute MFTECmd against ``$MFT`` and return the JSON output path."""
@@ -160,7 +186,11 @@ class MFTECmdRunner(_NtfsMetadataRunner):
             if options.dos_names:
                 command.append("--sn")
 
-        run_tool(command, tool_name="mftecmd")
+        completed = run_tool(command, tool_name="mftecmd", keep_line_ends=True)
+        context.warnings.extend(
+            f"{W_RECORD_PROBLEM}: capability={context.capability} source={self.source_name} {problem}"
+            for problem in _record_problems(completed.stdout or "", mft_path)
+        )
         return self._resolve_output(raw_dir, MFT_JSON_GLOB)
 
     def build_mft_entry_records(
