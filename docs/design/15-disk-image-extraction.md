@@ -282,8 +282,8 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/**"
       - "/Users/{username}/Documents/WindowsPowerShell/*profile.ps1"
       - "/Users/{username}/Documents/PowerShell/*profile.ps1"
-      - "/Users/{username}/OneDrive*/Documents/WindowsPowerShell/*profile.ps1"
-      - "/Users/{username}/OneDrive*/Documents/PowerShell/*profile.ps1"
+      - "/Users/{username}/OneDrive*/*/WindowsPowerShell/*profile.ps1"
+      - "/Users/{username}/OneDrive*/*/PowerShell/*profile.ps1"
       - "/Users/{username}/AppData/Local/Packages/Microsoft.WindowsTerminal*/LocalState/settings.json"
       - "/Users/{username}/AppData/Local/Microsoft/Windows Terminal/settings.json"
       - "/Users/{username}/AppData/Roaming/Microsoft/Word/STARTUP/**"
@@ -557,7 +557,7 @@ LOGs should have same base name as the hive. Aborting!!
 | 場所 | 取り出すもの |
 | ---- | ------------ |
 | スタートアップフォルダー（全ユーザー共通と各ユーザー） | 全ファイル |
-| PowerShellのプロファイル（Windows PowerShellと7、全ユーザー用・各ユーザー用・SYSTEM） | `*profile.ps1`。OneDriveへ移された`Documents`も含む |
+| PowerShellのプロファイル（Windows PowerShellと7、全ユーザー用・各ユーザー用・SYSTEM） | `*profile.ps1`。OneDriveへ移されたドキュメントのフォルダーも含む（名前は表示言語で変わるので、`OneDrive*`の直下は`*`にする） |
 | Windows Terminal | `settings.json` |
 | グループポリシーのスクリプト | ローカルのグループポリシーと、DCのSYSVOLの`Scripts`・`scripts`フォルダーの全ファイル |
 | Office | Wordの`STARTUP`、Excelの`XLSTART`（利用者とOfficeのインストール先）、`AddIns`、`Normal.dotm`、Outlookの`VbaProject.OTM` |
