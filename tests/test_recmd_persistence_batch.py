@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -57,10 +58,13 @@ def test_a_real_recmd_outputs_a_row_for_every_entry_of_the_batch(tmp_path: Path)
     subprocess.run([str(part) for part in command], check=True, capture_output=True)  # noqa: S603 -- the configured tools on built hives
 
     with (tmp_path / "out" / "r.csv").open(encoding="utf-8-sig", newline="") as handle:
-        rows = {(row["Description"], Path(row["HivePath"]).name, row["KeyPath"].partition("\\")[2].casefold()) for row in csv.DictReader(handle)}
-    missing = [
-        (entry["Description"], entry["HiveType"], _key_path(entry))
-        for entry in _entries()
-        if (entry["Description"], _HIVE_FILES[entry["HiveType"]], _key_path(entry).casefold()) not in rows
+        rows = [
+            (row["Description"], Path(row["HivePath"]).name, row["KeyPath"].partition("\\")[2].casefold(), row["ValueName"])
+            for row in csv.DictReader(handle)
+        ]
+    expected = [
+        (entry["Description"], _HIVE_FILES[entry["HiveType"]], _key_path(entry).casefold(), entry.get("ValueName", "V")) for entry in _entries()
     ]
-    assert missing == []
+    assert [item for item in expected if item not in rows] == []
+    # One value in one row: a wildcard entry must not overlap an entry that names the key.
+    assert [row for row, count in Counter(row[1:] for row in rows).items() if count > 1] == []

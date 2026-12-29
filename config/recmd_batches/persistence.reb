@@ -742,34 +742,6 @@ Keys:
         Description: Context Menu Handlers
         HiveType: SOFTWARE
         Category: Persistence
-        KeyPath: 'Classes\AllFilesystemObjects\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: USRCLASS
-        Category: Persistence
-        KeyPath: 'AllFilesystemObjects\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: SOFTWARE
-        Category: Persistence
-        KeyPath: 'Classes\Directory\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: USRCLASS
-        Category: Persistence
-        KeyPath: 'Directory\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: SOFTWARE
-        Category: Persistence
         KeyPath: 'Classes\Directory\Background\shellex\ContextMenuHandlers\*'
         ValueName: '(default)'
         Recursive: false
@@ -778,34 +750,6 @@ Keys:
         HiveType: USRCLASS
         Category: Persistence
         KeyPath: 'Directory\Background\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: SOFTWARE
-        Category: Persistence
-        KeyPath: 'Classes\Folder\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: USRCLASS
-        Category: Persistence
-        KeyPath: 'Folder\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: SOFTWARE
-        Category: Persistence
-        KeyPath: 'Classes\Drive\shellex\ContextMenuHandlers\*'
-        ValueName: '(default)'
-        Recursive: false
-    -
-        Description: Context Menu Handlers
-        HiveType: USRCLASS
-        Category: Persistence
-        KeyPath: 'Drive\shellex\ContextMenuHandlers\*'
         ValueName: '(default)'
         Recursive: false
     -
