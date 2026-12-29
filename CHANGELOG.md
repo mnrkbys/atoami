@@ -53,8 +53,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Security
 
-- CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5, which includes the upstream
-  security fixes listed in the
+- CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5. Version 1.5.0 includes the
+  upstream security fixes listed in the
   [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).
   CyberChef itself is unchanged.
 
