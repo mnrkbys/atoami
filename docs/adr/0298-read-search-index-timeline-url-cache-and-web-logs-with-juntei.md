@@ -11,9 +11,9 @@ AtoAmi reads none of the Windows Search index, the Windows Timeline database, Cr
 ## Decision
 
 - Use Juntei for the four, one artifact type and capability each, storing its values as they are.
-- Let Juntei replay the Search index's ESE logs. Turn its console messages about a dirty or unreplayed database into a warning.
+- Let Juntei replay the Search index's ESE logs. Turn its console messages about a dirty database, an ignored or missing SQLite WAL and an unread file into warnings.
 - Name the capability for web logs `web_access_logs`, so that other servers' logs can join it. Decompress `.gz` rotations in the runner, and report skipped rows and files.
-- Extract the default log folders only, and take `applicationHost.config` so that another location can be seen.
+- Extract the default log folders only, and take `applicationHost.config` so that another location can be seen and fetched with `extract --partition ... --path ... --as-artifact-type web_log_dir`.
 
 ## Alternatives Considered
 

@@ -258,7 +258,13 @@ targets:
       - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.jcp"
       - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.log"
       - "/ProgramData/Microsoft/Search/Data/Applications/Windows/*.chk"
-      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows*.db*"
+      # Juntei reads Windows.edb, Windows.db and Windows-gather.db; the rest are their companions. Windows-usn.db is not read.
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows.db"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows.db-wal"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows.db-shm"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows-gather.db"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows-gather.db-wal"
+      - "/ProgramData/Microsoft/Search/Data/Applications/Windows/Windows-gather.db-shm"
   - artifact_type: activity_timeline_dir
     preserve_paths: true
     optional_per_user_paths:
@@ -273,7 +279,9 @@ targets:
       - "/Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
       - "/Windows/ServiceProfiles/*/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
   - artifact_type: web_log_dir
-    # Default locations only. A site can log elsewhere: applicationHost.config says where (taken below), and --path fetches it.
+    # Default locations only, on the Windows volume. A site can log elsewhere, also on another volume:
+    # applicationHost.config names the folder. Fetch it with `extract --partition <key> --path <glob>
+    # --as-artifact-type web_log_dir`; without the type it becomes file_collection and no parser reads it.
     preserve_paths: true
     optional_paths:
       - "/inetpub/logs/LogFiles/**/*.log"
