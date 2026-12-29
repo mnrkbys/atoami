@@ -91,6 +91,8 @@ class ArtifactType(StrEnum):
     RECYCLE_BIN_DIR = "recycle_bin_dir"
     # The settings and logs folders of OneDrive (docs/design/03 §3.1.16), read in-house (ADR-0295).
     ONEDRIVE_DIR = "onedrive_dir"
+    # The BITS queue and its ESE logs (docs/design/10-normalized-schema.md 10.15), read in-house (ADR-0297).
+    BITS_DIR = "bits_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
@@ -204,6 +206,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("ONEDRIVE_ITEMS", "onedrive_items"),
         ("ONEDRIVE_DELETIONS", "onedrive_deletions"),
         ("ONEDRIVE_LOGS", "onedrive_logs"),
+        ("BITS_JOBS", "bits_jobs"),
         ("FILE_TIMELINE", "file_timeline"),
         ("MFT_ENTRIES", "mft_entries"),
         ("USN_JOURNAL", "usn_journal"),

@@ -32,3 +32,4 @@
 - ディスクイメージの取得は、ある瞬間のディスクの状態である。取得の前に消されたファイルは、`usn_journal`・`logfile_transactions`・未確保領域に痕跡が残るだけのことがある
 - `mft_entries`の`has_ads`は、解析した`$MFT`の時点の状態である。後で消えた代替データストリーム（`Zone.Identifier`等）の手掛かりが、`usn_journal`の`StreamChange`・`NamedData*`に残ることがある。これらはそのファイルの名前付きストリームに変化があったことを示すだけで、どのストリームか、削除かは分からない。ジャーナルの古い記録は消える
 - 抽出しなかったもの、取り出せなかったものは、調べられなかった範囲として報告に書く
+- BITSのジョブは`bits_jobs`で読む。`record_origin`が`recovered`の行はファイルの残った領域やログから読んだ過去の版で、今の状態ではない。起動するプログラムは`notify_program`・`notify_arguments`にある

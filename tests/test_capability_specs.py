@@ -181,7 +181,7 @@ def test_the_query_profile_tables_are_views_of_the_declarations() -> None:
 def test_the_set_holds_the_hand_declared_capabilities_and_the_catalogs_alike() -> None:
     hand = {spec.name for spec in capabilities._HAND_DECLARED}  # noqa: SLF001
 
-    assert len(hand) == 26
+    assert len(hand) == 27
     assert hand <= set(CAPABILITY_SPECS)
     assert {"vol_windows_dlllist", "srum_network_usage", "chromium_downloads", "ual_dns", "amcache_file_entries"} <= set(CAPABILITY_SPECS)
     assert CAPABILITY_SPECS["file_timeline"].time_index == "timestamp_unix_ms"
