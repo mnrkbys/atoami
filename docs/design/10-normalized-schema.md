@@ -19,9 +19,9 @@ DELETE / RENAMEはNTFSの変更ジャーナル（`usn_journal`）とトランザ
 
 ## 条件付き共通カラム（disk_image由来）
 
-`disk_image`から抽出された派生アーティファクト（15章）を入力とするレコードは、全Capability共通で`_partition`を必須とする。`disk_image`を経由せず直接登録されたアーティファクト（収集キットで取得した`evtx_dir`、`registry_hive`、`ntfs_metadata_dir`等）を入力とするレコードでは省略してよい。
+本章の「`disk_image`由来」は、`extract`の派生アーティファクト（抽出元が`disk_image`か`collection_dir`）を指す。`collection_dir`由来の`index`は15.13節の順序の値で、パーティション番号ではない。
 
-収集フォルダー（`collection_dir`）から抽出した派生アーティファクトも同じく`_partition`を持つ。値の決め方は15.13節による。
+`disk_image`から抽出された派生アーティファクト（15章）を入力とするレコードは、全Capability共通で`_partition`を必須とする。`disk_image`を経由せず直接登録されたアーティファクト（収集キットで取得した`evtx_dir`、`registry_hive`、`ntfs_metadata_dir`等）を入力とするレコードでは省略してよい。
 
 `disk_image`自体はRunnerへ渡らない（15.1節）。`_partition`の値は派生アーティファクトの`metadata.partition`（15.7節）をスケジューラが`RunContext.partition`へ渡し、`BaseRunner`が全レコードへ一律に付与する。Runner個別実装は導出しない。
 
@@ -33,7 +33,7 @@ DELETE / RENAMEはNTFSの変更ジャーナル（`usn_journal`）とトランザ
 
 | フィールド            | 型      | 備考                                                    |
 | --------------------- | ------- | ------------------------------------------------------- |
-| `index`               | INTEGER | 0始まりのパーティションインデックス                     |
+| `index`               | INTEGER | 0始まりのパーティションインデックス（`collection_dir`由来はボリュームの順序） |
 | `start_sector`        | INTEGER | null許容（観測不能）                                    |
 | `end_sector`          | INTEGER | null許容（観測不能）                                    |
 | `fs_type`             | TEXT    | null許容（観測不能）                                    |

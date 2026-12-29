@@ -11,7 +11,7 @@ Triage collectors write many kinds of files into one folder, keeping the origina
 ## Decision
 
 - Register the folder as a new container type, `collection_dir`, and let `extract` treat each drive folder as a volume, applying the same extraction profiles as for a disk image.
-- Describe collector differences in a small collection layout (detection, volume folders, stream placement, name decoding, record reader). Do not keep a per-collector list of artifacts.
+- Describe collector differences in a small collection layout (detection, volume folders, record reader). The original path of each file comes from the collector records, not from the output file name. Do not keep a per-collector list of artifacts.
 - Copy the matched files into `extracted/`. Read the rest in place as evidence files.
 - Report a missing target as not collected, never as absent from the host.
 - Ship only the Kumade layout for extracted folders. Reject folders no layout recognizes.
@@ -20,6 +20,7 @@ Triage collectors write many kinds of files into one folder, keeping the origina
 ## Alternatives Considered
 
 - A new command: the same processing under another name, with provenance rebuilt from scratch.
+- Decoding output names (for example `%25`): it loses files the collector stored under shortened names.
 - A generator for `add-artifact-batch`: it points at the original files, so it cannot fix stream placement or names, and records no `derived_from`.
 - A table mapping collector target categories to artifact types: it duplicates the extraction profiles and has to follow every collector release.
 - Reading the collection in place without copies: runners expect one directory per artifact type with the original names.
@@ -28,6 +29,7 @@ Triage collectors write many kinds of files into one folder, keeping the origina
 
 - A target added to an extraction profile is also taken from a collection that has the file.
 - Extracted files take disk space in addition to the collection.
+- Files without a usable record are not extracted.
 - Original MFT sequence numbers and, for some inputs, record numbers are unknown; matching then uses paths.
 - Absence of records from a collection is weaker evidence than from a disk image.
 

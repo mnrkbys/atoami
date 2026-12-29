@@ -385,7 +385,7 @@ extractステージは元ボリュームのMACBを`extract_manifest.json`へ記�
 | `derived_from`         | `metadata.derived_from`により同一`disk_image`・同一`partition_key`由来と確定している。`candidates`は1件 |
 | `same_host_unverified` | 同一ホストに`ntfs_metadata_dir` / `bodyfile`が登録されているが、同一ボリューム由来である保証はない      |
 
-`collection_dir`を`extract`した派生アーティファクト（`docs/design/15-disk-image-extraction.md` 15.13節）は、`derived_from`が`collection_dir`と`partition_key`を指し、`derived_from`の関連になる。`source.inode`と`mft_sequence`がnullのときは、`mft_entries`を`source.path`で絞る。
+`collection_dir`を`extract`した派生アーティファクト（`docs/design/15-disk-image-extraction.md` 15.13節）は、同じ`collection_dir`・`partition_key`から`ntfs_metadata_dir`が作られていれば`derived_from`の関連になる（収集物に`$MFT`が無ければならない）。この関連は同じ収集物のボリュームであることを示し、同じ時点のMFTであることは示さない。下の`source`の引き方にある「同じ時点のMFT」はディスクイメージの場合である。`source.inode`と`mft_sequence`がnullのときは、`mft_entries`を`source.path`で絞る。
 
 `same_host_unverified`は収集ツールの出力を直接登録した場合に生じる。KAPE等は既定で`$MFT`やNTFS Journalを収集対象に含めるため、それらを`ntfs_metadata_dir`として登録していれば`mft_entries`が存在する。ただし`file_collection`と同一ボリューム由来であることを示す構造的な情報は`case.yaml`に存在しないため、サーバは候補として提示するに留め確定させない（曖昧性を握り潰さない）。
 
@@ -430,7 +430,8 @@ UTF-8とCP932でも、範囲の末尾が文字の途中で切れる場合は直�
 
 #### 対象
 
-- `artifact_id`を省略した場合は、ホストに登録済みのアーティファクトのうち`disk_image`と実体の無いもの（prune済みの派生、所在不明の登録）を除いたすべてを、`artifact_id`の昇順で対象とする。各アーティファクトの中はパスの昇順である。`host_id`を必須とするのは走査の費用を抑えるためである
+- `artifact_id`を省略した場合は、ホストに登録済みのアーティファクトのうち`disk_image`・`collection_dir`と実体の無いもの（prune済みの派生、所在不明の登録）を除いたすべてを、`artifact_id`の昇順で対象とする。各アーティファクトの中はパスの昇順である。`host_id`を必須とするのは走査の費用を抑えるためである
+- `collection_dir`は、`artifact_id`で指定しても探さない。応答は対象外の`disk_image`を指定した場合と同じ形にする（`docs/design/15-disk-image-extraction.md` 15.13節）
 - `path`（アーティファクト内の相対パス、ファイルの完全一致）・`glob`（`list_evidence_files`と同じ規約）で対象のファイルを絞る。どちらも`artifact_id`を要する。ルートの外へ出るリンクは走査しない（本章「`list_evidence_files`」と同じ）
 - 対象のアーティファクトの集合は最初のページで決まり、カーソルが束縛する（下記「ページング」）
 
