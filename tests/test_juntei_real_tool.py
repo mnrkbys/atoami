@@ -78,3 +78,21 @@ def test_powershell_history(tmp_path: Path) -> None:
     rows = _run(tmp_path, PowerShellHistoryRunner(), ArtifactType.POWERSHELL_HISTORY_DIR, "powershell_history", {name: "whoami\nif (1) {`\n}\n"})
 
     assert [(row["line_number"], row["entry_start_line"], row["user"]) for row in rows] == [(1, 1, "alice"), (2, 2, "alice"), (3, 2, "alice")]
+
+
+def test_a_log_without_a_supported_entry(tmp_path: Path) -> None:
+    """The tool's exit 1 and message for "no record", which the runner turns into a warning."""
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    (artifact / "MPLog-20260102-030405.log").write_text("hello\n", encoding="utf-8")
+    context = RunContext(
+        host_id="host-1",
+        artifact_id="a-001",
+        artifact_type=ArtifactType.DEFENDER_LOG_DIR,
+        capability="defender_log_entries",
+        output_dir=tmp_path / "out",
+    )
+
+    DefenderLogsRunner().run(context=context, tool_path=_TOOL, artifact_path=artifact)
+
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_NO_RECORDS"]

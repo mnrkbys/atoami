@@ -5406,7 +5406,9 @@ MemProcFSのフォレンジックモードが`/forensic/csv/`に書くCSV（8章
 - `problems`のある行が1つでもあれば、件数と先頭の内容を`W_JUNTEI_PROBLEMS`に入れる
 - 入力のファイルのうち、出力の行が1つも無いものは`W_JUNTEI_NO_RECORDS`で名指しする。ジョブの定義でない`SA.DAT`のように対象でないファイルは、抽出プロファイルで取り出さない
 - Junteiは版ごとに列を変えることがある。固定した版がすべての行に出すキーが欠けていれば`E_TOOL_OUTPUT_INVALID`とする。知らないキーは列にせず`details`に残し、`W_JUNTEI_UNKNOWN_FIELDS`を出す
-- Junteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
+- 入力を読んでも記録が1件も無いとき、Junteiは出力を作らず終了コード1で終わり、その旨の文を出す。この文があるときだけ、0行と`W_JUNTEI_NO_RECORDS`にする（PowerShellの履歴は0行でも終了コード0である）
+- Junteiは入力を決まった構成で探す。タスクは`Windows/System32/Tasks`・`Windows/Tasks`、履歴は`PSReadLine`フォルダーの下である。抽出した派生アーティファクトはこの構成になる。構成の違うフォルダーを登録したときは、次の項の失敗になる
+- それ以外でJunteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
 
 ### scheduled_tasks（パターンB）
 

@@ -59,6 +59,8 @@ class _JunteiParser:
     renamed: ClassVar[dict[str, str]] = {}
     #: The fields Juntei 1.5.1 writes on every record. A missing one fails the task; another one is kept and warned about.
     fields: ClassVar[frozenset[str]]
+    #: What Juntei prints when it read its input files and none of them held a record. It then exits 1 and writes no file.
+    nothing_message: ClassVar[str | None] = None
 
     @staticmethod
     def is_input(path: Path) -> bool:
@@ -74,11 +76,8 @@ class _JunteiParser:
         # With nothing to read Juntei exits 1 and writes no file, which is not a failure of this task.
         if not inputs:
             return
-        run_tool(
-            [str(tool_path), "parse-file", self.subcommand, "-d", str(artifact_path), "-t", "jsonl", "-o", str(output), "-C", "-q", "-K"],
-            tool_name="juntei",
-        )
-        require_tool_output(output, "juntei")
+        if not self._launch(context, tool_path=tool_path, artifact_path=artifact_path, output=output, inputs=inputs):
+            return
 
         row_indexes: Counter[str] = Counter()
         problems: list[tuple[str, str]] = []
@@ -115,6 +114,24 @@ class _JunteiParser:
             context.warnings.append(
                 self._warning(W_NO_RECORDS, context, reason="Juntei wrote no record for a file", count=len(missing), first=missing[0])
             )
+
+    def _launch(self, context: RunContext, *, tool_path: Path, artifact_path: Path, output: Path, inputs: set[str]) -> bool:
+        """Run Juntei; False when it says the inputs hold no record, which is warned about here."""
+        completed = run_tool(
+            [str(tool_path), "parse-file", self.subcommand, "-d", str(artifact_path), "-t", "jsonl", "-o", str(output), "-C", "-q", "-K"],
+            tool_name="juntei",
+            accepted_exit_codes=(0, 1),
+        )
+        if completed.returncode:
+            # Exit 1 is also how Juntei reports a missing folder, among others: only the message above means "no record".
+            if output.exists() or self.nothing_message is None or self.nothing_message not in completed.stdout:
+                msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
+                raise RuntimeError(msg)
+            first = min(inputs)
+            context.warnings.append(self._warning(W_NO_RECORDS, context, reason="Juntei wrote no record for a file", count=len(inputs), first=first))
+            return False
+        require_tool_output(output, "juntei")
+        return True
 
     def _warning(self, code: str, context: RunContext, *, reason: str, count: int, first: str) -> str:
         return source_warning(code, capability=context.capability, source=self.source_name, reason=reason, count=count, first=first)  # type: ignore[attr-defined]
@@ -167,6 +184,7 @@ class ScheduledTasksRunner(_JunteiParser, ChildTableRunner):
     merge_operation = "juntei scheduled tasks merge"
     subcommand = "scheduled-tasks"
     label = "scheduled_tasks_dir"
+    nothing_message = "No scheduled tasks were found"
     fields = frozenset(
         {
             "RegistrationDate",
@@ -254,7 +272,9 @@ class _FlatJunteiRunner(_JunteiParser, BaseRunner):
     def _row(self, context: RunContext, record: dict[str, Any]) -> dict[str, Any]:
         row = self._common(context)
         row.update({column: _value(record.get(column)) for column in self.columns})
-        instant = _utc(record.get(self.time_column)) if self.time_column else None
+        # Design 10.13: only a time Juntei calls UTC, whatever the string itself says.
+        utc = record.get("time_zone") == "UTC"
+        instant = _utc(record.get(self.time_column)) if utc and self.time_column else None
         row["timestamp"], row["timestamp_unix_ms"] = instant or (None, None)
         row["details"] = json.dumps(record["unknown_fields"], ensure_ascii=False, separators=(",", ":"))
         return row
@@ -288,6 +308,7 @@ class DefenderLogsRunner(_FlatJunteiRunner):
     merge_operation = "juntei defender logs merge"
     subcommand = "defender-logs"
     label = "defender_log_dir"
+    nothing_message = "No supported Defender log entries were found"
     fields = frozenset(
         {
             "Time",
