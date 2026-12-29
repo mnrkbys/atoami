@@ -14,7 +14,7 @@ import json
 import re
 from typing import TYPE_CHECKING, BinaryIO
 
-from atoami.extract.collection import list_files, read_records
+from atoami.extract.collection import list_files, open_member, read_member, read_records
 from atoami.extract.image_source import FileRef, ImageSource, VolumeRef
 
 if TYPE_CHECKING:
@@ -28,8 +28,8 @@ _DRIVE = re.compile(r"[A-Za-z]")
 _NOT_CONTENT = frozenset({"AppExecLink", "VssAppExecLink"})
 
 
-def _sha256(path: Path) -> str:
-    with path.open("rb") as stream:
+def _sha256(folder: Path, path: Path) -> str:
+    with open_member(folder, path) as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
@@ -38,7 +38,7 @@ def _broken_seal(folder: Path, present: set[str]) -> Iterator[str]:
     if "Kumade/Seal.json" not in present:
         return
     try:
-        seal = json.loads((folder / "Kumade/Seal.json").read_text(encoding="utf-8-sig"))
+        seal = json.loads(read_member(folder, "Kumade/Seal.json"))
         sealed = dict(seal.get("MetadataSHA256") or {})
         if seal.get("ManifestSHA256"):
             sealed["Kumade/Manifest.jsonl"] = seal["ManifestSHA256"]
@@ -47,7 +47,7 @@ def _broken_seal(folder: Path, present: set[str]) -> Iterator[str]:
         return
     for name, expected in sorted(sealed.items()):
         # Only a file found by listing the folder is opened, whatever the seal names.
-        if name not in present or _sha256(folder / name) != str(expected).lower():
+        if name not in present or _sha256(folder, folder / name) != str(expected).lower():
             yield name
 
 
@@ -155,7 +155,7 @@ class CollectionSource(ImageSource):
         folded = (volume_key, path.strip("/").casefold())
         recorded = self._recorded.get((*folded, (stream or "").casefold()))
         host = self._host(VolumeRef(partition_key=volume_key, index=0, fs_type="", mount_hint=""), path, stream)
-        return recorded is not None and host is not None and _sha256(host) != recorded
+        return recorded is not None and host is not None and _sha256(self.image_path, host) != recorded
 
     def close(self) -> None:
         self._filesystems.clear()
@@ -204,7 +204,7 @@ class CollectionSource(ImageSource):
             target = path if stream is None else f"{path}:{stream}"
             msg = f"E_EXTRACT_IO_FAILED: cannot read {target} on {volume_ref.partition_key}: the collection does not hold it"
             raise RuntimeError(msg)
-        return host.open("rb")
+        return open_member(self.image_path, host)
 
     def free_cluster_ranges(self, volume_ref: VolumeRef) -> list[tuple[int, int]]:
         msg = f"E_EXTRACT_IO_FAILED: a collection folder has no filesystem to read on {volume_ref.partition_key}"

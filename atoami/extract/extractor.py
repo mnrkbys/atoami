@@ -261,9 +261,12 @@ def _apply_profile(
     fallback = select_unmatched_target(profiles, volume_ref, host_os=host_os)
     if fallback is None:
         return []
-    planned.profile, target = fallback
-    planned.unmatched = True
-    return _without_generated(image, planned, [target])
+    profile, target = fallback
+    targets = _without_generated(image, planned, [target])
+    if targets:  # a fallback with nothing left to apply is not recorded as applied
+        planned.profile = profile
+        planned.unmatched = True
+    return targets
 
 
 def _without_generated(image: ImageSource, planned: PlannedVolume, targets: list[ExtractTarget]) -> list[ExtractTarget]:

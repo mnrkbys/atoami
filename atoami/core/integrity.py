@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from functools import partial
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 from atoami.atomic_io import atomic_write_json
 from atoami.core.failure import is_disk_full, is_out_of_memory
@@ -69,9 +69,13 @@ class TreeEntry:
     verified: Verified | None = None
 
 
-def _chunks(path: Path, check: Callable[[], None] | None) -> Iterator[bytes]:
+#: How a file is opened for hashing where the caller has its own rule for it (a collection folder, which no link may lead out of).
+type Opener = Callable[[Path], BinaryIO]
+
+
+def _chunks(path: Path, check: Callable[[], None] | None, opener: Opener | None = None) -> Iterator[bytes]:
     """The file's bytes in ``_CHUNK`` pieces; ``check`` (a caller's deadline, which raises) is called before each is read."""
-    with path.open("rb") as handle:
+    with path.open("rb") if opener is None else opener(path) as handle:
         while True:
             if check:
                 check()
@@ -81,15 +85,15 @@ def _chunks(path: Path, check: Callable[[], None] | None) -> Iterator[bytes]:
             yield chunk
 
 
-def sha256_of_file(path: Path, check: Callable[[], None] | None = None) -> str:
+def sha256_of_file(path: Path, check: Callable[[], None] | None = None, opener: Opener | None = None) -> str:
     """The file's sha256. ``check`` (a caller's deadline, which raises) is called before each chunk is read; by default nothing is."""
     digest = hashlib.sha256()
-    for chunk in _chunks(path, check):
+    for chunk in _chunks(path, check, opener):
         digest.update(chunk)
     return digest.hexdigest()
 
 
-def sha256_and_zero_pages(path: Path, check: Callable[[], None] | None = None) -> tuple[str, int]:
+def sha256_and_zero_pages(path: Path, check: Callable[[], None] | None = None, opener: Opener | None = None) -> tuple[str, int]:
     """The file's sha256 and the number of its 4096-byte pages whose bytes are all zero, from one read.
 
     A last page shorter than 4096 bytes counts when it is all zero; an empty file has none. Only the file's end can leave a
@@ -97,7 +101,7 @@ def sha256_and_zero_pages(path: Path, check: Callable[[], None] | None = None) -
     """
     digest = hashlib.sha256()
     zero_pages = 0
-    for chunk in _chunks(path, check):
+    for chunk in _chunks(path, check, opener):
         digest.update(chunk)
         if chunk.count(0) == len(chunk):
             zero_pages += -(-len(chunk) // ZERO_PAGE_SIZE)
@@ -268,9 +272,9 @@ def _link_below(top: str, check: Callable[[], None] | None) -> bool:
     return False
 
 
-def _hash_and_zero_pages(path: Path, check: Callable[[], None] | None, *, count: bool) -> tuple[str, int]:
+def _hash_and_zero_pages(path: Path, check: Callable[[], None] | None, *, count: bool, opener: Opener | None) -> tuple[str, int]:
     """The file's sha256 and, when ``count`` is set, its zero pages (otherwise 0), from one read."""
-    return sha256_and_zero_pages(path, check) if count else (sha256_of_file(path, check), 0)
+    return sha256_and_zero_pages(path, check, opener) if count else (sha256_of_file(path, check, opener), 0)
 
 
 def _large_file_stamp(path: Path) -> FileStamp | None:
@@ -322,6 +326,7 @@ def scan_tree(  # noqa: PLR0913 -- the walk's switches; every one is optional an
     zero_pages: dict[str, int] | None = None,
     reuse: Callable[[str, Path], TreeEntry | None] | None = None,
     stamped: bool = False,
+    opener: Opener | None = None,
 ) -> list[TreeEntry]:
     """Every entry under ``root`` with each file hashed: the walk the whole-artifact hash is computed from.
 
@@ -343,7 +348,7 @@ def scan_tree(  # noqa: PLR0913 -- the walk's switches; every one is optional an
                 entries.append(taken)
                 continue
             before = _large_file_stamp(path) if stamped else None
-            read = partial(_hash_and_zero_pages, path, check, count=zero_pages is not None)
+            read = partial(_hash_and_zero_pages, path, check, count=zero_pages is not None, opener=opener)
             if strict:
                 digest, pages = read_checked(path, read)
                 size = read_checked(path, path.stat).st_size

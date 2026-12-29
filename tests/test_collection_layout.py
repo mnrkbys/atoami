@@ -13,7 +13,7 @@ import yaml
 
 from atoami.cli import main
 from atoami.core.case import ArtifactEntry, verify_artifact_integrity
-from atoami.extract.collection import check_collection, detect_layout, list_files, load_layouts, read_records
+from atoami.extract.collection import check_collection, detect_layout, list_files, load_layouts, open_member, read_records
 from atoami.extract.collection_source import CollectionSource
 from atoami.extract.profile import ExtractTarget
 from atoami.extract.request import ADHOC_FORBIDDEN_TYPES
@@ -196,3 +196,34 @@ def test_collection_dir_is_not_an_extraction_type() -> None:
     assert ArtifactType.COLLECTION_DIR in ADHOC_FORBIDDEN_TYPES
     with pytest.raises(ValueError, match="E_EXTRACT_PROFILE_INVALID"):
         ExtractTarget(artifact_type=ArtifactType.COLLECTION_DIR, paths=["/a"])
+
+
+def test_a_member_reached_through_a_link_made_after_the_listing_is_not_read(tmp_path: Path) -> None:
+    folder = _collection(tmp_path)
+    member = folder / "C" / "a%254.evtx"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / member.name).write_text("secret", encoding="utf-8")
+
+    with CollectionSource(folder, check_collection(folder)) as source:
+        (folder / "C").rename(folder / "moved")
+        (folder / "C").symlink_to(outside)
+        with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
+            source.open_file(source.volumes()[0], "dir/a%4.evtx")
+    with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
+        open_member(folder, member)
+
+
+@pytest.mark.parametrize("name", ["Plan.json", "Manifest.jsonl"])
+def test_records_that_name_one_thing_twice_are_refused(tmp_path: Path, name: str) -> None:
+    folder = _collection(tmp_path)
+    records = folder / "Kumade" / name
+    if name == "Plan.json":
+        plan = json.loads(records.read_text(encoding="utf-8"))
+        plan["Files"] *= 2
+        records.write_text(json.dumps(plan), encoding="utf-8")
+    else:
+        records.write_text(records.read_text(encoding="utf-8") * 2, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="E_COLLECTION_LAYOUT_UNKNOWN"):
+        check_collection(folder)

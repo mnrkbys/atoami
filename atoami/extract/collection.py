@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -22,6 +23,7 @@ from atoami.vocabulary import HostOS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from io import BufferedReader
 
 E_UNKNOWN = "E_COLLECTION_LAYOUT_UNKNOWN"
 E_UNSAFE = "E_COLLECTION_UNSAFE_ENTRY"
@@ -112,6 +114,35 @@ def list_files(folder: Path) -> list[str]:
     return sorted(files)
 
 
+def _is_direct_regular_file(folder: Path, path: Path, descriptor: int) -> bool:
+    """Whether ``descriptor`` is the regular file named ``path`` itself, reached through no link below ``folder``."""
+    opened = os.fstat(descriptor)
+    direct = os.path.realpath(path) == os.path.join(os.path.realpath(folder), os.path.relpath(path, folder))  # noqa: PTH118 -- compared as strings
+    return direct and stat.S_ISREG(opened.st_mode) and os.path.samestat(opened, os.lstat(path))
+
+
+def open_member(folder: Path, path: Path) -> BufferedReader:
+    """Open a file of the collection for reading, refusing it when a link leads to it now, whatever the listing saw (15.13)."""
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    stream = os.fdopen(descriptor, "rb")
+    safe = False
+    try:
+        safe = _is_direct_regular_file(folder, path, descriptor)
+    finally:
+        if not safe:
+            stream.close()
+    if not safe:
+        msg = f"{E_UNSAFE}: the folder holds a link or a special file: {path}"
+        raise ValueError(msg)
+    return stream
+
+
+def read_member(folder: Path, name: str) -> str:
+    """The text of one record file, opened as :func:`open_member` opens it."""
+    with open_member(folder, folder / name) as stream:
+        return stream.read().decode("utf-8-sig")
+
+
 def detect_layout(folder: Path, layouts: list[CollectionLayout]) -> CollectionLayout:
     """The one layout whose ``require_paths`` are all files of ``folder``; none and several are both refused."""
     files = set(list_files(folder))
@@ -125,7 +156,7 @@ def detect_layout(folder: Path, layouts: list[CollectionLayout]) -> CollectionLa
 
 def _json(folder: Path, name: str) -> Any:  # noqa: ANN401 -- a JSON document
     try:
-        return json.loads((folder / name).read_text(encoding="utf-8-sig"))
+        return json.loads(read_member(folder, name))
     except (OSError, ValueError) as exc:
         msg = f"{E_UNKNOWN}: {name} could not be read: {exc}"
         raise ValueError(msg) from exc
@@ -146,7 +177,10 @@ def _read_kumade(folder: Path) -> dict[str, CollectedFile]:
     records: dict[str, CollectedFile] = {}
     try:
         planned = {item["Id"]: item for item in plan["Files"]}
-        for number, line in enumerate((folder / name).read_text(encoding="utf-8-sig").split("\n"), start=1):
+        if len(planned) != len(plan["Files"]):
+            msg = f"{E_UNKNOWN}: Kumade/Plan.json names one Id twice"
+            raise ValueError(msg)
+        for number, line in enumerate(read_member(folder, name).split("\n"), start=1):
             if not line.strip():
                 continue
             row = json.loads(line)
@@ -158,6 +192,9 @@ def _read_kumade(folder: Path) -> dict[str, CollectedFile]:
             source_id = item["SourceId"]
             relative = item["RelativePath"].replace("\\", "/").lstrip("/")
             identity = str(row.get("SourceFileId") or "")
+            if output and output.replace("\\", "/") in records:
+                msg = f"{E_UNKNOWN}: {name} line {number} names an output file a second time"
+                raise ValueError(msg)
             # A row without an output file is a failed acquisition; it is kept under a key no file can have.
             records[output.replace("\\", "/") if output else f"//{number}"] = CollectedFile(
                 volume=source_id,

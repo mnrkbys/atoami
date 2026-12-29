@@ -89,6 +89,7 @@ if TYPE_CHECKING:
 
     from atoami.cli.background import OperationContext
     from atoami.core.case import ArtifactEntry, HostEntry, Verification
+    from atoami.extract.collection import CollectionLayout
     from atoami.extract.extractor import ExtractionPlan
     from atoami.extract.image_source import ImageSource
     from atoami.extract.profile import ExtractProfile
@@ -119,21 +120,23 @@ def _existing_extract_manifest(root: Path, *, force: bool) -> ExtractManifest | 
 # ---------------------------------------------------------------------------
 
 
-def _open_source(source: ArtifactEntry, path: Path, *, covered: Collection[Path] | None) -> ImageSource:
-    """The reader of what is extracted from: a disk image, or a collection folder checked again as registration checked it."""
-    if source.type is not ArtifactType.COLLECTION_DIR:
+def _open_source(source: ArtifactEntry, path: Path, *, covered: Collection[Path] | None, layout: CollectionLayout | None) -> ImageSource:
+    """The reader of what is extracted from: a disk image, or a collection folder, read with the ``layout`` its record was checked against."""
+    if source.type is not ArtifactType.COLLECTION_DIR or layout is None:
         return open_image(path, covered=covered)
-    return CollectionSource(path, check_collection(path))
+    return CollectionSource(path, layout)
 
 
-def _refuse_changed_layout(source: ArtifactEntry, case_dir: Path, root: Path) -> None:
+def _refuse_changed_layout(source: ArtifactEntry, case_dir: Path, root: Path) -> CollectionLayout | None:
     """Refuse a layout other than the one the extraction under ``root`` was made with, before anything is planned or recovered (15.13).
 
     An interrupted publication keeps the earlier record in a backup beside ``root``, so those are looked at too. A record
     that cannot be read says nothing here; the run itself refuses it, or rebuilds it with ``--force``.
+
+    Returns the layout of a collection folder, for the reader to use as it is: one run does not load the definition twice.
     """
     if source.type is not ArtifactType.COLLECTION_DIR:
-        return
+        return None
     layout = check_collection(require_artifact_present(source, case_dir))
     current = CollectionLayoutRecord(name=layout.name, fingerprint=layout.fingerprint)
     for directory in (root, *PublicationPaths.leftovers(root, "backup")):
@@ -145,6 +148,7 @@ def _refuse_changed_layout(source: ArtifactEntry, case_dir: Path, root: Path) ->
                     "delete the collection_dir with delete-artifact --confirm, add it again and extract"
                 )
                 raise ValueError(msg)
+    return layout
 
 
 def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource) -> None:
@@ -160,11 +164,13 @@ def _adapt_to_collection(plan: ExtractionPlan, image: ImageSource) -> None:
 
 
 @contextlib.contextmanager
-def _timed_open_image(clock: StageClock, source: ArtifactEntry, image_path: Path, *, covered: Collection[Path] | None) -> Iterator[ImageSource]:
+def _timed_open_image(
+    clock: StageClock, source: ArtifactEntry, image_path: Path, *, covered: Collection[Path] | None, layout: CollectionLayout | None
+) -> Iterator[ImageSource]:
     """``open_image``, with the time it takes to open the reader and find the volumes counted as the ``open`` stage."""
     with contextlib.ExitStack() as stack:
         with clock.stage("open"):
-            image = stack.enter_context(_open_source(source, image_path, covered=covered))
+            image = stack.enter_context(_open_source(source, image_path, covered=covered, layout=layout))
         yield image
 
 
@@ -380,9 +386,9 @@ def preview_extraction(args: argparse.Namespace) -> dict[str, object]:
     # A preview does not hash the whole image (ADR-0247); it says what the records allow (ADR-0249) and the real extraction verifies.
     image_path = require_artifact_present(source, case_dir)
     paths = PublicationPaths.for_operation(extracted_root(case_dir, request.host_id, request.artifact_id), "preview")
-    _refuse_changed_layout(source, case_dir, paths.root)
+    layout = _refuse_changed_layout(source, case_dir, paths.root)
     existing_manifest = _existing_extract_manifest(paths.root, force=request.force)
-    with _open_source(source, image_path, covered=None) as image:
+    with _open_source(source, image_path, covered=None, layout=layout) as image:
         plan = _build_requested_plan(
             image,
             request,
@@ -422,7 +428,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
     case_dir = args.cases_dir / args.case_id
     manifest_path = case_dir / "case.yaml"
     before = load_case_manifest(manifest_path, base_dir=args.cases_dir, verify_hashes=False)
-    _refuse_changed_layout(
+    layout = _refuse_changed_layout(
         find_artifact(find_host(before, args.host_id), args.artifact_id), case_dir, extracted_root(case_dir, args.host_id, args.artifact_id)
     )
     recover_interrupted_publication(
@@ -460,7 +466,7 @@ def _extract(  # noqa: PLR0913 -- the run, who it is logged as, and the clock an
     # patterns each volume already records, and the plan is built from that.
     existing_manifest = _existing_extract_manifest(paths.root, force=request.force)
 
-    with _timed_open_image(clock, source, image_path, covered=covered) as image:
+    with _timed_open_image(clock, source, image_path, covered=covered, layout=layout) as image:
         with clock.stage("plan"):
             plan = _build_requested_plan(
                 image,

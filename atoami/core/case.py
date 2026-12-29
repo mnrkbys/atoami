@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
@@ -37,7 +38,7 @@ from atoami.core.integrity import (
     tree_sha256,
 )
 from atoami.core.manifest_lock import manifest_lock
-from atoami.extract.collection import check_collection, list_files
+from atoami.extract.collection import check_collection, list_files, open_member
 from atoami.vocabulary import ArtifactType, HostOS, load_yaml
 
 if TYPE_CHECKING:
@@ -567,6 +568,7 @@ def _registration_sha256(resolved_path: Path, artifact_type: ArtifactType, measu
     """The hash to record for a path being registered; a ``disk_image``'s measurement is also handed to ``measurements`` when given."""
     if artifact_type is ArtifactType.COLLECTION_DIR:
         check_collection(resolved_path)  # before hashing, which would follow a link out of the folder
+        return tree_sha256(scan_tree(resolved_path, opener=partial(open_member, resolved_path)))
     if artifact_type is not ArtifactType.DISK_IMAGE:
         return _sha256_for_path(resolved_path)
     measured = measure_image(resolved_path)
@@ -1175,11 +1177,13 @@ def verify_artifact_integrity(artifact: ArtifactEntry, case_dir: Path, host_id: 
         return verify_image_integrity(artifact, case_dir, host_id, reuse=reuse, warn_link=warn_link).verification
     now = datetime.now(UTC)
     if read_checked(resolved_path, resolved_path.is_dir):
+        opener = None
         if artifact.type is ArtifactType.COLLECTION_DIR:
-            list_files(resolved_path)  # the hash walk follows links to files, so an unsafe entry is refused before anything is read
+            list_files(resolved_path)  # refuses an unsafe entry before anything is read
+            opener = partial(open_member, resolved_path)  # and again as each file is opened
         table = load_trusted_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, frozenset({"tree"}))
         log = _ReuseLog(table, enabled=reuse)
-        entries = scan_tree(resolved_path, reuse=log.lookup, stamped=True)
+        entries = scan_tree(resolved_path, reuse=log.lookup, stamped=True, opener=opener)
         if tree_sha256(entries) != artifact.sha256:
             _reject_changed(artifact, case_dir, host_id, resolved_path)
         record_integrity_table(case_dir, host_id, artifact.artifact_id, artifact.sha256, entries)

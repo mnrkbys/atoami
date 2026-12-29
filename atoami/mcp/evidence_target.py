@@ -643,6 +643,21 @@ def host_artifact_ids(context: McpContext, *, case_id: str, host_id: str) -> lis
     return sorted(str(item["artifact_id"]) for item in host.get("artifacts") or [] if isinstance(item, dict) and "artifact_id" in item)
 
 
+def derived_artifact_ids(context: McpContext, *, case_id: str, host_id: str, source_artifact_id: str) -> list[str]:
+    """The artifacts ``case.yaml`` records as derived from ``source_artifact_id``, ascending; none of them is opened."""
+    mapping = _read_mapping(context.cases_dir, case_id) or {}
+    derived = []
+    for host in mapping.get("hosts") or []:
+        if not isinstance(host, dict) or host.get("host_id") != host_id:
+            continue
+        for item in host.get("artifacts") or []:
+            metadata = item.get("metadata") if isinstance(item, dict) else None
+            origin = metadata.get("derived_from") if isinstance(metadata, dict) else None
+            if isinstance(origin, dict) and origin.get("artifact_id") == source_artifact_id and "artifact_id" in item:
+                derived.append(str(item["artifact_id"]))
+    return sorted(derived)
+
+
 def check_glob(glob: str) -> None:
     """Validate a glob: the path convention, and that ``pathlib`` can read it as a pattern."""
     check_relative_path(glob, field="glob")

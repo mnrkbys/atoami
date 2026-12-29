@@ -48,6 +48,7 @@ from atoami.mcp.evidence_target import (
     check_glob,
     check_relative_path,
     classify_file,
+    derived_artifact_ids,
     file_mismatch,
     host_artifact_ids,
     kind_of,
@@ -654,11 +655,7 @@ def _eligible(context: McpContext, arguments: dict[str, Any]) -> list[EvidenceTa
             continue
         if named is not None:
             if target.artifact_type == "collection_dir":
-                derived = [
-                    other
-                    for other in host_artifact_ids(context, case_id=case_id, host_id=host_id)
-                    if (open_target(context, case_id=case_id, host_id=host_id, artifact_id=other).derived_from or {}).get("artifact_id") == named
-                ]
+                derived = derived_artifact_ids(context, case_id=case_id, host_id=host_id, source_artifact_id=named)
                 remedy = f"search the artifacts extracted from it: {', '.join(derived)}" if derived else "extract it first with start_extraction"
                 message = f"collection_dir is not searched; {remedy}"
                 raise invalid_param(message=message, field="artifact_id")
