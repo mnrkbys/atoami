@@ -1008,8 +1008,8 @@ records: kumade # reader of the collector's own records
 
 収集レイアウトは、元のパスの解釈を決める。マニフェストは`collection.layout`に名前と指紋を持つ。指紋は、レイアウトのYAMLの`sha256`と、記録の読み手がコードで持つ版の番号から作る。
 
-- 指紋が記録と違うときは、範囲や`--path`の指定、`--force`にかかわらず、`extract`を`E_EXTRACT_LAYOUT_CHANGED`で拒否する。古い解釈で取り出したファイルと記録を、新しい指紋の下に持ち越さないためである。抽出済みの出力は読める。撤回（`--drop-path`・`--drop-adhoc`）と`prune-extracted`は、通常どおり`--confirm`を要し、指紋を変えない
-- 新しいレイアウトで取り出すには、`collection_dir`を`delete-artifact --confirm`で削除し（派生も消える。4.8節）、`add-artifact`で登録し直して`extract`する
+- 指紋が記録と違うときは、範囲や`--path`の指定、撤回（`--drop-path`・`--drop-adhoc`）、`--force`にかかわらず、すべての`extract`を`E_EXTRACT_LAYOUT_CHANGED`で拒否する。撤回も残る分を抽出し直すためで、解釈の違う出力と記録を混ぜない。抽出済みの出力は読める。新しい出力を作らない`prune-extracted`だけは、通常どおり使える
+- 新しいレイアウトで取り出すには、`collection_dir`を`delete-artifact --confirm`で削除し（派生も消える。4.8節）、`add-artifact`で登録し直して`extract`する。解消の手順はこれだけで、エラーの文にも示す
 
 ### 完全性と収集の記録
 
