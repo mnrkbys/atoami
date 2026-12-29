@@ -302,6 +302,7 @@
 | 0292 | [Extract From a Collection Folder With the Disk Image Profiles](0292-extract-from-a-collection-folder.md) |
 | 0293 | [Read More Persistence Locations With a RECmd Batch](0293-read-more-persistence-locations-with-a-recmd-batch.md) |
 | 0294 | [Parse Task Definitions, Defender Logs and PowerShell History With Juntei](0294-parse-tasks-defender-logs-and-powershell-history-with-juntei.md) |
+| 0295 | [Read OneDrive Sync Databases and Logs With Own Parsers](0295-read-onedrive-sync-databases-and-logs-with-own-parsers.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。
