@@ -1115,7 +1115,6 @@ _HAND_DECLARED = (
             json_columns=frozenset({"_partition", "details"}),
         ),
         timestamp_text_columns=frozenset({"timestamp"}),
-        time_field=("timestamp", "timestamp_unix_ms"),
         default_fields=("command", "user", "source_file", "line_number", "entry_start_line", "problems"),
         summarizable_fields=("user", "shell_host", "source_file", "command"),
     ),

@@ -361,6 +361,7 @@ CyberChefはJavaScriptで書かれ、Node.jsから使うAPIを持つ（npmのパ
 | `evtx_dump`        | 同上                                                                                                              |
 | `pstrings`         | 同上                                                                                                              |
 | `rg`               | 同上                                                                                                              |
+| `juntei`           | 同上                                                                                                              |
 | `yara_x`・`capa`   | 同上                                                                                                              |
 | `floss`            | 同上、およびLinuxのaarch64（上流が配布していない）                                                                |
 | `die`              | WindowsとLinux以外（Linuxはアーキテクチャを問わない。取得せず、導入済みのものを探すため）                          |
