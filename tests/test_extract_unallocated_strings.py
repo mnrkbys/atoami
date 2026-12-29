@@ -59,6 +59,8 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake pstrin
 
 
 class _Disk:
+    collected = False
+
     """An NTFS volume of ``content`` whose free runs are ``free`` (byte ranges), offering what planning and extraction ask of an image."""
 
     #: The files a real reader opens to construct itself; a fake image has none, so a preview finds no record that fits it.

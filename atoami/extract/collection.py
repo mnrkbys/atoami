@@ -70,6 +70,8 @@ class CollectedFile:
     status: str | None
     #: The MFT record number, where the collector recorded one.
     inode: int | None
+    #: The computer name the record carries, if any.
+    computer: str | None = None
 
 
 def load_layouts(directory: Path) -> list[CollectionLayout]:
@@ -149,14 +151,15 @@ def _read_kumade(folder: Path) -> dict[str, CollectedFile]:
                 continue
             row = json.loads(line)
             _require_version(row, f"{name} line {number}")
-            output = row["RelativeOutputPath"]
+            output = row["RelativeOutputPath"] or ""
             item = planned.get(row["ObservationId"])
-            if not output or item is None:
+            if item is None:
                 continue
             source_id = item["SourceId"]
             relative = item["RelativePath"].replace("\\", "/").lstrip("/")
             identity = str(row.get("SourceFileId") or "")
-            records[output.replace("\\", "/")] = CollectedFile(
+            # A row without an output file is a failed acquisition; it is kept under a key no file can have.
+            records[output.replace("\\", "/") if output else f"//{number}"] = CollectedFile(
                 volume=source_id,
                 path=relative,
                 stream=item.get("Stream") or None,
@@ -164,6 +167,7 @@ def _read_kumade(folder: Path) -> dict[str, CollectedFile]:
                 method=row.get("Method"),
                 status=row.get("Status"),
                 inode=int(identity.removeprefix("ntfs-record:")) if identity.startswith("ntfs-record:") else None,
+                computer=row.get("Computer") or None,
             )
     except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
         msg = f"{E_UNKNOWN}: the records of the collection are incomplete or broken: {type(exc).__name__}: {exc}"

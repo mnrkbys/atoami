@@ -90,3 +90,32 @@ def test_add_artifact_registers_a_collection_and_refuses_a_folder_without_record
     assert main([*add, str(_collection(tmp_path))]) == 0
     [artifact] = yaml.safe_load((tmp_path / "cases" / "IR-2026-040" / "case.yaml").read_text(encoding="utf-8"))["hosts"][0]["artifacts"]
     assert artifact["type"] == "collection_dir"
+
+
+def test_a_collection_is_extracted_with_the_image_profiles(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = _collection(tmp_path)
+    events = folder / "C" / "Windows" / "System32" / "winevt" / "Logs"
+    events.mkdir(parents=True)
+    (folder / "C" / "a%254.evtx").rename(events / "a%254.evtx")
+    plan = {"SchemaVersion": 1, "Files": [{"Id": "1", "SourceId": "C", "RelativePath": "Windows\\System32\\winevt\\Logs\\a%4.evtx"}]}
+    (folder / "Kumade" / "Plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    row = {"SchemaVersion": 1, "ObservationId": "1", "RelativeOutputPath": "C/Windows/System32/winevt/Logs/a%254.evtx", "Computer": "WS-9"}
+    (folder / "Kumade" / "Manifest.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    (folder / "Volume-2").mkdir()
+    (folder / "Volume-2" / "x").write_bytes(b"x")
+    case = ["--case-id", "IR-2026-041", "--cases-dir", str(tmp_path / "cases")]
+    host = ["--host-id", "windows-host-001"]
+    assert main(["create-case", *case]) == 0
+    assert main(["add-host", *case, *host, "--os", "windows"]) == 0
+    assert main(["add-artifact", *case, *host, "--type", "collection_dir", "--path", str(folder)]) == 0
+
+    assert main(["extract", *case, *host, "--artifact-id", "collection_dir-001", "--profile", "windows-default"]) == 0, capsys.readouterr().err
+
+    root = tmp_path / "cases" / "IR-2026-041" / "windows-host-001" / "extracted" / "collection_dir-001"
+    manifest = json.loads((root / "extract_manifest.json").read_text(encoding="utf-8"))
+    assert (manifest["collection"]["layout"]["name"], manifest["collection"]["hostname"]) == ("kumade", "WS-9")
+    assert [item["type"] for item in manifest["volumes"][0]["derived_artifacts"]] == ["evtx_dir"]
+    warnings = manifest["warnings"] + manifest["volumes"][0]["warnings"]
+    assert any(warning.startswith("W_EXTRACT_COLLECTION_INCOMPLETE: Volume-2") for warning in warnings)
+    assert any(warning.startswith("W_EXTRACT_NOT_COLLECTED") for warning in warnings)
+    assert not any(warning.startswith("W_EXTRACT_TARGET_MISSING") for warning in warnings)

@@ -110,6 +110,22 @@ class ProfileRecord(BaseModel):
     sha256: str
 
 
+class CollectionLayoutRecord(BaseModel):
+    """The collection layout an extraction read a folder with (docs/design/15.13)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    fingerprint: str
+
+
+class CollectionRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    layout: CollectionLayoutRecord
+    hostname: str | None = None
+
+
 class ExtractManifest(BaseModel):
     """Root object persisted as ``extracted/<disk_artifact_id>/extract_manifest.json``."""
 
@@ -126,6 +142,7 @@ class ExtractManifest(BaseModel):
     volumes: list[VolumeRecord] = []
     materialized: bool = True
     warnings: list[str] = []
+    collection: CollectionRecord | None = None
 
     def save(self, manifest_path: Path) -> None:
         """Write the manifest atomically."""

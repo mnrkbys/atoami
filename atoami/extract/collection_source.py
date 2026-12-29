@@ -26,8 +26,25 @@ _DRIVE = re.compile(r"[A-Za-z]")
 _NOT_CONTENT = frozenset({"AppExecLink", "VssAppExecLink"})
 
 
+def _one_computer(records: dict[str, CollectedFile]) -> str | None:
+    computers = {record.computer for record in records.values() if record.computer}
+    return computers.pop() if len(computers) == 1 else None
+
+
+def _unmet_records(records: dict[str, CollectedFile], present: set[str]) -> Iterator[tuple[str, str]]:
+    """The acquisitions the records call failed, and those they call done whose file is not in the folder."""
+    for output, record in records.items():
+        name = f"{record.volume}:/{record.path}"
+        if record.status not in (None, "Acquired"):
+            yield name, f"the collector recorded it as {record.status}"
+        elif output not in present:
+            yield name, "recorded as acquired, but not in the folder"
+
+
 class CollectionSource(ImageSource):
     """The volumes of a collection folder. ``incomplete`` lists what is left out, each with the reason."""
+
+    collected = True
 
     def __init__(self, folder: Path, layout: CollectionLayout) -> None:
         from dissect.target.filesystem import VirtualFilesystem  # noqa: PLC0415 -- as image_source, kept local
@@ -43,7 +60,11 @@ class CollectionSource(ImageSource):
         mapped: list[tuple[str, str, Path]] = []
         records = read_records(folder, layout)
         letters: dict[str, str] = {}
-        for relative in list_files(folder):
+        #: The computer the records name; None when they name none or several.
+        self.hostname = _one_computer(records)
+        files = list_files(folder)
+        self.incomplete.extend(_unmet_records(records, set(files)))
+        for relative in files:
             top, _, rest = relative.partition("/")
             if not rest:
                 continue

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from atoami.extract.image_source import FileRef, ImageSource, VolumeRef
+    from atoami.extract.manifest import CollectionRecord
     from atoami.extract.profile import ExtractProfile, ExtractTarget
 
 WINDOWS_MAX_PATH = 260
@@ -58,6 +59,8 @@ _PROBE_REMOVE_BACKOFF_SECONDS = 0.1
 
 W_NO_MATCHING_PROFILE = "W_EXTRACT_NO_MATCHING_PROFILE"
 W_TARGET_MISSING = "W_EXTRACT_TARGET_MISSING"
+W_NOT_COLLECTED = "W_EXTRACT_NOT_COLLECTED"
+W_COLLECTION_INCOMPLETE = "W_EXTRACT_COLLECTION_INCOMPLETE"
 W_UNSUPPORTED_FS = "W_EXTRACT_UNSUPPORTED_FS"
 W_PARTIAL_READ = "W_EXTRACT_PARTIAL_READ"
 W_LONG_PATH = "W_EXTRACT_LONG_PATH"
@@ -180,6 +183,7 @@ class ExtractionPlan:
     warnings: list[str] = field(default_factory=list)
     #: Warnings about this run rather than about what it extracts: reported with it, never recorded in the extract manifest.
     run_warnings: list[str] = field(default_factory=list)
+    collection: CollectionRecord | None = None
 
     def planned_artifacts(self) -> list[tuple[PlannedVolume, PlannedArtifact]]:
         """Flatten the plan into (volume, artifact) pairs in enumeration order."""
@@ -251,7 +255,15 @@ def _apply_profile(
     volume_ref = planned.volume
     planned.profile = select_profile(profiles, image, volume_ref, host_os=host_os, requested_name=profile_name)
     if planned.profile is not None:
-        return planned.profile.targets
+        if not image.collected:
+            return planned.profile.targets
+        # A generated target reads the filesystem itself, which a collection folder does not have.
+        planned.warnings.extend(
+            f"{W_NOT_COLLECTED}: {volume_ref.partition_key} {target.artifact_type.value} reads the filesystem itself"
+            for target in planned.profile.targets
+            if target.is_generated
+        )
+        return [target for target in planned.profile.targets if not target.is_generated]
     planned.warnings.append(f"{W_NO_MATCHING_PROFILE}: {volume_ref.partition_key}")
     fallback = select_unmatched_target(profiles, volume_ref, host_os=host_os)
     if fallback is None:

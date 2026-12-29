@@ -114,6 +114,9 @@ class ImageSource:
       as one volume with ``partition_key='p0'`` and ``start_sector=0``.
     """
 
+    #: True for a collection folder: it holds only the files a collector took, and no filesystem of its own.
+    collected = False
+
     def __init__(self, image_path: Path, *, covered: Collection[Path] | None = None) -> None:
         """Open the image. ``covered`` is the set of files whose hash was verified for it (ADR-0248): a reader that opens another
         file, or fails to open one of them, is refused, so what the extraction reads is what the verification covered."""
