@@ -76,6 +76,13 @@ TIME_KIND_MEANINGS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
             "destlist_creation_time": "DestListの項目が作られた時刻（`CreationTime`）。Customのジャンプリストは持たない",
             "destlist_last_modified": "DestListの項目が最後に開かれた時刻（`LastModified`）。Customのジャンプリストは持たない",
         },
+        "bits_jobs": {
+            "created": "ジョブの作成時刻",
+            "modified": "ジョブが最後に変更された時刻",
+            "transfer_completed": "ジョブの転送が完了した時刻",
+            "expiration": "ジョブが変更されなければBITSが削除する時刻（起きた出来事の時刻ではない）",
+            "remote_modified": "ファイルの記録が持つ取得元の更新時刻（端末の出来事の時刻ではない）",
+        },
         "onedrive_items": {
             "last_change": "同期データベースが持つ項目の`lastChange`",
             "disk_creation": "同期データベースが持つ`diskCreationTime`",

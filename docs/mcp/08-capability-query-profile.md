@@ -274,6 +274,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `scheduled_tasks`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`registration_date`・`last_run_time`。時差の無い時刻は行にならない（10.13節） |
 | `defender_log_entries`   | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。時差が`UTC`でない行は時系列クエリから外れる（10.13節） |
 | `powershell_history`     | —                                  | —                  | 実行の時刻が無い（10.13節） |
+| `bits_jobs`              | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い行は時系列クエリから外れる |
 | `onedrive_items`         | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い項目は時系列クエリから外れる |
 | `onedrive_deletions`     | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。秒として読む2表だけが持つ |
 | `onedrive_logs`          | `timestamp` / `timestamp_unix_ms`   | —                  | null許容 |
@@ -389,6 +390,11 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `jumplist_access` | `tracker_created_on` | TrackerDataBaseBlockが記録する項目のショートカットの生成時刻 |
 | `jumplist_access` | `destlist_creation_time` | DestListの項目が作られた時刻（`CreationTime`）。Customのジャンプリストは持たない |
 | `jumplist_access` | `destlist_last_modified` | DestListの項目が最後に開かれた時刻（`LastModified`）。Customのジャンプリストは持たない |
+| `bits_jobs` | `created` | ジョブの作成時刻 |
+| `bits_jobs` | `modified` | ジョブが最後に変更された時刻 |
+| `bits_jobs` | `transfer_completed` | ジョブの転送が完了した時刻 |
+| `bits_jobs` | `expiration` | ジョブが変更されなければBITSが削除する時刻（起きた出来事の時刻ではない） |
+| `bits_jobs` | `remote_modified` | ファイルの記録が持つ取得元の更新時刻（端末の出来事の時刻ではない） |
 | `onedrive_items` | `last_change` | 同期データベースが持つ項目の`lastChange` |
 | `onedrive_items` | `disk_creation` | 同期データベースが持つ`diskCreationTime` |
 | `onedrive_items` | `disk_last_access` | 同期データベースが持つ`diskLastAccessTime` |
@@ -659,6 +665,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `source_file` |
 | `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
 | `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
+| `bits_jobs`              | `timestamp` `time_kind` `job_name` `state` `owner_sid` `url` `local_path` `notify_program` `notify_arguments` `record_origin` |
 | `onedrive_items`         | `timestamp` `time_kind` `item_type` `account` `path` `name` `size` `file_status` `last_known_pin_state` `source_file` |
 | `onedrive_deletions`     | `timestamp` `deletion_table` `name` `path` `process` `notification_time` `source_file` |
 | `onedrive_logs`          | `timestamp` `code_file` `function` `params` `account` `source_file` |
@@ -725,6 +732,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `action_type` `user` `logon_type` `run_level` `author` `task_name` |
 | `defender_log_entries`   | `entry_type` `log` `threat_name` `process` `path` `source_file` |
 | `powershell_history`     | `user` `shell_host` `source_file` `command` |
+| `bits_jobs`              | `time_kind` `job_name` `job_type` `state` `owner_sid` `record_origin` `source_file` |
 | `onedrive_items`         | `time_kind` `item_type` `account` `file_status` `last_known_pin_state` `source_file` |
 | `onedrive_deletions`     | `deletion_table` `account` `process` `source_file` |
 | `onedrive_logs`          | `code_file` `function` `log_type` `account` `key_state` `source_file` |
@@ -781,6 +789,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `...juntei.juntei.ScheduledTasksRunner`                 | `full`               | 絞り込みなし                                         |
 | `defender_log_entries`   | `...juntei.juntei.DefenderLogsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | `powershell_history`     | `...juntei.juntei.PowerShellHistoryRunner`              | `full`               | 絞り込みなし                                         |
+| `bits_jobs`              | `...bits.bits.BitsJobsRunner`                           | `full`               | 絞り込みなし                                         |
 | `onedrive_items`         | `...onedrive.sync.OneDriveItemsRunner`                  | `full`               | 絞り込みなし                                         |
 | `onedrive_deletions`     | `...onedrive.sync.OneDriveDeletionsRunner`              | `full`               | 絞り込みなし                                         |
 | `onedrive_logs`          | `...onedrive.logs.OneDriveLogsRunner`                   | `full`               | 絞り込みなし                                         |

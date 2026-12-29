@@ -20,6 +20,7 @@ class ArtifactType(StrEnum):
     WMI_REPOSITORY_DIR = "wmi_repository_dir"  # CIMリポジトリ一式（3.1.4節）
     RECYCLE_BIN_DIR = "recycle_bin_dir"  # ごみ箱の$I・INFO2（3.1.6節）
     ONEDRIVE_DIR = "onedrive_dir"  # OneDriveのsettingsとlogs（3.1.16節）
+    BITS_DIR = "bits_dir"  # BITSのキューとESEのログ（3.1.17節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
@@ -335,6 +336,10 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 - `SyncEngineDatabase.db`・`SafeDelete.db`は`-wal`・`-journal`とともに置く
 - `general.keystore`・`ObfuscationStringMap.txt`はログの難読化を戻すための鍵と対応表で、ログと同じ場所に置く
 
+### 3.1.17 `bits_dir`（BITSのキュー）
+
+`%ProgramData%\Microsoft\Network\Downloader`のファイル（`qmgr.db`とESEのログ、または`qmgr0.dat`・`qmgr1.dat`）を置くディレクトリである（10.15節、ADR-0297）。Capabilityは`bits_jobs`である。
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。
@@ -372,6 +377,7 @@ class Capability(StrEnum):
     ONEDRIVE_ITEMS = "onedrive_items"  # OneDriveの同期データベースの項目（10.14節）
     ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
+    BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

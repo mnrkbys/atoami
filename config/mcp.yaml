@@ -170,6 +170,7 @@ capability_tags:
   scheduled_tasks: [persistence]
   defender_log_entries: [detection]
   powershell_history: [execution, user_activity]
+  bits_jobs: [persistence, file_access]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
   onedrive_logs: [user_activity, file_access]

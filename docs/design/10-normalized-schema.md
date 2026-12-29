@@ -5502,3 +5502,66 @@ IDが欠けた行は、どの行とも結び付けず、パスの引き当てに
 ### 旧形式の`<UserCid>.dat`
 
 読まない。`SyncEngineDatabase.db`の無いフォルダーに`.dat`があれば`W_ONEDRIVE_DAT_NOT_READ`で名指しする（12章）。
+
+## 10.15 BITS（`bits_jobs`）
+
+BITSのジョブを`bits_dir`（`%ProgramData%\Microsoft\Network\Downloader`の一式）から自前で読む（ADR-0297）。値は記録のまま格納し、判定はしない。
+
+### 読むもの
+
+| ファイル                    | 版                 | 有効な行                                                                 | 残った領域からの復元 |
+| --------------------------- | ------------------ | ------------------------------------------------------------------------ | -------------------- |
+| `qmgr.db`                   | Windows 10以降     | ESEの`Jobs`・`Files`表の`Blob`。ジョブは`Files`の`Id`でファイルを挙げる | する                 |
+| `edb*.log`・`*.jrs`         | Windows 10以降     | なし                                                                     | する                 |
+| `qmgr0.dat`・`qmgr1.dat`    | Windows 8.1まで    | 先頭のジョブの一覧                                                       | する（一覧より後）   |
+
+- `qmgr.db`は、ダーティーなら作業用コピーにトランザクションログを再生して有効な行を読む（8章「ESEのトランザクションログの適用」と同じ`_ese/`）。再生できなければそのまま読み、`W_ESE_DATABASE_DIRTY`にする
+- 復元は、再生前の`qmgr.db`と各ログ・`.dat`のバイト列を直接調べる。ページやログのレコードの構造はたどらない。ESEで削除済みになった行も、ログにだけ残る版も、同じ方法で拾うためである
+- ジョブは、ジョブの区切りの目印（BITSの版ごとのGUID）の後ろから、型・優先度・状態が定義された値で、名前・説明・起動プログラム・引数・所有者の文字列と、ファイルの目印、時刻まで読めたものを拾う
+- 先頭が上書きされたジョブは、ファイルの目印の後ろの時刻が妥当なら、目印より前を後ろ向きに読めるところまで読む（所有者・引数・起動プログラム・説明・名前・型と状態とID）。読めない項目はnullにする
+- `qmgr.db`の系統では、ファイルの記録をファイルの目印の後ろからも拾う。ファイルのIDは、目印の手前に`Files`表の行の見出しが残っていて確かめられる場合にだけ読み、ほかはnullにする
+
+**ジョブとファイルの結び付け（`qmgr.db`の系統）。** ジョブが挙げる`file_id`ごとに、次の順で結ぶ。`.dat`はジョブの中にファイルがあるので結び付けは要らない。
+
+1. 有効なジョブは、有効な`Files`の行と結ぶ
+2. 復元したジョブは、ジョブの出所（下記「版違いと重複」の`sources`）のどれかを共有する、同じIDのファイルの版が1つだけならそれと結ぶ。共有する版が無ければ、全体で1つだけならそれと結ぶ
+3. 版が複数あるか1つも無ければ結ばない。ジョブの行は`file_id`だけを持ち、ファイルの列はnullにする。結ばなかった版は、ジョブの列がnullの行として`file_id`付きで残す
+
+IDを確かめられないファイルは結ばず、ジョブの列がnullの行にする。
+
+起動プログラムを設定したジョブの試料は無く、その値は人工の入力でだけ確かめる。Windows 7より前の版の`.dat`も試料が無い。
+
+### 行と列（パターンB）
+
+ジョブとそのファイルの組を1行にする。ファイルの無いジョブは、ファイルの列がnullの1行、どのジョブにも付かないファイルは、ジョブの列がnullの1行にする。
+
+親のカラム: `job_id`・`job_name`・`description`・`job_type`・`priority`・`state`・`owner_sid`・`notify_program`・`notify_arguments`・`notify_flags`・`error_count`・`transient_error_count`・`retry_delay`・`no_progress_timeout`・`file_count`・`file_id`・`url`・`local_path`・`temp_path`・`bytes_transferred`・`bytes_total`・`drive`・`volume`・`volume_serial`・`record_origin`・`source_file`・`source_offset`・`file_record_origin`・`file_source_file`・`file_source_offset`・`details`。
+
+- `job_type`・`priority`・`state`は`BG_JOB_TYPE`・`BG_JOB_PRIORITY`・`BG_JOB_STATE`の名前（小文字）にし、定義に無い値は数値の文字列にする
+- `record_origin`は`live`（`qmgr.db`の有効な行、`.dat`の一覧）か`recovered`（残った領域から）である。`recovered`のジョブは削除されたとは限らず、書き換え前の版のこともある
+- `record_origin`・`source_file`・`source_offset`はジョブの記録の出所、`file_`を付けた3列はファイルの記録の出所である。ジョブの無い行はジョブの側を、ファイルの列の無い行はファイルの側をnullにする
+- `source_offset`・`file_source_offset`はファイル内の位置で、ESEの行から読んだ`live`はnullにする
+- `bytes_total`が全ビット1（サイズがまだ分からない。`BG_SIZE_UNKNOWN`）ならnullにし、`details`の`bytes_total_unknown`を真にする。0は0のまま格納する。ほかに符号付き64ビットに入らない値があれば、列はnullにして`details`に10進の文字列で持つ
+- 子の行の`time_kind`は`created`・`modified`・`transfer_completed`・`expiration`（ジョブ）と`remote_modified`（ファイル）。値の無い時刻は行にしない
+
+**版違いと重複。** ジョブの記録どうし、ファイルの記録どうしで、出所の3列を除く全項目が同じものは1行にまとめ、`details`の`copies`に件数を持つ。残すのは`live`、次に`qmgr.db`、次にログの順である。状態や時刻が違う版は別の行として残す。どれが最新かは判定しない。
+
+まとめるのはジョブ・ファイルの記録ごとに結び付けの前で行い、まとめた版は代表の出所の列とは別に、現れたすべての`source_file`を`sources`として持つ。版の数と出所の共有はこの`sources`で判定するので、代表に選ばれなかった出所の版も数える。複数のファイルに現れた版は、`details`の`job_sources`・`file_sources`に一覧を持つ。一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, file_source_file, file_source_offset, file_record_origin, job_id, file_id)`とする。
+
+### 警告
+
+- `W_BITS_FILE_UNREADABLE`: ファイルを読めない、または`qmgr.db`・`.dat`の構造が読めない
+- `W_BITS_RECORD_UNREADABLE`: 空でない有効な行の`Blob`や`.dat`の一覧のジョブが読めない（目印が壊れている・知らない版である場合を含む）。理由を分けて件数を示す。空の`Blob`は警告せず、行にもしない
+- 読むファイルがあり、1つも読めなければ`E_PARSE_BITS_INVALID`
+
+### 抽出
+
+標準のプロファイルで`/ProgramData/Microsoft/Network/Downloader/*`を`bits_dir`に取り出す（`optional_paths`。15章）。
+
+### 形式の出典
+
+`.dat`のキューの目印は16バイト目にあり、Windows Server 2012 R2の試料では24バイト目にある。両方を読む。
+
+エラーを持つジョブの記録には一時エラー回数を持たない形があり、記録の時刻がすべて妥当になる並びで読む（持たないときは`transient_error_count`がnull）。どちらとも決まらないときは回数（`error_count`を除く）と時刻をnullにし、`details`の`metadata_ambiguous`を真にする。
+
+形式の知識は[Sootmark/bits](https://github.com/Sootmark/bits)（MITかApache-2.0）と、エラーを持つジョブの並びについて[KotlaAvinash/qmgr_bits_parser](https://github.com/KotlaAvinash/qmgr_bits_parser)（MIT）による。コードは移植せず、同じ目印と並びを読む。`THIRD_PARTY_NOTICES.md`に出典を載せる。
