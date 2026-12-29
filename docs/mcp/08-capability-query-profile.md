@@ -647,9 +647,9 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `jumplist_access`        | `timestamp` `time_kind` `action` `app_id` `app_id_description` `entry_type` `entry_name` `local_path` `target_id_path` `arguments` `source_file`             |
 | `shellbag_access`        | `timestamp` `time_kind` `named_path` `item_type` `mru_position` `source_file`                                                                    |
 | `recycle_bin_entries`    | `timestamp` `action` `original_path` `size` `format` `sid` `content_name` `source_file`                                                           |
-| `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `problems` `source_file` |
-| `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `entry_details` `source_file` `line` |
-| `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` `problems` |
+| `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `source_file` |
+| `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
+| `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
 | `recentfilecache_entries` | `path` `entry_index` `source_file`                                                                                                              |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |

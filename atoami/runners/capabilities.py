@@ -1054,7 +1054,6 @@ _HAND_DECLARED = (
             "user",
             "registration_date",
             "registration_time_zone",
-            "problems",
             "source_file",
         ),
         summarizable_fields=("action_type", "user", "logon_type", "run_level", "author", "task_name"),
@@ -1090,7 +1089,7 @@ _HAND_DECLARED = (
         ),
         timestamp_text_columns=frozenset({"timestamp"}),
         time_field=("timestamp", "timestamp_unix_ms"),
-        default_fields=("timestamp", "time", "time_zone", "entry_type", "threat_name", "process", "path", "entry_details", "source_file", "line"),
+        default_fields=("timestamp", "time", "time_zone", "entry_type", "threat_name", "process", "path", "source_file", "line"),
         summarizable_fields=("entry_type", "log", "threat_name", "process", "path", "source_file"),
     ),
     CapabilitySpec(
@@ -1115,7 +1114,7 @@ _HAND_DECLARED = (
             json_columns=frozenset({"_partition", "details", "problems"}),
         ),
         timestamp_text_columns=frozenset({"timestamp"}),
-        default_fields=("command", "user", "source_file", "line_number", "entry_start_line", "problems"),
+        default_fields=("command", "user", "source_file", "line_number", "entry_start_line"),
         summarizable_fields=("user", "shell_host", "source_file", "command"),
     ),
     CapabilitySpec(
