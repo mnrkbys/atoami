@@ -23,7 +23,6 @@ class ArtifactType(StrEnum):
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
     FILE_COLLECTION = "file_collection"  # Runnerを持たない任意ファイル群（参照専用。6章・docs/mcp/06-evidence-access.md）
-    COLLECTION_DIR = "collection_dir"  # 収集ツールの出力（extractの抽出元。3.1.14節・15.13節）
     DERIVED_FILES = "derived_files"  # アドホックの派生のジョブが書き出したファイル群（参照専用。3.1.10節）
     BROWSER_DIR = "browser_dir"  # ユーザーのブラウザのディレクトリ（Chromium系のUser Data・Firefox・Internet Explorer。3.1.11節）
     WINDOWS_DPAPI_DIR = "windows_dpapi_dir"  # ブラウザ復号のDPAPI・CNG鍵素材（補助入力。3.1.12節）
