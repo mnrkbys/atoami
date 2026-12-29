@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from atoami.extract.collection import detect_layout, list_files, load_layouts, read_records
+from atoami.extract.collection_source import CollectionSource
 
 LAYOUTS = load_layouts(Path(__file__).resolve().parents[1] / "config" / "collection_layouts")
 
@@ -55,3 +56,21 @@ def test_a_link_and_a_case_clash_are_refused(tmp_path: Path, make: object) -> No
 
     with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
         list_files(folder)
+
+
+def test_a_drive_folder_is_read_at_the_original_paths(tmp_path: Path) -> None:
+    folder = _collection(tmp_path)
+    (folder / "C" / "unrecorded").write_bytes(b"y")
+    (folder / "Volume-2").mkdir()
+    (folder / "Volume-2" / "f").write_bytes(b"z")
+
+    with CollectionSource(folder, detect_layout(folder, LAYOUTS)) as source:
+        (volume,) = source.volumes()
+        (found,) = source.iter_files(volume, "/DIR/*.evtx")
+        with source.open_file(volume, found.path) as handle:
+            content = handle.read()
+
+    assert (volume.partition_key, volume.mount_hint, volume.fs_type) == ("drive-c", "C:", "ntfs")
+    assert (found.path.casefold(), found.size, found.inode, found.mft_sequence) == ("/dir/a%4.evtx", 1, "42", None)
+    assert content == b"x"
+    assert [name for name, _ in source.incomplete] == ["C/unrecorded", "Volume-2"]
