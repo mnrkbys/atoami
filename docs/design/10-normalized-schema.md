@@ -1475,6 +1475,8 @@ ShellBags（`shellbag_access`）は「ユーザーがそのフォルダを表示
 
 LECmdは、読めなかったショートカットや書けなかった出力を標準出力の「`Error …`」「`Unable to …`」の行で知らせる。開けないファイルやフォルダがあれば終了コード1、壊れたファイルだけなら0で終わり、どちらでもRunnerは出力を読む（8章「EZ Toolsの終了コード」）。これらのショートカットはJSONに現れないため、Runnerは`W_LECMD_ERROR`として記録する（14章「warning code定義（LECmd Runner）」）。すべてのショートカットが読めずJSONが作られない場合は`E_TOOL_OUTPUT_MISSING`とし、LECmdのエラーを添える。
 
+LinkInfoもシェルアイテムも持たないショートカットは`local_path`と`target_id_path`がnullで、実行先は`relative_path`と`environment_variables`にだけある。`environment_variables`・`icon_location`・`show_window`・`anomalies`はLECmdが書いた値のままで、悪性の判定はしない。パスの検索と`show_window`の集約をするため、`details`ではなくカラムにする（ADR-0291）。
+
 #### lnk_files table
 
 | カラム名              | 型                  | 備考 / 対応JSONフィールド                                                                                                                                                                                                |
@@ -1497,6 +1499,10 @@ LECmdは、読めなかったショートカットや書けなかった出力を
 | `target_mft_entry`    | INTEGER             | `TargetMFTEntryNumber`（16進文字列を整数へ変換）。null許容。下記「ターゲットのMFT参照」                                                                                                                                  |
 | `target_mft_sequence` | INTEGER             | `TargetMFTSequenceNumber`（同上）。null許容                                                                                                                                                                              |
 | `drive_type`          | TEXT                | `DriveType`。null許容（LinkInfoのボリューム情報が無い場合）                                                                                                                                                              |
+| `environment_variables` | TEXT              | `EnvironmentVariables`（EnvironmentVariableDataBlockの実行先）。無ければnull |
+| `icon_location`       | TEXT                | `IconLocation`。無ければnull |
+| `show_window`         | TEXT                | `ShowWindow`（`SwShowminnoactive`等）。無ければnull |
+| `anomalies`           | TEXT                | `Anomalies`。LECmdがそのショートカットについて挙げた問題を`\|`でつないだ文。無ければnull |
 | `source_file`         | TEXT                | LNKファイルのパス（アーティファクト内の相対パス。本章「共通規約」）/ `SourceFile`                                                                                                                                       |
 | `details`             | TEXT                | 共通仕様に従う。格納する元フィールド: `FileAttributes`, `HeaderFlags`, `MACVendor`, `ExtraBlocksPresent`                                                                                                                  |
 
@@ -1596,6 +1602,8 @@ JLECmdのCSV列と構造体の対応を次に示す。JSON出力では`CreationT
 | `SourceCreated` / `SourceModified` / `SourceAccessed` | ジャンプリストファイル自身のMACB                                   | ファイルシステム |
 
 参照ホストの実測（全ジャンプリストファイル）では、ExtraBlocksの内訳は`PropertyStoreDataBlock` 253、`TrackerDataBaseBlock` 201、`IconEnvironmentDataBlock` 50、`VistaAndAboveIdListDataBlock` 1、`EnvironmentVariableDataBlock` 1であった。**TrackerDataBlockを持たないLNKが存在する**ため、LNK由来のカラムは常に埋まるとは限らない。
+
+**DestListに無い項目**: JLECmdは`--withDir`を付けると、AutomaticDestinationsの中にあってDestListに無い項目も出力する（CSVの`Notes`が`Found in Directory, not DestList`）。Runnerは通常の起動の後に`--withDir`を付けてもう一度起動し、2回目の出力からはこの行だけを足す（ADR-0291）。2回に分けるのは、`--withDir`ではDestListに無い項目が1つ読めないだけでそのファイル全体が失敗し、DestListにある項目まで失われるためである。足した行は`details.Notes`で区別でき、DestList由来のカラムはnullのままである。`entry_index`は同じファイルの他の行の後に続く。DestListに無い理由（破損・削除・上書き等）はこの出力からは分からない。
 
 #### jumplist_files table
 
@@ -2171,7 +2179,7 @@ Windows専用。MFTECmdの`$MFT` JSON出力を基準に定義する。`action`�
 | `zone_id_contents`        | TEXT    | `ZoneIdContents`          | null許容。Mark-of-the-Web（ダウンロード元URL等）       |
 | `resident_data_decoded`   | TEXT    | `ResidentDataDecoded`     | null許容。ごみ箱の`$I`の中身（下記）                   |
 | `source_file`             | TEXT    | `SourceFile`              | 読んだ`$MFT`のパス（アーティファクト内の相対パス。本章「共通規約」） |
-| `details`                 | TEXT    | 共通仕様に従う            | 格納する元フィールド: `LoggedUtilStream`               |
+| `details`                 | TEXT    | 共通仕様に従う            | 格納する元フィールド: `LoggedUtilStream`・`ParseErrors`（MFTECmdがそのレコードで解析できなかった内容。行はある） |
 
 `UNIQUE(_host_id, _artifact_id, _source, mft_entry, sequence, parent_mft_entry, file_name, other_attribute_id)`。
 

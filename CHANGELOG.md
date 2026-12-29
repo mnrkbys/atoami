@@ -18,6 +18,13 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   It also counts the records whose header time and `TimeCreated` differ by a second or more,
   a clue to an edited time and not a proof of one.
   It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
+- What the EZ Tools report about damaged or unusual files is now kept
+  ([ADR-0291](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0291-keep-what-the-ez-tools-report-about-damaged-files.md)).
+  `lnk_access` gains `environment_variables`, `icon_location`, `show_window` and `anomalies`, and returns
+  `relative_path`, `environment_variables` and `anomalies` by default. `jumplist_access` adds the entries that are
+  outside the DestList (`details.Notes`, `W_JLECMD_ENTRY_NOT_IN_DESTLIST`). `mft_entries` keeps `details.ParseErrors`,
+  and records MFTECmd could not parse are counted in `W_MFTECMD_RECORD_PROBLEM`.
+  These three analyses run again on the next `run` of cases analyzed before.
 
 ### Changed
 

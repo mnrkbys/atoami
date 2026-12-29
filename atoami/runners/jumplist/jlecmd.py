@@ -9,6 +9,7 @@ import re
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from atoami.core.operation_control import OperationCanceledError
 from atoami.runners.base import ChildTableRunner, RunContext
 from atoami.runners.common import _normalize_to_iso_z, collect_present, iter_csv_rows, newest_file, parse_hex_int, safe_int
 from atoami.runners.ez_tools import PARTIAL_EXIT_CODES, console_log_written, console_logs, record_incomplete, tool_errors
@@ -28,6 +29,16 @@ CSVF_PREFIX = "jlecmd_output.csv"
 #: only in part, or output it could not write. Those rows are missing from the CSV, and without
 #: this the task completed as if they had never existed (docs/design/14 14.2, the JLECmd runner warning codes).
 W_TOOL_ERROR = "W_JLECMD_ERROR"
+
+#: Recorded when the second run, with ``--withDir``, finds entries that are in the automatic destinations file but not in
+#: its DestList. The count is of the rows added, not of a line the tool prints (ADR-0291).
+W_ENTRY_NOT_IN_DESTLIST = "W_JLECMD_ENTRY_NOT_IN_DESTLIST"
+
+#: What JLECmd writes in ``Notes`` of such a row.
+_NOT_IN_DESTLIST_NOTE = "Found in Directory, not DestList"
+
+#: Where the second run writes, below the runner's raw directory.
+_WITH_DIR = "with_dir"
 
 #: "Error opening <file>. Message: <message>" and "Error processing <file>. Message: ...".
 _FILE_VERBS = (
@@ -87,7 +98,8 @@ class JLECmdRunner(ChildTableRunner):
     supported_artifact_types = (ArtifactType.JUMPLIST_DIR,)
     merge_operation = "jlecmd merge"
     #: 5: ``entry_number`` is the hexadecimal ``EntryNumber`` as an integer (ADR-0142).
-    runner_version = 5
+    #: 6: entries a second run with ``--withDir`` finds outside the DestList are added (ADR-0291).
+    runner_version = 6
 
     @staticmethod
     def _resolve_csv_filenames(raw_dir: Path) -> tuple[Path | None, Path | None]:
@@ -148,15 +160,62 @@ class JLECmdRunner(ChildTableRunner):
             msg = f"E_TOOL_OUTPUT_MISSING: jlecmd output not found under directory: {raw_dir}{quoted}"
             raise RuntimeError(msg)
 
+        extra_path = self._run_with_directory(context, jlecmd_path=jlecmd_path, jumplist_dir=jumplist_dir, raw_dir=raw_dir, known_errors=errors)
+
         source_files = SourceFiles(jumplist_dir)
-        records = self._iter_jumplist_records(context, ((auto_path, "automatic"), (custom_path, "custom")))
+        records = self._iter_jumplist_records(context, ((auto_path, "automatic"), (custom_path, "custom")), extra_path)
         db_path = self._merge_and_export(context=context, incoming=source_files.relocate(records))
         if warning := source_files.warning(capability=context.capability, source=self.source_name):
             context.warnings.append(warning)
         return db_path
 
-    def _iter_jumplist_records(self, context: RunContext, csv_files: Iterable[tuple[Path | None, str]]) -> Iterator[dict[str, object]]:
-        """Yield a record per CSV row of each ``(csv_path, entry_type)``, reading one row at a time."""
+    def _run_with_directory(
+        self,
+        context: RunContext,
+        *,
+        jlecmd_path: Path,
+        jumplist_dir: Path,
+        raw_dir: Path,
+        known_errors: list[str],
+    ) -> Path | None:
+        """Run JLECmd again with ``--withDir`` and return its automatic destinations CSV, or None.
+
+        ``--withDir`` also lists the entries the DestList does not name, but it fails a whole file when one of them
+        cannot be read, so the rows of the first run are never taken from this one (ADR-0291). A failure of this run
+        is a warning: what it would have added is the only thing lost.
+        """
+        output_dir = raw_dir / _WITH_DIR
+        output_dir.mkdir(parents=True, exist_ok=True)
+        command = [str(jlecmd_path), "-d", str(jumplist_dir), "--csv", str(output_dir), "--csvf", CSVF_PREFIX, "--withDir", *EZ_TOOLS_DATETIME_ARGS]
+        try:
+            completed = run_tool(command, tool_name="jlecmd", accepted_exit_codes=PARTIAL_EXIT_CODES, keep_line_ends=True)
+        except OperationCanceledError:
+            raise
+        except RuntimeError as exc:
+            context.warnings.append(f"{W_TOOL_ERROR}: capability={context.capability} source={self.source_name} reason=--withDir run failed: {exc}")
+            return None
+        errors = tool_errors(
+            f"{completed.stdout or ''}\n{completed.stderr or ''}",
+            input_dir=jumplist_dir,
+            file_verbs=_FILE_VERBS,
+            ignored_messages={_EMPTY_CUSTOM_DESTINATIONS},
+        )
+        context.warnings.extend(
+            f"{W_TOOL_ERROR}: capability={context.capability} source={self.source_name} {error}" for error in errors if error not in known_errors
+        )
+        return self._resolve_csv_filenames(raw_dir=output_dir)[0]
+
+    def _iter_jumplist_records(
+        self,
+        context: RunContext,
+        csv_files: Iterable[tuple[Path | None, str]],
+        extra_path: Path | None = None,
+    ) -> Iterator[dict[str, object]]:
+        """Yield a record per CSV row of each ``(csv_path, entry_type)``, reading one row at a time.
+
+        Then the rows of ``extra_path`` that are outside the DestList, numbered after the others of their file, and one
+        warning that counts them.
+        """
         # Counted per source_file over every CSV row, so the index is the entry's position within its Jump List file.
         entry_indexes: Counter[str] = Counter()
         for csv_path, entry_type in csv_files:
@@ -167,6 +226,19 @@ class JLECmdRunner(ChildTableRunner):
                 entry_index = entry_indexes[source_file]
                 entry_indexes[source_file] += 1
                 yield self._build_jumplist_record(row, context, entry_type=entry_type, entry_index=entry_index)
+        if extra_path is None:
+            return
+        added = 0
+        for row in iter_csv_rows(extra_path):
+            if row.get("Notes") != _NOT_IN_DESTLIST_NOTE:
+                continue
+            source_file = row.get("SourceFile", "")
+            entry_index = entry_indexes[source_file]
+            entry_indexes[source_file] += 1
+            added += 1
+            yield self._build_jumplist_record(row, context, entry_type="automatic", entry_index=entry_index)
+        if added:
+            context.warnings.append(f"{W_ENTRY_NOT_IN_DESTLIST}: capability={context.capability} source={self.source_name} count={added}")
 
     def _build_jumplist_record(
         self,
