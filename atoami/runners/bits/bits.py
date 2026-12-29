@@ -33,7 +33,7 @@ W_RECORD = "W_BITS_RECORD_UNREADABLE"
 
 DATABASE = "qmgr.db"
 _QUEUE = re.compile(r"qmgr\d+\.dat")
-_LOG_SUFFIXES = (".log", ".jrs")
+_LOG = re.compile(r"edb.*\.log|.*\.jrs")
 LIVE, RECOVERED = "live", "recovered"
 
 _JOB_TYPES = ("download", "upload", "upload_reply")
@@ -94,11 +94,16 @@ class Versions:
         )
         kept = self._found.get(key)
         if kept is None:
-            version.sources.add(version.source_file)
+            for item in (version, *(version.files or ())):
+                item.sources.add(item.source_file)
             self._found[key] = version
             return
         kept.sources.add(version.source_file)
         kept.copies += 1
+        # The files of a queue job are merged with it (the key holds their content in order).
+        for mine, other in zip(kept.files or (), version.files or (), strict=True):
+            mine.sources.add(other.source_file)
+            mine.copies += 1
 
     def __iter__(self) -> Iterator[Version]:
         return iter(self._found.values())
@@ -136,6 +141,9 @@ class _Collected:
             # A queue record, wherever it was found, holds its files.
             version.files = [_record_version(dict(item.values), origin, source_file, item.offset) for item in record.files]
         self.jobs.add(version)
+
+    def __bool__(self) -> bool:
+        return any(True for versions in (self.jobs, self.files, self.unidentified) for _ in versions)
 
     def file(self, file_id: str | None, record: bits.FileRecord, origin: str, source_file: str) -> None:
         version = _record_version({"file_id": file_id, **record.values}, origin, source_file, record.offset)
@@ -196,6 +204,8 @@ def _fill(row: dict[str, Any], details: dict[str, Any], version: Version | None,
         details[f"{prefix or 'job_'}copies"] = version.copies
     if len(version.sources) > 1:
         details[f"{prefix or 'job_'}sources"] = sorted(version.sources)
+    if version.values.get("metadata_ambiguous"):
+        details["metadata_ambiguous"] = True
     if version.values.get("damaged"):
         details["file_damaged"] = True
 
@@ -221,6 +231,21 @@ def _row(job: Version | None, item: Version | None, listed: str | None) -> dict[
     return row
 
 
+def _listed(data: mmap.mmap, source_file: str, collected: _Collected, notes: Notes) -> tuple[int, bool]:
+    """Add the listed jobs of a queue file; where its lists end, and whether it reads as a queue file."""
+    try:
+        queue = bits.read_queue(data)
+    except bits.RecordError:
+        queue = bits.Queue()
+    if not queue.complete:
+        notes.add(W_FILE, "the lists of the queue file do not read to their end", source_file)
+    for job in queue.jobs:
+        collected.job(job, LIVE, source_file)
+    for _ in queue.broken:
+        notes.add(W_RECORD, "a listed job of a queue file does not read", source_file)
+    return queue.end, queue.complete or bool(queue.jobs)
+
+
 class BitsJobsRunner(ChildTableRunner):
     """Reads the BITS queue of a ``bits_dir`` into bits_jobs."""
 
@@ -231,9 +256,9 @@ class BitsJobsRunner(ChildTableRunner):
         del tool_path  # read in-process
         require_input_path(artifact_path, "bits_dir")
         notes = Notes()
-        files = artifact_files(artifact_path, lambda name: name == DATABASE or bool(_QUEUE.fullmatch(name)) or name.endswith(_LOG_SUFFIXES))
+        files = artifact_files(artifact_path, lambda name: name == DATABASE or bool(_QUEUE.fullmatch(name) or _LOG.fullmatch(name)))
         # The order decides which copy of a record stands for the others: the database before the logs.
-        files.sort(key=lambda path: (path.name.lower().endswith(_LOG_SUFFIXES), relative(path, artifact_path)))
+        files.sort(key=lambda path: (bool(_LOG.fullmatch(path.name.lower())), relative(path, artifact_path)))
         collected = _Collected()
         readable = 0
         with contextlib.ExitStack() as stack:
@@ -243,13 +268,12 @@ class BitsJobsRunner(ChildTableRunner):
         for path in files:
             raise_if_canceled(f"reading {path.name}")
             readable += self._raw(path, relative(path, artifact_path), collected, notes)
-        rows = [_row(*pair) for pair in _pairs(collected)]
-        if files and not readable and not rows:
+        if files and not readable and not collected:
             msg = f"{E_INVALID}: none of the {len(files)} BITS files in {artifact_path} could be read; first: {relative(files[0], artifact_path)}"
             raise RuntimeError(msg)
         context.warnings.extend(notes.warnings(capability=context.capability, source=self.source_name))
         common = {"_source": self.source_name, "_artifact_id": context.artifact_id, "_host_id": context.host_id}
-        return self._merge_and_export(context=context, incoming=[{**common, **row} for row in rows])
+        return self._merge_and_export(context=context, incoming=({**common, **_row(*pair)} for pair in _pairs(collected)))
 
     def _live_rows(self, output_dir: Path, artifact_path: Path, path: Path, stack: contextlib.ExitStack, found: tuple[_Collected, Notes]) -> bool:
         """The rows of the ``Jobs`` and ``Files`` tables; False when the database has none to read."""
@@ -301,7 +325,7 @@ class BitsJobsRunner(ChildTableRunner):
             except READ_ERRORS:
                 identifier = None
             yield identifier, bytes(blob)
-        if failed[0]:
+        if any(failed):
             notes.add(W_FILE, f"the {table} table could not be read to its end", source_file)
 
     @staticmethod
@@ -313,18 +337,10 @@ class BitsJobsRunner(ChildTableRunner):
                 if not path.stat().st_size:
                     return False
                 with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-                    listed_end = 0
                     is_queue = bool(_QUEUE.fullmatch(name))
+                    listed_end = 0
                     if is_queue:
-                        try:
-                            jobs, broken, listed_end = bits.read_queue(data)
-                        except bits.RecordError:
-                            notes.add(W_FILE, "the lists of the queue file do not read", source_file)
-                            jobs, broken, is_queue = [], [], False
-                        for job in jobs:
-                            collected.job(job, LIVE, source_file)
-                        for _ in broken:
-                            notes.add(W_RECORD, "a listed job of a queue file does not read", source_file)
+                        listed_end, is_queue = _listed(data, source_file, collected, notes)
                     jobs, files = bits.recover(data, listed_end=listed_end)
                     for job in jobs:
                         collected.job(job, RECOVERED, source_file)
@@ -335,4 +351,4 @@ class BitsJobsRunner(ChildTableRunner):
             notes.add(W_FILE, "a file could not be read", source_file)
             return False
         # A database counts as read when its tables do; a queue file when its lists do.
-        return name.endswith(_LOG_SUFFIXES) or is_queue
+        return bool(_LOG.fullmatch(name)) or is_queue

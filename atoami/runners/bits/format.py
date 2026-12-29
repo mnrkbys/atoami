@@ -149,22 +149,15 @@ def _control(data: Buffer, offset: int) -> tuple[dict[str, Any], int]:
     return values, offset + 4
 
 
-def _metadata(data: Buffer, offset: int) -> tuple[dict[str, Any], int]:
-    """Errors, retry settings and times (FILETIME, 0 for unset)."""
-    (errors,) = _unpack(data, "<I", offset)
-    if errors > _MAX_ERRORS:
-        raise RecordError
-    offset += 4 + errors * _ERROR_SIZE
-    # A job with errors may have no transient error count: the layout is the one whose creation time is plausible.
+def _retry_and_times(data: Buffer, offset: int, *, with_transient: bool) -> tuple[dict[str, Any], int]:
     transient = None
-    if not (errors and _plausible(_unpack(data, "<Q", offset + 8)[0])):
+    if with_transient:
         (transient,) = _unpack(data, "<I", offset)
         offset += 4
     delay, timeout, created, modified, completed = _unpack(data, "<IIQQQ", offset)
     offset += struct.calcsize("<IIQQQ") + 22
     (expires,) = _unpack(data, "<Q", offset)
     values = {
-        "error_count": errors,
         "transient_error_count": transient,
         "retry_delay": delay,
         "no_progress_timeout": timeout,
@@ -174,6 +167,39 @@ def _metadata(data: Buffer, offset: int) -> tuple[dict[str, Any], int]:
         "expiration": expires,
     }
     return values, offset + 8
+
+
+def _consistent(values: dict[str, Any]) -> bool:
+    """Whether all the times of one reading of the layout can be times."""
+    return _times_plausible(values) and all(not values[name] or _plausible(values[name]) for name in ("transfer_completed", "expiration"))
+
+
+def _metadata(data: Buffer, offset: int) -> tuple[dict[str, Any], int]:
+    """Errors, retry settings and times (FILETIME, 0 for unset).
+
+    A job with errors may have no transient error count. The reading whose times are all plausible is taken; when both
+    or neither are, neither the counts nor the times are given (``metadata_ambiguous``).
+    """
+    (errors,) = _unpack(data, "<I", offset)
+    if errors > _MAX_ERRORS:
+        raise RecordError
+    offset += 4 + errors * _ERROR_SIZE
+    if not errors:
+        values, end = _retry_and_times(data, offset, with_transient=True)
+        return {"error_count": errors, **values}, end
+    readings = []
+    for with_transient in (True, False):
+        try:
+            readings.append(_retry_and_times(data, offset, with_transient=with_transient))
+        except RecordError:
+            continue
+    consistent = [reading for reading in readings if _consistent(reading[0])]
+    if len(consistent) == 1:
+        values, end = consistent[0]
+        return {"error_count": errors, **values}, end
+    if not readings:
+        raise RecordError
+    return {"error_count": errors, "metadata_ambiguous": True, "consistent_readings": len(consistent)}, min(end for _, end in readings)
 
 
 def _file_after_paths(data: Buffer, offset: int) -> tuple[dict[str, Any], int]:
@@ -232,6 +258,9 @@ def _plausible(filetime: int) -> bool:
 
 
 def _times_plausible(values: dict[str, Any]) -> bool:
+    if values.get("metadata_ambiguous"):
+        # Two readings that both fit are a job; none that fits is no evidence of one.
+        return bool(values["consistent_readings"])
     return _plausible(values["created"]) and _plausible(values["modified"]) and values["created"] <= values["modified"]
 
 
@@ -256,7 +285,26 @@ def read_blob_file(blob: bytes) -> FileRecord:
     return FileRecord(offset=None, values=values)
 
 
-def _read_list(data: Buffer, at: int, jobs: list[JobRecord], broken: list[int]) -> int:
+def _job_within(data: Buffer, start: int, end: int, *, ids: bool) -> tuple[JobRecord, int]:
+    """The job at ``start`` read from the bytes before ``end`` only, so that nothing of a following record is taken."""
+    job, after = read_job(data[start:end], 0, ids=ids)
+    job.offset = start
+    for item in job.files:
+        item.offset = None if item.offset is None else item.offset + start
+    return job, after + start
+
+
+@dataclass(slots=True)
+class Queue:
+    """What the lists of a queue file give: the jobs, the offsets of those that do not read, and where reading stopped."""
+
+    jobs: list[JobRecord] = field(default_factory=list)
+    broken: list[int] = field(default_factory=list)
+    end: int = 0
+    complete: bool = False
+
+
+def _read_list(data: Buffer, at: int, queue: Queue) -> int:
     """One job list of a queue file, from its opening marker to the end of its closing one."""
     if data[at : at + MARKER_SIZE] != JOB_LIST:
         raise RecordError
@@ -273,11 +321,11 @@ def _read_list(data: Buffer, at: int, jobs: list[JobRecord], broken: list[int]) 
         if end < 0:
             raise RecordError
         try:
-            job, _ = read_job(data, at, ids=False)
-            jobs.append(job)
+            job, _ = _job_within(data, at, end, ids=False)
+            queue.jobs.append(job)
         except RecordError:
-            broken.append(at)
-        at = end
+            queue.broken.append(at)
+        queue.end = at = end
     while count and data[at : at + MARKER_SIZE] == separator:
         at += MARKER_SIZE
     if data[at : at + MARKER_SIZE] != JOB_LIST:
@@ -285,24 +333,27 @@ def _read_list(data: Buffer, at: int, jobs: list[JobRecord], broken: list[int]) 
     return at + MARKER_SIZE
 
 
-def read_queue(data: Buffer) -> tuple[list[JobRecord], list[int], int]:
-    """The listed jobs of a queue file, the offsets of the listed jobs that do not read, and where the lists end.
+def read_queue(data: Buffer) -> Queue:
+    """The listed jobs of a queue file. When the lists cannot be followed to their end, the jobs read so far are kept.
 
-    Raises ``RecordError`` when the file is not a queue file or its lists cannot be followed.
+    Raises ``RecordError`` when the file is not a queue file.
     """
     # The queue file marker follows the file's GUID, on Windows Server 2012 R2 after 8 more bytes of zero.
     start = next((start for start in (MARKER_SIZE, MARKER_SIZE + 8) if data[start : start + MARKER_SIZE] == QUEUE_FILE), None)
     if start is None:
         raise RecordError
     at = start + MARKER_SIZE
-    jobs: list[JobRecord] = []
-    broken: list[int] = []
-    while data[at : at + MARKER_SIZE] != QUEUE_FILE:
-        at = _read_list(data, at, jobs, broken)
+    queue = Queue(end=at)
+    try:
+        while data[at : at + MARKER_SIZE] != QUEUE_FILE:
+            queue.end = at = _read_list(data, at, queue)
+    except RecordError:
+        return queue
     at += MARKER_SIZE
     if data[at : at + MARKER_SIZE] == data[:MARKER_SIZE]:
         at += MARKER_SIZE
-    return jobs, broken, at
+    queue.end, queue.complete = at, True
+    return queue
 
 
 class _Claimed:
@@ -356,13 +407,18 @@ def _row_id(data: Buffer, marker_at: int) -> str | None:
 
 def _whole_jobs(data: Buffer, claimed: _Claimed) -> list[JobRecord]:
     jobs = []
-    for match in _JOB_MARKER.finditer(data):
+    matches = _JOB_MARKER.finditer(data)
+    following = next(matches, None)
+    while following is not None:
         raise_if_canceled("searching a BITS file")
+        match, following = following, next(matches, None)
         start = match.end()
         if claimed.holds(start):
             continue
+        # A job ends before the next job marker.
+        limit = min(len(data) if following is None else following.start(), start + _SEARCH)
         try:
-            job, end = read_job(data, start, ids=match.group() in DATABASE_JOBS)
+            job, end = _job_within(data, start, limit, ids=match.group() in DATABASE_JOBS)
         except RecordError:
             continue
         if _values_plausible(job.values) and _times_plausible(job.values):

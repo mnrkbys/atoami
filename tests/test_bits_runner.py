@@ -7,16 +7,20 @@ from __future__ import annotations
 import json
 import struct
 import uuid
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from atoami.runners.base import RunContext
+from atoami.runners.bits import bits as runner_module
 from atoami.runners.bits import format as bits
 from atoami.runners.bits.bits import LIVE, RECOVERED, BitsJobsRunner, Version, _Collected, _pairs, _row
+from atoami.runners.ese import Notes
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 CREATED = 132_449_334_960_000_000
@@ -187,6 +191,64 @@ def test_an_empty_queue_with_the_marker_after_8_more_bytes_reads_as_no_rows(tmp_
     context, rows = _run(tmp_path, {"qmgr0.dat": queue[:16] + bytes(8) + queue[16:]})
 
     assert (rows, context.warnings) == ([], [])
+
+
+def test_a_listed_job_takes_nothing_of_the_next(tmp_path: Path) -> None:
+    whole = _job([_file()])
+    cut = whole[: whole.index(bits.FILES)]
+
+    context, rows = _run(tmp_path, {"qmgr0.dat": _queue(cut, _job([_file("https://example.test/b")], name="second"))})
+
+    assert {(row["job_name"], row["url"]) for row in rows} == {("second", "https://example.test/b")}
+    assert any("W_BITS_RECORD_UNREADABLE" in warning for warning in context.warnings)
+
+
+def test_listed_jobs_stay_live_when_the_list_is_cut_after_them(tmp_path: Path) -> None:
+    queue = _queue(_job([_file()]))
+    end = queue.rindex(bits.JOB_LIST)
+
+    context, rows = _run(tmp_path, {"qmgr0.dat": queue[:end]})
+
+    assert {row["record_origin"] for row in rows} == {"live"}
+    assert any("W_BITS_FILE_UNREADABLE" in warning for warning in context.warnings)
+
+
+def test_a_plausible_time_read_at_the_wrong_offset_does_not_win() -> None:
+    created = 132_449_331_081_446_848
+    plain = _job(ids=[FILE_ID])
+    at = plain.rindex(bits.FILES) + 16
+    metadata = struct.pack("<IIIIQQQ", 1, 3, 600, 1_209_600, created, created, 0) + bytes(22) + struct.pack("<Q", created)
+    job, _ = bits.read_job(plain[:at] + metadata[:4] + bytes(25) + metadata[4:], 0, ids=True)
+
+    assert (job.values["transient_error_count"], job.values["retry_delay"], job.values["created"]) == (3, 600, created)
+
+
+def test_copies_of_a_queue_job_keep_the_sources_of_its_files(tmp_path: Path) -> None:
+    queue = _queue(_job([_file()]))
+
+    _, rows = _run(tmp_path, {"qmgr0.dat": queue, "qmgr1.dat": queue})
+
+    assert rows[0]["details"]["file_sources"] == ["qmgr0.dat", "qmgr1.dat"]
+    assert rows[0]["details"]["file_copies"] == 2
+
+
+def test_an_unrelated_log_is_not_read(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="E_PARSE_BITS_INVALID"):
+        _run(tmp_path, {"qmgr.db": b"not a database" * 100, "notes.log": b"text"})
+
+
+def test_a_table_that_breaks_off_warns_and_keeps_the_rows_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rows(_table: object, *, failed: list[bool]) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+        yield {"Blob": b"x"}, {}
+        failed.append(True)
+
+    monkeypatch.setattr(runner_module, "read_rows", rows)
+    notes = Notes()
+
+    found = list(BitsJobsRunner._blobs(SimpleNamespace(tables={"JOBS": None}), "JOBS", "qmgr.db", notes))  # type: ignore[arg-type]
+
+    assert [blob for _, blob in found] == [b"x"]
+    assert any("W_BITS_FILE_UNREADABLE" in warning for warning in notes.warnings(capability="bits_jobs", source="s"))
 
 
 def test_nothing_readable_fails(tmp_path: Path) -> None:
