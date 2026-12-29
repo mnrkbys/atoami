@@ -5462,6 +5462,8 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 | `folder`        | `od_ClientFolder_Records` | なし                                     |
 | `file`          | `od_ClientFile_Records` | `od_GraphMetadata_Records`・`od_HydrationData` |
 
+IDが欠けた行は、どの行とも結び付けず、パスの引き当てにも使わない。結び付ける表の`resourceID`が無い行は行にならず、`W_ONEDRIVE_TABLE_NOT_READ`にする。
+
 - `-wal`・`-journal`は、本体の名前に接尾辞を加えた名前を大文字小文字を区別せずに探す。候補が複数あれば綴りが一致するものを読み、無ければ読まず、どちらも`W_ONEDRIVE_DATABASE_UNREADABLE`にする
 - 上の列に無い列は、結び付けた表のものも含めて`details`に元の列名で入れる。版で列が増えても落とさないためである。バイト列は16進の文字列にする
 - `local_hash_*`は`localHashAlgorithm`・`localHashDigest`、`server_hash_*`は`serverHashAlgorithm`・`serverHashDigest`である。2つの方式は同じとは限らない。`disk_creation_time`は`diskCreationTime`の元の値である

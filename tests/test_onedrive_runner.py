@@ -331,3 +331,18 @@ def test_a_log_that_fails_after_opening_leaves_the_others(tmp_path: Path, monkey
     assert [json.loads(row["params"]) for row in rows] == [["kept"]]
     assert any("W_ONEDRIVE_LOG_UNREADABLE" in warning for warning in context.warnings)
     assert [handle.closed for handle in opened] == [True]
+
+
+def test_rows_without_an_id_are_not_joined(tmp_path: Path) -> None:
+    """ODR-002: a file without resourceID takes nothing from joined rows without one."""
+    tables = _sync_tables()
+    tables["od_ClientFile_Records"].append({"resourceID": None, "parentResourceID": "scope", "fileName": "no-id.txt"})
+    tables["od_GraphMetadata_Records"].append({"resourceID": None, "createdBy": "another"})
+    tables["od_HydrationData"].append({"resourceID": None, "firstHydrationTime": SECONDS})
+    _database(_folder(tmp_path, "settings", "Personal") / "SyncEngineDatabase.db", tables)
+
+    context, rows = _run(OneDriveItemsRunner, tmp_path, tmp_path / "onedrive", "onedrive_items")
+
+    (row,) = [row for row in rows if row["name"] == "no-id.txt"]
+    assert (row["created_by"], row["time_kind"], row["path"]) == (None, None, "no-id.txt")
+    assert sum("W_ONEDRIVE_TABLE_NOT_READ" in warning for warning in context.warnings) == 2

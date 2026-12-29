@@ -209,6 +209,17 @@ def _path_of(name: object, parent: object, folders: dict[object, tuple[object, o
     return "/".join(str(part) for part in reversed(parts))
 
 
+def _by_resource_id(rows: Iterator[dict[str, Any]], table: str, source_file: str, notes: Notes) -> dict[object, dict[str, Any]]:
+    """The rows of a joined table by id; a row without one belongs to no file and is named."""
+    found: dict[object, dict[str, Any]] = {}
+    for row in rows:
+        if (identifier := row.get("resourceID")) is None:
+            notes.add(W_NOT_READ, f"a row of table {table} has no resourceID", source_file)
+        else:
+            found[identifier] = row
+    return found
+
+
 def _joined(resource_id: object, *tables: dict[object, dict[str, Any]]) -> dict[str, Any]:
     """The columns the tables beside the files hold for one file."""
     joined: dict[str, Any] = {}
@@ -280,8 +291,8 @@ class OneDriveItemsRunner(_DatabaseRunnerMixin, ChildTableRunner):
         def rows(table: str) -> Iterator[dict[str, Any]]:
             return _rows(connection, tables.get(table.lower()), source_file, notes)
 
-        graph = {row.get("resourceID"): row for row in rows(GRAPH)}
-        hydration = {row.get("resourceID"): row for row in rows(HYDRATION)}
+        graph = _by_resource_id(rows(GRAPH), GRAPH, source_file, notes)
+        hydration = _by_resource_id(rows(HYDRATION), HYDRATION, source_file, notes)
         folders = self._folder_names(connection, tables.get(FOLDERS.lower()))
 
         scopes = set()
