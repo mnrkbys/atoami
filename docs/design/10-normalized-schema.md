@@ -5524,7 +5524,7 @@ BITSのジョブを`bits_dir`（`%ProgramData%\Microsoft\Network\Downloader`の�
 **ジョブとファイルの結び付け（`qmgr.db`の系統）。** ジョブが挙げる`file_id`ごとに、次の順で結ぶ。`.dat`はジョブの中にファイルがあるので結び付けは要らない。
 
 1. 有効なジョブは、有効な`Files`の行と結ぶ
-2. 復元したジョブ（と、有効な行が無いファイル）は、同じ`source_file`で復元した同じIDの版が1つだけならそれと結ぶ。無ければ、有効な行と全ファイルから復元した版を合わせて1つだけならそれと結ぶ
+2. 復元したジョブは、ジョブの出所（下記「版違いと重複」の`sources`）のどれかを共有する、同じIDのファイルの版が1つだけならそれと結ぶ。共有する版が無ければ、全体で1つだけならそれと結ぶ
 3. 版が複数あるか1つも無ければ結ばない。ジョブの行は`file_id`だけを持ち、ファイルの列はnullにする。結ばなかった版は、ジョブの列がnullの行として`file_id`付きで残す
 
 IDを確かめられないファイルは結ばず、ジョブの列がnullの行にする。
@@ -5546,7 +5546,7 @@ IDを確かめられないファイルは結ばず、ジョブの列がnullの�
 
 **版違いと重複。** ジョブの記録どうし、ファイルの記録どうしで、出所の3列を除く全項目が同じものは1行にまとめ、`details`の`copies`に件数を持つ。残すのは`live`、次に`qmgr.db`、次にログの順である。状態や時刻が違う版は別の行として残す。どれが最新かは判定しない。
 
-まとめるのは結び付けの前で、版の数はまとめた後で数える。一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, file_source_file, file_source_offset, file_record_origin, job_id, file_id)`とする。
+まとめるのはジョブ・ファイルの記録ごとに結び付けの前で行い、まとめた版は代表の出所の列とは別に、現れたすべての`source_file`を`sources`として持つ。版の数と出所の共有はこの`sources`で判定するので、代表に選ばれなかった出所の版も数える。複数のファイルに現れた版は、`details`の`job_sources`・`file_sources`に一覧を持つ。一意キーは`(_host_id, _artifact_id, _source, source_file, source_offset, record_origin, file_source_file, file_source_offset, file_record_origin, job_id, file_id)`とする。
 
 ### 警告
 
