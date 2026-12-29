@@ -344,7 +344,7 @@ def scan_artifact_tree(  # noqa: PLR0913 -- the switches of scan_tree it passes 
     return scan_tree(path, strict=strict, check=check, reuse=reuse, stamped=stamped, opener=opener)
 
 
-def _sha256_for_directory(path: Path, artifact_type: str | None, *, strict: bool = True, check: Callable[[], None] | None = None) -> str:
+def _sha256_for_directory(path: Path, artifact_type: str | None = None, *, strict: bool = True, check: Callable[[], None] | None = None) -> str:
     return tree_sha256(scan_artifact_tree(path, artifact_type, strict=strict, check=check))
 
 
