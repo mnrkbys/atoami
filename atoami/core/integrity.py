@@ -274,7 +274,8 @@ def _link_below(top: str, check: Callable[[], None] | None) -> bool:
 
 def _hash_and_zero_pages(path: Path, check: Callable[[], None] | None, *, count: bool, opener: Opener | None) -> tuple[str, int]:
     """The file's sha256 and, when ``count`` is set, its zero pages (otherwise 0), from one read."""
-    return sha256_and_zero_pages(path, check, opener) if count else (sha256_of_file(path, check, opener), 0)
+    how = () if opener is None else (opener,)
+    return sha256_and_zero_pages(path, check, *how) if count else (sha256_of_file(path, check, *how), 0)
 
 
 def _large_file_stamp(path: Path) -> FileStamp | None:
