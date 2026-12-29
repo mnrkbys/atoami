@@ -129,10 +129,19 @@ def _open_copy(path: Path, artifact_path: Path, scratch: Path, notes: Notes) -> 
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
         copy = Path(directory) / "database"
         shutil.copyfile(path, copy)
+        siblings = sorted(path.parent.iterdir())
         for suffix in _SIDECARS:
-            sidecar = path.with_name(path.name + suffix)
-            if not sidecar.exists() and not sidecar.is_symlink():
+            wanted = path.name + suffix
+            found = [sibling for sibling in siblings if sibling.name.lower() == wanted.lower()]
+            if not found:
                 continue
+            exact = [sibling for sibling in found if sibling.name == wanted]
+            if len(found) > 1:
+                reason = f"several files differ only in case from the {suffix} name; " + ("the exact one was read" if exact else "none was read")
+                notes.add(W_UNREADABLE, reason, relative(path, artifact_path))
+                if not exact:
+                    continue
+            sidecar = (exact or found)[0]
             if is_artifact_file(sidecar, artifact_path):
                 shutil.copyfile(sidecar, Path(directory) / f"database{suffix}")
             else:
@@ -152,13 +161,15 @@ def _table_names(connection: sqlite3.Connection) -> dict[str, str]:
     return {str(row[0]).lower(): str(row[0]) for row in rows}
 
 
-def _rows(connection: sqlite3.Connection, table: str, source_file: str, notes: Notes) -> list[dict[str, Any]]:
-    """Every row of ``table``; an error is noted and gives no row of that table."""
+def _rows(connection: sqlite3.Connection, table: str | None, source_file: str, notes: Notes) -> Iterator[dict[str, Any]]:
+    """The rows of ``table``, one at a time; an error is noted and ends the table. No table gives no row."""
+    if table is None:
+        return
     try:
-        return [dict(row) for row in connection.execute(f"SELECT * FROM {_quote(table)}")]  # noqa: S608 -- a name from the database, quoted
+        for row in connection.execute(f"SELECT * FROM {_quote(table)}"):  # noqa: S608 -- a name from the database, quoted
+            yield dict(row)
     except sqlite3.Error as error:
         notes.add(W_UNREADABLE, f"table {table} could not be read ({type(error).__name__})", source_file)
-        return []
 
 
 def _note_unread(connection: sqlite3.Connection, tables: dict[str, str], handled: set[str], source_file: str, notes: Notes) -> None:
@@ -182,16 +193,20 @@ def _split(row: dict[str, Any], columns: dict[str, str]) -> tuple[dict[str, obje
     return named, rest
 
 
-def _path_of(name: object, parent: object, folders: dict[object, dict[str, Any]], scopes: set[object]) -> str | None:
-    """``name`` below the folders that lead from ``parent`` to a scope; ``None`` when the chain does not reach one."""
-    parts = [str(name)]
+def _path_of(name: object, parent: object, folders: dict[object, tuple[object, object]], scopes: set[object]) -> str | None:
+    """``name`` below the folders that lead from ``parent`` to a scope.
+
+    ``folders`` holds (name, parent) by id. ``None`` when the chain does not reach a scope or a name in it was not read.
+    """
+    parts = [name]
     seen: set[object] = set()
     while parent in folders and parent not in seen:
         seen.add(parent)
-        folder = folders[parent]
-        parts.append(str(folder.get("folderName")))
-        parent = folder.get("parentResourceID")
-    return "/".join(reversed(parts)) if parent in scopes else None
+        name, parent = folders[parent]
+        parts.append(name)
+    if parent not in scopes or any(part is None for part in parts):
+        return None
+    return "/".join(str(part) for part in reversed(parts))
 
 
 def _joined(resource_id: object, *tables: dict[object, dict[str, Any]]) -> dict[str, Any]:
@@ -241,32 +256,41 @@ class OneDriveItemsRunner(_DatabaseRunnerMixin, ChildTableRunner):
     def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
         del tool_path  # read in-process
         notes = Notes()
-        records: list[dict[str, object]] = []
-        for path, source_file, connection in self._databases(context, artifact_path, SYNC_DATABASE, notes):
-            common = {
-                "_source": self.source_name,
-                "_artifact_id": context.artifact_id,
-                "_host_id": context.host_id,
-                "account": account_of(path),
-                "source_file": source_file,
-            }
-            records.extend({**common, **row} for row in self._items(connection, source_file, notes))
-        self._note_dat(artifact_path, notes)
-        notes.flush(context, self.source_name)
-        return self._merge_and_export(context=context, incoming=records)
+
+        def all_rows() -> Iterator[dict[str, object]]:
+            for path, source_file, connection in self._databases(context, artifact_path, SYNC_DATABASE, notes):
+                common = {
+                    "_source": self.source_name,
+                    "_artifact_id": context.artifact_id,
+                    "_host_id": context.host_id,
+                    "account": account_of(path),
+                    "source_file": source_file,
+                }
+                for row in self._items(connection, source_file, notes):
+                    yield {**common, **row}
+            self._note_dat(artifact_path, notes)
+            notes.flush(context, self.source_name)
+
+        return self._merge_and_export(context=context, incoming=all_rows())
 
     def _items(self, connection: sqlite3.Connection, source_file: str, notes: Notes) -> Iterator[dict[str, object]]:
-        data = self._read_tables(connection, source_file, notes)
-        scopes = {row.get("scopeID") for row in data[SCOPES]}
-        folders = {row.get("resourceID"): row for row in data[FOLDERS]}
-        graph = {row.get("resourceID"): row for row in data[GRAPH]}
-        hydration = {row.get("resourceID"): row for row in data[HYDRATION]}
+        """The rows of one database. Only what paths and joins look up is held; the items themselves pass through."""
+        tables = self._check_tables(connection, source_file, notes)
 
-        for row in data[SCOPES]:
+        def rows(table: str) -> Iterator[dict[str, Any]]:
+            return _rows(connection, tables.get(table.lower()), source_file, notes)
+
+        graph = {row.get("resourceID"): row for row in rows(GRAPH)}
+        hydration = {row.get("resourceID"): row for row in rows(HYDRATION)}
+        folders = self._folder_names(connection, tables.get(FOLDERS.lower()))
+
+        scopes = set()
+        for row in rows(SCOPES):
+            scopes.add(row.get("scopeID"))
             named, rest = _split(row, _SCOPE_COLUMNS)
             yield {"item_type": "scope", **named, "details": rest, "events": []}
         for item_type, table, columns in (("folder", FOLDERS, _FOLDER_COLUMNS), ("file", FILES, _FILE_COLUMNS)):
-            for row in data[table]:
+            for row in rows(table):
                 raise_if_canceled("reading the OneDrive items")
                 named, rest = _split(row, columns)
                 events: list[tuple[None, str, str]] = []
@@ -282,22 +306,33 @@ class OneDriveItemsRunner(_DatabaseRunnerMixin, ChildTableRunner):
                 yield {"item_type": item_type, **named, "path": path, "details": rest, "events": events}
 
     @staticmethod
-    def _read_tables(connection: sqlite3.Connection, source_file: str, notes: Notes) -> dict[str, list[dict[str, Any]]]:
-        """The rows of the five tables the items come from, noting what is missing or left unread."""
+    def _folder_names(connection: sqlite3.Connection, table: str | None) -> dict[object, tuple[object, object]]:
+        """(name, parent) of each folder by id, read ahead of the rows: a parent may come after its child."""
+        folders: dict[object, tuple[object, object]] = {}
+        if table is None:
+            return folders
+        try:
+            for row in connection.execute(f"SELECT * FROM {_quote(table)}"):  # noqa: S608 -- quoted
+                values = dict(row)
+                folders[values.get("resourceID")] = (values.get("folderName"), values.get("parentResourceID"))
+        except sqlite3.Error:
+            pass  # noted when the folder rows themselves are read
+        return folders
+
+    @staticmethod
+    def _check_tables(connection: sqlite3.Connection, source_file: str, notes: Notes) -> dict[str, str]:
+        """The tables of the database, noting what is missing or left unread."""
         tables = _table_names(connection)
-        data: dict[str, list[dict[str, Any]]] = {}
-        for table in (SCOPES, FOLDERS, FILES, GRAPH, HYDRATION):
+        for table, required in _REQUIRED.items():
             name = tables.get(table.lower())
-            data[table] = _rows(connection, name, source_file, notes) if name else []
-            required = _REQUIRED.get(table, ())
-            if required and name is None:
+            if name is None:
                 notes.add(W_SCHEMA, f"table {table} is missing", source_file)
-            elif required:
-                columns = {str(row[1]) for row in connection.execute(f"PRAGMA table_info({_quote(table)})")}
-                for column in set(required) - columns:
-                    notes.add(W_SCHEMA, f"table {table} has no column {column}", source_file)
-        _note_unread(connection, tables, {table.lower() for table in data}, source_file, notes)
-        return data
+                continue
+            columns = {str(row[1]) for row in connection.execute(f"PRAGMA table_info({_quote(name)})")}
+            for column in set(required) - columns:
+                notes.add(W_SCHEMA, f"table {table} has no column {column}", source_file)
+        _note_unread(connection, tables, {table.lower() for table in (SCOPES, FOLDERS, FILES, GRAPH, HYDRATION)}, source_file, notes)
+        return tables
 
     @staticmethod
     def _note_dat(artifact_path: Path, notes: Notes) -> None:
@@ -316,16 +351,15 @@ class OneDriveDeletionsRunner(_DatabaseRunnerMixin, BaseRunner):
     def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
         del tool_path  # read in-process
         notes = Notes()
-        records: list[dict[str, object]] = []
-        for path, source_file, connection in self._databases(context, artifact_path, DELETE_DATABASE, notes):
-            tables = _table_names(connection)
-            _note_unread(connection, tables, set(DELETE_TABLES), source_file, notes)
-            for table in DELETE_TABLES:
-                if table not in tables:
-                    continue  # the set of tables differs between versions
-                for index, row in enumerate(_rows(connection, tables[table], source_file, notes)):
-                    records.append(
-                        {
+
+        def all_rows() -> Iterator[dict[str, object]]:
+            for path, source_file, connection in self._databases(context, artifact_path, DELETE_DATABASE, notes):
+                tables = _table_names(connection)
+                _note_unread(connection, tables, set(DELETE_TABLES), source_file, notes)
+                for table in DELETE_TABLES:
+                    # the set of tables differs between versions
+                    for index, row in enumerate(_rows(connection, tables.get(table), source_file, notes)):
+                        yield {
                             "_source": self.source_name,
                             "_artifact_id": context.artifact_id,
                             "_host_id": context.host_id,
@@ -335,10 +369,10 @@ class OneDriveDeletionsRunner(_DatabaseRunnerMixin, BaseRunner):
                             "row_index": index,
                             "source_file": source_file,
                             **self._deletion(table, row),
-                        },
-                    )
-        notes.flush(context, self.source_name)
-        return self._merge_and_export(context=context, incoming=records)
+                        }
+            notes.flush(context, self.source_name)
+
+        return self._merge_and_export(context=context, incoming=all_rows())
 
     @staticmethod
     def _deletion(table: str, row: dict[str, Any]) -> dict[str, object]:

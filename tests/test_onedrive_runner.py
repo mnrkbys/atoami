@@ -258,3 +258,37 @@ def test_a_dir_without_logs_or_databases_gives_no_row(tmp_path: Path) -> None:
     ):
         _, rows = _run(runner, tmp_path, tmp_path / "onedrive", capability)
         assert rows == []
+
+
+def test_every_gzip_member_and_every_string_is_read(tmp_path: Path) -> None:
+    """ODR-005: a log of two gzip members gives both records; one-byte strings and line ends are kept."""
+    members = gzip.compress(_record(["x", "行末\n", "another item"])) + gzip.compress(_record(["second"]))
+    (_folder(tmp_path, "logs", "Personal") / "a-1.odlgz").write_bytes(_log(members))
+
+    context, rows = _run(OneDriveLogsRunner, tmp_path, tmp_path / "onedrive", "onedrive_logs")
+
+    assert [json.loads(row["params"]) for row in rows] == [["x", "行末\n", "another item"], ["second"]]
+    assert context.warnings == []
+
+
+def test_the_wal_is_found_by_the_windows_name_rule(tmp_path: Path) -> None:
+    """ODR-002: a -wal spelled in another case than its database is still read."""
+    personal = _folder(tmp_path, "settings", "Personal")
+    _database(personal / "SyncEngineDatabase.db", _sync_tables(), keep_wal=True)
+    (personal / "SyncEngineDatabase.db-wal").rename(personal / "syncenginedatabase.db-wal")
+
+    _, rows = _run(OneDriveItemsRunner, tmp_path, tmp_path / "onedrive", "onedrive_items")
+
+    assert {row["resource_id"] for row in rows} == {"scope", "d1", "f1", "f2", "f3"}
+
+
+def test_a_name_that_was_not_read_gives_no_path(tmp_path: Path) -> None:
+    """ODR-002: a folder without a name leaves the paths below it unknown rather than holding the text None."""
+    tables = _sync_tables()
+    del tables["od_ClientFolder_Records"][0]["folderName"]
+    _database(_folder(tmp_path, "settings", "Personal") / "SyncEngineDatabase.db", tables)
+
+    context, rows = _run(OneDriveItemsRunner, tmp_path, tmp_path / "onedrive", "onedrive_items")
+
+    assert {row["resource_id"]: row["path"] for row in rows if row["resource_id"] in {"d1", "f1", "f3"}} == {"d1": None, "f1": None, "f3": "top.txt"}
+    assert any("W_ONEDRIVE_SCHEMA_UNSUPPORTED" in warning for warning in context.warnings)

@@ -5457,9 +5457,10 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 | `folder`        | `od_ClientFolder_Records` | なし                                     |
 | `file`          | `od_ClientFile_Records` | `od_GraphMetadata_Records`・`od_HydrationData` |
 
+- `-wal`・`-journal`は、本体の名前に接尾辞を加えた名前を大文字小文字を区別せずに探す。候補が複数あれば綴りが一致するものを読み、無ければ読まず、どちらも`W_ONEDRIVE_DATABASE_UNREADABLE`にする
 - 上の列に無い列は、結び付けた表のものも含めて`details`に元の列名で入れる。版で列が増えても落とさないためである。バイト列は16進の文字列にする
 - `local_hash_*`は`localHashAlgorithm`・`localHashDigest`、`server_hash_*`は`serverHashAlgorithm`・`serverHashDigest`である。2つの方式は同じとは限らない。`disk_creation_time`は`diskCreationTime`の元の値である
-- `path`は、親の`folderName`をスコープまでたどり、末尾に項目自身の名前を加えた、スコープからの相対パスである（区切りは`/`。スコープ直下の項目は名前だけ、スコープの行はnull）。スコープに届かなければ（親が無い、循環）nullにし、`parent_resource_id`はそのまま残す
+- `path`は、親の`folderName`をスコープまでたどり、末尾に項目自身の名前を加えた、スコープからの相対パスである（区切りは`/`。スコープ直下の項目は名前だけ、スコープの行はnull）。スコープに届かなければ（親が無い、循環）、またはたどる途中に読めない名前があればnullにし、`parent_resource_id`はそのまま残す
 - 子の行の`time_kind`は`last_change`（`lastChange`）・`disk_creation`（`diskCreationTime`）・`disk_last_access`（`diskLastAccessTime`）・`first_hydration`・`last_hydration`・`hydration_notification`（古い版の`od_HydrationData.notificationTime`）で、Unix時刻の秒として読む。`lastChange`・`diskCreationTime`・`diskLastAccessTime`は試料の値で秒と分かる。`od_HydrationData`は試料に行が無く、参考の実装（OneDriveExplorer）の扱いによる。値が無いか0の列は行にしない
 - 一意キーは`(_host_id, _artifact_id, _source, source_file, item_type, resource_id)`とする
 
@@ -5482,7 +5483,8 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 カラム: `account`・`log_type`（ファイル名の最初の`-`より前）・`record_index`・`timestamp`・`timestamp_unix_ms`・`code_file`・`function`・`params`・`params_raw`・`key_state`・`onedrive_version`・`windows_version`・`source_file`・`details`。一意キーは`(_host_id, _artifact_id, _source, source_file, record_index)`。
 
 - 形式は、256バイトのヘッダー（版2・3）の後に、記録の並びがそのまま、またはgzipで続く。`timestamp`はUnix時刻のミリ秒（UTC）
-- `params`は、記録の引数の部分にある長さ付きの文字列をJSON配列にしたものである。UTF-8として読み、ASCII以外の文字も残す。文字列でない引数（数値・構造体）は復号しない
+- `params`は、記録の引数の部分を走査して見つけた長さ付きの文字列（1バイト以上）をJSON配列にしたものである。UTF-8として読み、ASCII以外の文字も末尾の改行も残す。引数の部分には型の情報が無いので、文字列の区切りは推定であり、数値の並びが短い文字列に読めることがある。文字列でない引数（数値・構造体）は復号しない
+- 記録は1件ずつ読む。gzipは後ろに続くメンバーも順に読む
 - すべての記録を行にする。呼び出し元の関数で行を選ばない
 - ログの難読化は、同じフォルダーの`general.keystore`（AES-CBC）で戻す。`ObfuscationStringMap.txt`は、同じフォルダーに無ければ同じ利用者の他のログのフォルダーのものを使う。1つの語に複数の値があれば、異なる値を`|`で連結する
 - 語を置き換えた行は、元の文字列の配列を`params_raw`に持つ（置き換えが無ければnull）。`key_state`はそのフォルダーで使えたもの（`keystore`・`map`・`keystore+map`・`none`）である。`none`の行と、戻せなかった語は、記録のままである

@@ -9,14 +9,14 @@ Khatri; see THIRD_PARTY_NOTICES.md). Every record becomes a row. Keys and maps a
 from __future__ import annotations
 
 import base64
-import io
+import gzip
 import json
 import struct
 import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, cast
 
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import unpad
@@ -48,23 +48,34 @@ _V3 = struct.Struct("<4sHHQIIII")
 _V3_NO_CONTEXT = 24
 _DELIMITERS = frozenset(":\\.@%#&*|{}!?<>;~()/\"'")
 _MIN_TOKEN = 22
+_CHUNK = 1 << 16
 
 
 class _TruncatedError(Exception):
     """The records stop before the end of the file does."""
 
 
-def _records(data: bytes, version: int) -> Iterator[tuple[int, int, bytes, bytes]]:
+def _take(stream: IO[bytes], size: int) -> bytes:
+    """Up to ``size`` bytes, read in pieces: a damaged length must not allocate what the file does not hold."""
+    parts = []
+    while size and (part := stream.read(min(size, _CHUNK))):
+        parts.append(part)
+        size -= len(part)
+    return b"".join(parts)
+
+
+def _records(stream: IO[bytes], version: int) -> Iterator[tuple[int, int, bytes, bytes]]:
     """(timestamp in ms, header flag, context data, payload) of each record."""
-    header = _V3 if version == 3 else _V2  # noqa: PLR2004 -- the format's version
-    offset = 0
-    while offset < len(data):
-        if not any(data[offset : offset + header.size]) and not any(data[offset:]):
+    header = _V3 if version == 3 else _V2  # noqa: PLR2004
+    while data := _take(stream, header.size):
+        if not any(data):
+            while rest := stream.read(_CHUNK):
+                if any(rest):
+                    raise _TruncatedError
             return  # zero padding
-        if len(data) - offset < header.size or data[offset : offset + 4] != _RECORD_SIGNATURE:
+        if len(data) < header.size or not data.startswith(_RECORD_SIGNATURE):
             raise _TruncatedError
-        fields = header.unpack_from(data, offset)
-        offset += header.size
+        fields = header.unpack(data)
         context = b""
         if version == 3:  # noqa: PLR2004
             _, context_length, flag, timestamp, _, _, length, _ = fields
@@ -72,12 +83,14 @@ def _records(data: bytes, version: int) -> Iterator[tuple[int, int, bytes, bytes
         else:
             _, flag, timestamp, _, _, _, _, length, _ = fields
             context_length, skip = 0, 0
-        if length < skip or offset + length > len(data):
+        if length < skip:
+            raise _TruncatedError
+        body = _take(stream, length)
+        if len(body) < length:
             raise _TruncatedError
         if context_length:
-            context = data[offset : offset + context_length]
-        yield timestamp, flag, context, data[offset + skip : offset + length]
-        offset += length
+            context = body[:context_length]
+        yield timestamp, flag, context, body[skip:]
 
 
 def _string(payload: bytes, offset: int) -> tuple[str, int]:
@@ -92,14 +105,17 @@ def _string(payload: bytes, offset: int) -> tuple[str, int]:
 
 
 def parameter_strings(data: bytes) -> list[str]:
-    """The length-prefixed strings of the parameter area; numbers and structures between them are skipped."""
+    """The length-prefixed strings found by scanning the parameter area.
+
+    The area carries no types, so where a string starts is an estimate: a number followed by printable bytes can read as one.
+    """
     found: list[str] = []
     offset = 0
     while offset + 4 <= len(data):
         (length,) = struct.unpack_from("<I", data, offset)
-        if 2 <= length <= len(data) - offset - 4:  # noqa: PLR2004 -- one byte after a small integer is noise
+        if 1 <= length <= len(data) - offset - 4:
             try:
-                text = data[offset + 4 : offset + 4 + length].decode("utf-8").rstrip("\r\n")
+                text = data[offset + 4 : offset + 4 + length].decode("utf-8")
             except UnicodeDecodeError:
                 text = ""
             if text and all(character.isprintable() or character in "\t\r\n" for character in text):
@@ -188,27 +204,45 @@ def read_string_map(path: Path) -> dict[str, str]:
     return {word: "|".join(dict.fromkeys(found)) for word, found in values.items()}
 
 
-def _open_log(path: Path) -> tuple[bytes, int, bytes, bool] | str:
-    """(file content, version, record bytes, cut off) of a log, or why it cannot be read."""
+class _OwningGzip(gzip.GzipFile):
+    """A gzip reader that closes the file it reads, which ``GzipFile`` leaves open."""
+
+    def __init__(self, raw: IO[bytes]) -> None:
+        super().__init__(fileobj=raw, mode="rb")
+        self._raw = raw
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            self._raw.close()
+
+
+def _open_log(path: Path) -> tuple[IO[bytes], bytes, int] | str:
+    """(stream of the record bytes, file header, version) of a log, or why it cannot be read.
+
+    A gzip stream is read member after member as the records are taken, so neither form is held whole.
+    """
     try:
-        content = path.read_bytes()
+        file = path.open("rb")
     except OSError:
         return "a log file could not be read"
-    if len(content) < _HEADER_SIZE or not content.startswith(_SIGNATURE):
-        return "a file has no ODL header"
-    (version,) = struct.unpack_from("<I", content, len(_SIGNATURE))
-    if version not in (2, 3):
-        return f"ODL version {version} is not supported"
-    body = content[_HEADER_SIZE:]
-    if not body.startswith(_GZIP):
-        return content, version, body, False
-    stream = zlib.decompressobj(31)
-    try:
-        # In chunks, so that what precedes the end of a cut-off file is kept.
-        body = b"".join(stream.decompress(chunk) for chunk in iter(io.BytesIO(body).read1, b""))
-    except zlib.error:
-        return "a log could not be decompressed"
-    return content, version, body, not stream.eof
+    header = file.read(_HEADER_SIZE)
+    reason = None
+    if len(header) < _HEADER_SIZE or not header.startswith(_SIGNATURE):
+        reason = "a file has no ODL header"
+    else:
+        (version,) = struct.unpack_from("<I", header, len(_SIGNATURE))
+        if version not in (2, 3):
+            reason = f"ODL version {version} is not supported"
+    if reason:
+        file.close()
+        return reason
+    compressed = file.read(len(_GZIP)) == _GZIP
+    file.seek(_HEADER_SIZE)
+    if compressed:
+        return cast("IO[bytes]", _OwningGzip(file)), header, version
+    return file, header, version
 
 
 class OneDriveLogsRunner(BaseRunner):
@@ -289,42 +323,54 @@ class OneDriveLogsRunner(BaseRunner):
         if isinstance(opened, str):
             notes.add(W_LOG_UNREADABLE, opened, source_file)
             return
-        content, version, body, truncated = opened
-        read.append(source_file)
+        stream, header, version = opened
 
         def header_text(start: int) -> str:
-            return content[start : start + 0x40].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+            return header[start : start + 0x40].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
 
         versions = {"onedrive_version": header_text(0x1C), "windows_version": header_text(0x5C)}
+        index = 0
+        truncated = False
         try:
-            for index, (milliseconds, flag, context, payload) in enumerate(_records(body, version)):
-                raise_if_canceled("reading a OneDrive log")
-                code_file, offset = _string(payload, 0)
-                flags = struct.unpack_from("<I", payload, offset)[0] if offset + 4 <= len(payload) else None
-                function, offset = _string(payload, offset + 4)
-                stored = parameter_strings(payload[offset:])
-                shown = [keys.reveal(value) for value in stored]
-                details = {"flags": flags, "header_flag": flag}
-                if context:
-                    details["context_data"] = context.hex()
-                try:
-                    moment = datetime.fromtimestamp(milliseconds / 1000, tz=UTC) if milliseconds else None
-                except (OverflowError, OSError, ValueError):
-                    moment = None
-                    details["timestamp_raw"] = milliseconds
-                yield {
-                    "record_index": index,
-                    "timestamp": moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{milliseconds % 1000:03d}Z" if moment else None,
-                    "timestamp_unix_ms": milliseconds if moment else None,
-                    "code_file": code_file,
-                    "function": function,
-                    "params": json.dumps(shown, ensure_ascii=False),
-                    "params_raw": json.dumps(stored, ensure_ascii=False) if shown != stored else None,
-                    "key_state": keys.state,
-                    "details": json.dumps(details, separators=(",", ":")),
-                    **versions,
-                }
-        except _TruncatedError:
+            with stream:
+                for milliseconds, flag, context, payload in _records(stream, version):
+                    raise_if_canceled("reading a OneDrive log")
+                    yield {"record_index": index, **_record_row(milliseconds, flag, context, payload, keys), **versions}
+                    index += 1
+        except (_TruncatedError, EOFError):
             truncated = True
+        except (OSError, zlib.error):
+            # gzip.BadGzipFile is an OSError. With no record read the whole log is unreadable.
+            if not index:
+                notes.add(W_LOG_UNREADABLE, "a log could not be decompressed", source_file)
+                return
+            truncated = True
+        read.append(source_file)
         if truncated:
             notes.add(W_LOG_TRUNCATED, "a log ends in the middle of its records", source_file)
+
+
+def _record_row(milliseconds: int, flag: int, context: bytes, payload: bytes, keys: Deobfuscator) -> dict[str, object]:
+    code_file, offset = _string(payload, 0)
+    flags = struct.unpack_from("<I", payload, offset)[0] if offset + 4 <= len(payload) else None
+    function, offset = _string(payload, offset + 4)
+    stored = parameter_strings(payload[offset:])
+    shown = [keys.reveal(value) for value in stored]
+    details: dict[str, object] = {"flags": flags, "header_flag": flag}
+    if context:
+        details["context_data"] = context.hex()
+    try:
+        moment = datetime.fromtimestamp(milliseconds / 1000, tz=UTC) if milliseconds else None
+    except (OverflowError, OSError, ValueError):
+        moment = None
+        details["timestamp_raw"] = milliseconds
+    return {
+        "timestamp": moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{milliseconds % 1000:03d}Z" if moment else None,
+        "timestamp_unix_ms": milliseconds if moment else None,
+        "code_file": code_file,
+        "function": function,
+        "params": json.dumps(shown, ensure_ascii=False),
+        "params_raw": json.dumps(stored, ensure_ascii=False) if shown != stored else None,
+        "key_state": keys.state,
+        "details": json.dumps(details, separators=(",", ":")),
+    }
