@@ -335,6 +335,9 @@ class BitsJobsRunner(ChildTableRunner):
         try:
             with path.open("rb") as handle:
                 if not path.stat().st_size:
+                    # An empty log holds nothing to read; an empty queue file has lost its structure.
+                    if _QUEUE.fullmatch(name):
+                        notes.add(W_FILE, "the queue file is empty", source_file)
                     return False
                 with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
                     is_queue = bool(_QUEUE.fullmatch(name))

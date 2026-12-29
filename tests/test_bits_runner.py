@@ -251,6 +251,13 @@ def test_a_table_that_breaks_off_warns_and_keeps_the_rows_read(monkeypatch: pyte
     assert any("W_BITS_FILE_UNREADABLE" in warning for warning in notes.warnings(capability="bits_jobs", source="s"))
 
 
+def test_an_empty_queue_file_warns_beside_a_readable_one(tmp_path: Path) -> None:
+    context, rows = _run(tmp_path, {"qmgr0.dat": b"", "qmgr1.dat": _queue(_job([_file()]))})
+
+    assert rows
+    assert any("W_BITS_FILE_UNREADABLE" in warning for warning in context.warnings)
+
+
 def test_nothing_readable_fails(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="E_PARSE_BITS_INVALID"):
         _run(tmp_path, {"qmgr0.dat": b"not a queue" * 10})
