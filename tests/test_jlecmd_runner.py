@@ -911,6 +911,10 @@ def _run_both_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: tu
         if second[0] == 0:
             # A row the first run already has is not taken again from this one.
             _write_csv(output, [{**listed, "Notes": ""}, outside])
+        if second[1] == "cut":
+            # A CSV that ends inside a UTF-8 character.
+            _write_csv(output, [outside])
+            output.write_bytes(output.read_bytes() + "あ".encode()[:1])
         return second[0], second[1].replace("<file>", str(jumplist_dir / name)), second[2]
 
     patch_tool_launch(monkeypatch, _fake_jlecmd)
@@ -935,6 +939,8 @@ def test_entries_outside_the_destlist_are_added_after_the_listed_ones(tmp_path: 
     [
         ((0, "Error opening <file>. Message: Invalid Signature!\n", ""), "reason=Invalid Signature!"),
         ((2, "", "boom"), "reason=--withDir run failed: E_TOOL_EXEC_FAILED"),
+        ((1, "", "write failed"), "reason=--withDir run exited with code 1"),
+        ((1, "cut", ""), "reason=--withDir output unreadable: "),
     ],
 )
 def test_a_failing_second_run_keeps_the_rows_of_the_first(

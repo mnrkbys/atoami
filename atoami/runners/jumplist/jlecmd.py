@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 from collections import Counter
@@ -203,6 +204,11 @@ class JLECmdRunner(ChildTableRunner):
         context.warnings.extend(
             f"{W_TOOL_ERROR}: capability={context.capability} source={self.source_name} {error}" for error in errors if error not in known_errors
         )
+        if completed.returncode != 0:
+            # A failure need not print a line of the forms read above.
+            context.warnings.append(
+                f"{W_TOOL_ERROR}: capability={context.capability} source={self.source_name} reason=--withDir run exited with code {completed.returncode}"
+            )
         return self._resolve_csv_filenames(raw_dir=output_dir)[0]
 
     def _iter_jumplist_records(
@@ -228,17 +234,21 @@ class JLECmdRunner(ChildTableRunner):
                 yield self._build_jumplist_record(row, context, entry_type=entry_type, entry_index=entry_index)
         if extra_path is None:
             return
-        added = 0
-        for row in iter_csv_rows(extra_path):
-            if row.get("Notes") != _NOT_IN_DESTLIST_NOTE:
-                continue
+        # Read whole before any row is taken: an output cut short must not undo the merge of the first run's rows.
+        try:
+            extra_rows = [row for row in iter_csv_rows(extra_path) if row.get("Notes") == _NOT_IN_DESTLIST_NOTE]
+        except (OSError, ValueError, csv.Error) as exc:
+            context.warnings.append(
+                f"{W_TOOL_ERROR}: capability={context.capability} source={self.source_name} reason=--withDir output unreadable: {exc}"
+            )
+            return
+        for row in extra_rows:
             source_file = row.get("SourceFile", "")
             entry_index = entry_indexes[source_file]
             entry_indexes[source_file] += 1
-            added += 1
             yield self._build_jumplist_record(row, context, entry_type="automatic", entry_index=entry_index)
-        if added:
-            context.warnings.append(f"{W_ENTRY_NOT_IN_DESTLIST}: capability={context.capability} source={self.source_name} count={added}")
+        if extra_rows:
+            context.warnings.append(f"{W_ENTRY_NOT_IN_DESTLIST}: capability={context.capability} source={self.source_name} count={len(extra_rows)}")
 
     def _build_jumplist_record(
         self,

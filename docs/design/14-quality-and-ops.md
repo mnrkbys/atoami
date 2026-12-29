@@ -305,7 +305,7 @@ JLECmdは、ジャンプリストを読めなかった場合や出力を書け�
 - **空のジャンプリストはwarningにしない。** JLECmdはCustomDestinationsに項目が1つも無いと`Error processing <ファイル>. Message: Empty custom destinations jump list`と出すが、ファイル自体は正しい形式であり、失われた証跡は無い。DestListが空のAutomaticDestinationsについては、JLECmdは何も出さない。いずれもWindowsが通常に残す状態であり（参照ホストではCustomDestinations 21件中4件、AutomaticDestinations 28件中13件）、warningにすると毎回出て本来のエラーを埋もれさせる。長さ0のファイル（`Empty file`）は正しい形式ではないためwarningとする
 
 - `W_JLECMD_ENTRY_NOT_IN_DESTLIST`は`capability=<capability> source=<Runner> count=<足した行の数>`とする。数は標準出力の行ではなく出力したCSVの行から数える。`--withDir`が毎回出す見出し（`Directory entries not represented by DestList entries`）は、欠けが無くても出るので読まない
-- 2回目（`--withDir`）の起動だけに出たエラー行は`W_JLECMD_ERROR`とし、起動そのものが失敗した場合は`reason=--withDir run failed: <エラー>`とする。どちらもタスクは失敗させない
+- 2回目（`--withDir`）の起動だけに出たエラー行は`W_JLECMD_ERROR`とし、起動そのものが失敗した場合は`reason=--withDir run failed: <エラー>`とする。終了コードが0でなければエラー行が無くても`reason=--withDir run exited with code <コード>`を、出力が読めなければ`reason=--withDir output unreadable: <エラー>`を記録し、1回目の行は格納する。どちらもタスクは失敗させない
 
 ### warning code定義（LECmd Runner）
 
