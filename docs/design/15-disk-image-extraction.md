@@ -236,7 +236,6 @@ targets:
     preserve_paths: true
     optional_paths:
       - "/Windows/System32/Tasks/**"
-      - "/Windows/SysWOW64/Tasks/**"
       - "/Windows/Tasks/*.job"
   - artifact_type: defender_log_dir
     preserve_paths: true

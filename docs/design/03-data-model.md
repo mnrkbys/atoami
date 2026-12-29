@@ -314,7 +314,7 @@ Juntei（ADR-0294）が読むファイルの型である。いずれもディレ
 
 | 型                       | 中身                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `scheduled_tasks_dir`    | タスクの定義。`Windows/System32/Tasks`（と`SysWOW64`）のXML、`Windows/Tasks`の`.job`             |
+| `scheduled_tasks_dir`    | タスクの定義。`Windows/System32/Tasks`のXML、`Windows/Tasks`の`.job`             |
 | `defender_log_dir`       | Microsoft Defenderの`Support`フォルダーの`MPLog-*.log`・`MPDetection-*.log`                      |
 | `powershell_history_dir` | 各利用者のPSReadLineの履歴（`*_history.txt`）                                                    |
 
