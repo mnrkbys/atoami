@@ -555,9 +555,9 @@ OSのパッケージを要るツールとその欠け方は、5章「ホスト�
 
 ### `extract`仕様
 
-`disk_image`を派生アーティファクトへ展開する。仕様の正本は15章とし、本節ではCLI契約のみを定義する。
+`disk_image`と`collection_dir`を派生アーティファクトへ展開する。仕様の正本は15章（収集フォルダーは15.13節）とし、本節ではCLI契約のみを定義する。
 
-- `--host-id`・`--artifact-id`を必須とする。`--artifact-id`は`disk_image`型を指す必要があり、他の型はエラーで拒否する
+- `--host-id`・`--artifact-id`を必須とする。`--artifact-id`は`disk_image`型か`collection_dir`型を指す必要があり、他の型はエラーで拒否する
 - `--partition`は`partition_key`（例: `p2`、`p2-vss3`）を指定する。省略時は`extract.partition_selection`（既定`all`）に従う
 - `--snapshots`はVSS/LVMスナップショットを抽出対象に含める。省略時は`extract.snapshots`（既定`false`）に従う
 - `--profile`は適用する抽出プロファイル名を明示する。省略時は各ボリュームの`detect.require_paths`による自動選択とする

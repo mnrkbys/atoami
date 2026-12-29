@@ -28,6 +28,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   It also counts the records whose header time and `TimeCreated` differ by a second or more,
   a clue to an edited time and not a proof of one.
   It runs on the next `run` of cases analyzed before, and needs `evtx_dump`.
+- `registry_entries` lists registry locations used for persistence that `DFIRBatch.reb` does not: LSA
+  packages, print monitors, time providers, Active Setup, Netsh helpers, AppInit and AppCert DLLs, shell
+  extensions, per-user COM servers and more, under the category `persistence`
+  ([ADR-0293](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0293-read-more-persistence-locations-with-a-recmd-batch.md)).
+  It runs again on the next `run` of cases analyzed before. A configuration of your own needs
+  `persistence.reb` in `recmd.batches` and a `Persistence` entry in `recmd.maps`.
 - What the EZ Tools report about damaged or unusual files is now kept
   ([ADR-0291](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0291-keep-what-the-ez-tools-report-about-damaged-files.md)).
   `lnk_access` gains `environment_variables`, `icon_location`, `show_window` and `anomalies`, and returns

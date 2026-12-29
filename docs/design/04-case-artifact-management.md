@@ -410,6 +410,10 @@ add-artifact --case-id IR-2024-001 --host-id DC01 --type registry_dir \
 - 実体の削除（`prune-extracted`に当たる操作）は持たない。派生のジョブの出力は抽出と違い、記録だけから同じ実体を作り直せないためである
 - `extract`の派生アーティファクト（`extract --path`が作る`file_collection`を含む）も`derived_files`の入力になる。`extract`が上流の定義を消せば下流の`derived_files`とそのジョブディレクトリも消し、定義が残れば（`prune-extracted`等）残す（`docs/mcp/06-evidence-access.md`「ファイルの範囲の切り出し」）。下流は`derived_from.artifact_id`をたどって定め、入力の型を問わない
 
+### 収集フォルダー由来の派生アーティファクト
+
+`collection_dir`（3章）も`disk_image`と同じ抽出元であり、本節の規定を当てる。`add-artifact --type collection_dir`は、登録の前にフォルダーの収集レイアウトと中身を検査する（15.13節）。
+
 ## 4.9 ケース管理エラーコード
 
 本章の管理操作（追加・削除・差し替え・派生アーティファクト登録）と、その入力検証が返すエラーコードの正本。CLIとAPIで同一コードを用い、APIは下表のHTTPステータスへ対応付ける（11.2節「HTTPステータスとエラーコード規約」）。
