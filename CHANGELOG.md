@@ -53,9 +53,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Security
 
-- CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5, which has three advisories
-  (`forge.http` host name checking and X.509 name constraints). The CyberChef operations use
-  `node-forge` for encryption, RSA keys and key derivation only, not for those functions.
+- CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5, which includes the upstream
+  security fixes listed in the
+  [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).
   CyberChef itself is unchanged.
 
 When updating, run `uv run atoami setup-tools update --tool cyberchef`.
