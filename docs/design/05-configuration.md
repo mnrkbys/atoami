@@ -492,6 +492,30 @@ capabilities:
         os: [windows]
         enabled: true
 
+  onedrive_items:
+    artifact_types: [onedrive_dir]
+    runners:
+      # 外部ツールを起動しない（ADR-0295）
+      - class: atoami.runners.onedrive.sync.OneDriveItemsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_deletions:
+    artifact_types: [onedrive_dir]
+    runners:
+      # 外部ツールを起動しない（ADR-0295）
+      - class: atoami.runners.onedrive.sync.OneDriveDeletionsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_logs:
+    artifact_types: [onedrive_dir]
+    runners:
+      # 外部ツールを起動しない（ADR-0295）
+      - class: atoami.runners.onedrive.logs.OneDriveLogsRunner
+        os: [windows]
+        enabled: true
+
   recycle_bin_entries:
     artifact_types: [recycle_bin_dir]
     runners:
@@ -1132,6 +1156,9 @@ capability_tags:
   scheduled_tasks: [persistence]
   defender_log_entries: [detection]
   powershell_history: [execution, user_activity]
+  onedrive_items: [file_access]
+  onedrive_deletions: [user_activity, file_access]
+  onedrive_logs: [user_activity, file_access]
   amcache_file_entries: [execution, software_inventory]
   amcache_driver_binaries: [execution, software_inventory]
   amcache_device_containers: [system_info]

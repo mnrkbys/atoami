@@ -399,6 +399,15 @@ Case ManagerとSchedulerは、派生アーティファクトと直接登録さ�
 - `source_file`はアーティファクト内の元のパスとする
 - `guid_name`のために同じハイブの`CLSID`を引く。SOFTWAREハイブの値は自分では読まず、本章「ホスト共通の値」で受け取る（10.5節「GUIDの名前」）
 
+### OneDriveの読み取り（onedrive_items・onedrive_deletions・onedrive_logs）
+
+10.14節。外部のツールは起動しない。
+
+- SQLiteはブラウザ系と同じく作業用のコピー（`-wal`・`-journal`を含む）を読み、証拠のファイルは開かない
+- 入力は`onedrive_dir`の下を再帰的に走査し、ファイル名（大文字小文字を区別しない）で選ぶ。`account`は`settings`・`logs`より下のフォルダーの相対パスで、どちらも含まないパスでは親フォルダーの名前にする
+- 対象のファイルが無ければ0件で`completed`とする。ログだけがあってデータベースの無い利用者は珍しくない。対象があるのに1つも読めなければ`E_PARSE_ONEDRIVE_INVALID`とする
+- 鍵と対応表の中身は、行・警告・ログに書き出さない
+
 ### AmcacheParserのデータベースと古い形式
 
 AmcacheParser 2026.10は、ハイブと同じディレクトリの`Inventory*.db`（Windows 11 26H1以降。3.1.5節）とほかの`*.db`も読み、ハイブの記録とは別のCSVに書く。`--csvf acp_output.csv`のときの名前は次のとおりである。
