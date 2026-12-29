@@ -223,6 +223,9 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("scheduled_tasks", "atoami.runners.juntei.juntei.ScheduledTasksRunner"): "full",
         ("defender_log_entries", "atoami.runners.juntei.juntei.DefenderLogsRunner"): "class_scoped",
         ("powershell_history", "atoami.runners.juntei.juntei.PowerShellHistoryRunner"): "full",
+        ("onedrive_items", "atoami.runners.onedrive.sync.OneDriveItemsRunner"): "full",
+        ("onedrive_deletions", "atoami.runners.onedrive.sync.OneDriveDeletionsRunner"): "full",
+        ("onedrive_logs", "atoami.runners.onedrive.logs.OneDriveLogsRunner"): "full",
         ("binary_strings", "atoami.runners.strings.pstrings.PstringsRunner"): "class_scoped",
         **dict.fromkeys(
             (

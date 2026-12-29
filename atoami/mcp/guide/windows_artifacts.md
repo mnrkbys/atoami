@@ -1,11 +1,11 @@
 # ディスク由来のアーティファクトの調べ方（windows_artifacts）
 
-ディスクイメージから抽出したもの・収集したファイル（`evtx_dir`・`registry_dir`・`prefetch_dir`・`ntfs_metadata_dir`等）を、解析済みのCapabilityから調べる。下の順は出発点であり、見つけたものに合わせて入れ替えてよい。ディスクイメージに固有のこと（抽出の範囲、抽出しなかったファイル、未確保領域）は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
+ディスクから抽出したものや収集済みファイルを、解析済みのCapabilityから調べる。順序は見つけた証拠に合わせる。抽出範囲・未抽出のファイル・未確保領域は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
 
 ## 0. どのCapabilityがあるか
 
-- `get_case_status`の行数で、どのCapabilityに行があるかを見る。0行は、そのソースが行を得なかったことであり、元のファイルが無いことではない（`detection_filtered`のソースは規則に当たらなければ0行、`registry_entries`はバッチの範囲の外を持たない）。状態・警告・`coverage`と合わせて読む
-- `list_intents` → `query_by_intent`は、実行の痕跡（`program_execution`）・ブラウザの操作（`web_activity`）を複数のCapabilityにまたがって1回で引く。intentに入らないCapability（LNK・Jump List・NTFSのメタデータ・SRUM等）は個別に読む。個別に読むときは`list_capabilities`に`capability`を付けて列を確かめる。同じ意味の列でもCapabilityごとに名前が違う（例: ファイル名は`usn_journal`では`name`、`mft_entries`では`file_name`）
+- `get_case_status`でCapabilityの件数・状態・警告・`coverage`を見る。0行でも元のファイルの有無は分からない。`detection_filtered`は検出条件に合う行、`registry_entries`はバッチが選んだキー・値を持つ
+- `list_intents` → `query_by_intent`で実行（`program_execution`）・ブラウザ操作（`web_activity`）を複数のCapabilityから引く。intentに含まれないLNK・Jump List・NTFSのメタデータ・SRUM等は個別に引く。`list_capabilities`に`capability`を付けて列を確かめる（例: ファイル名は`usn_journal`では`name`、`mft_entries`では`file_name`）
 
 ## 1. イベントログの読み方（ログオンとセッション）
 
@@ -43,6 +43,7 @@
 
 - `usn_journal`: ファイルの作成・名前の変更・削除の記録。`update_reasons`に理由が`|`区切りで入る（`FileCreate`・`RenameOldName`・`RenameNewName`・`FileDelete`等）。名前の変更は`RenameOldName`と`RenameNewName`の2行で、前後の名前が分かる。消えたファイルの名前もここに残る
 - `lnk_access`・`jumplist_access`: ショートカットと利用履歴の参照先。`source_file`の場所とプロファイルで、どの利用者の領域かが分かる。`Recent`以外のLNKは開いた根拠にならない
+- `onedrive_items`: 同期データベースの項目。端末上の実体は別の証拠で確かめる。`file_status`・`last_known_pin_state`の値の意味は未確認。`onedrive_logs`: 動作ログ。`key_state`が`none`なら名前が置換されたままのことがある。`onedrive_deletions`: 削除に関する記録
 - `shellbag_access`: ユーザーが開いたフォルダ。`recycle_bin_entries`: ごみ箱へ移したファイルの元のパスと時刻。中身（`$R…`）の取り出し方は`topic="disk_image"`の2節
 - `mft_entries`: ファイルのメタ情報と、削除済みのエントリ。`file_timeline`はMFTの時刻ごとの行で非常に多い。必ず時刻の範囲と`fields`で絞る
 - 圧縮ファイル・別のユーザーの文書・共有フォルダへの操作は、収集と持ち出しの手がかりになる。中身が消えていても、名前と時刻は上の行に残る

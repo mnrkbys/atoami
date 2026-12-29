@@ -760,6 +760,30 @@ capabilities:
         os: [windows]
         enabled: true
 
+  onedrive_items:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.sync.OneDriveItemsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_deletions:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.sync.OneDriveDeletionsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_logs:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.logs.OneDriveLogsRunner
+        os: [windows]
+        enabled: true
+
   recycle_bin_entries:
     artifact_types: [recycle_bin_dir]
     runners:

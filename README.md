@@ -504,6 +504,8 @@ Public training materials used in evaluation included:
 - The Triage VM from the [2019 Unofficial DEF CON DFIR CTF](https://www.hecfblog.com/2019/08/2019-unofficial-defcon-dfir-ctf.html)
   by Champlain College’s Digital Forensic Association and David Cowen.
 - [2019 Owl](https://digitalcorpora.org/corpora/scenarios/2019-owl/) from Digital Corpora.
+- [DFIRArtifactMuseum](https://github.com/AndrewRathbun/DFIRArtifactMuseum) (MIT License):
+  OneDrive folders of many versions.
 
 These training images are distributed separately by their providers.
 
