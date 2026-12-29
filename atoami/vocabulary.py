@@ -87,7 +87,12 @@ class ArtifactType(StrEnum):
     # $I / INFO2 management files of the Recycle Bin (docs/design/03 §3.1.6) and RecentFileCache.bcf
     # (§3.1.7). Both are read in-house, without an external tool (ADR-0068).
     RECYCLE_BIN_DIR = "recycle_bin_dir"
+    # The settings and logs folders of OneDrive (docs/design/03 §3.1.16), read in-house (ADR-0295).
+    ONEDRIVE_DIR = "onedrive_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
+    SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
+    DEFENDER_LOG_DIR = "defender_log_dir"
+    POWERSHELL_HISTORY_DIR = "powershell_history_dir"
     # SRUDB.dat with its transaction logs (docs/design/03 §3.1.8), read in-house (ADR-0071).
     SRUM_DIR = "srum_dir"
     # The Sum directory of Windows Server (UAL): year databases, SystemIdentity.mdb and their logs (docs/design/03 §3.1.9).
@@ -191,6 +196,12 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("JUMPLIST_ACCESS", "jumplist_access"),
         ("SHELLBAG_ACCESS", "shellbag_access"),
         ("RECYCLE_BIN_ENTRIES", "recycle_bin_entries"),
+        ("SCHEDULED_TASKS", "scheduled_tasks"),
+        ("DEFENDER_LOG_ENTRIES", "defender_log_entries"),
+        ("POWERSHELL_HISTORY", "powershell_history"),
+        ("ONEDRIVE_ITEMS", "onedrive_items"),
+        ("ONEDRIVE_DELETIONS", "onedrive_deletions"),
+        ("ONEDRIVE_LOGS", "onedrive_logs"),
         ("FILE_TIMELINE", "file_timeline"),
         ("MFT_ENTRIES", "mft_entries"),
         ("USN_JOURNAL", "usn_journal"),

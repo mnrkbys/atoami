@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""The pinned Juntei itself over small files written here: the fields it writes and the number of rows.
+
+Skipped where the tool is not installed. A new version that renames or drops a field, or reads less, fails here.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from atoami.runners.base import RunContext
+from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner
+from atoami.vocabulary import ArtifactType
+
+_ROOT = Path(__file__).resolve().parents[1]
+_VERSION = yaml.safe_load((_ROOT / "config/setup-tools.lock.yaml").read_text(encoding="utf-8"))["tools"]["juntei"]["linux-x86_64"]["version"]
+_TOOL = _ROOT / "tools" / "juntei" / _VERSION / "juntei"
+
+pytestmark = pytest.mark.skipif(not _TOOL.is_file(), reason=f"juntei {_VERSION} is not installed")
+
+_TASK = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Date>2026-01-02T03:04:05+09:00</Date><URI>\\sample</URI></RegistrationInfo>
+  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId></Principal></Principals>
+  <Actions Context="Author">
+    <Exec><Command>C:\\a.exe</Command><Arguments>-x</Arguments></Exec>
+    <Exec><Command>C:\\b.exe</Command></Exec>
+  </Actions>
+</Task>
+"""
+_MPLOG = (
+    "2026-01-02T03:04:05.000Z [ProcessExclusion] C:\\sample\\b.exe -> \\Device\\HarddiskVolume3\\sample\\b.exe\r\n"
+    "2026-01-02T03:04:06.000Z DETECTIONEVENT MPSOURCE_REALTIME Trojan:Win32/Sample file:C:\\sample\\a.exe\r\n"
+)
+
+
+def _run(tmp_path: Path, runner: Any, artifact_type: ArtifactType, capability: str, files: dict[str, str]) -> list[dict[str, Any]]:  # noqa: ANN401
+    artifact = tmp_path / "artifact"
+    for name, text in files.items():
+        (artifact / name).parent.mkdir(parents=True, exist_ok=True)
+        (artifact / name).write_bytes(text.encode("utf-16" if text.startswith("<?xml") or "MPLog" in name else "utf-8"))
+    context = RunContext(host_id="host-1", artifact_id="a-001", artifact_type=artifact_type, capability=capability, output_dir=tmp_path / "out")
+    db_path = runner.run(context=context, tool_path=_TOOL, artifact_path=artifact)
+    # A field this runner does not know, or a file the tool wrote nothing for, would show here.
+    assert context.warnings == []
+    json_path = tmp_path / "readback.json"
+    runner.export_db_to_json(db_path=db_path, json_path=json_path, capability=capability)
+    return json.loads(json_path.read_text(encoding="utf-8"))
+
+
+def test_scheduled_task(tmp_path: Path) -> None:
+    rows = _run(tmp_path, ScheduledTasksRunner(), ArtifactType.SCHEDULED_TASKS_DIR, "scheduled_tasks", {"Windows/System32/Tasks/sample": _TASK})
+
+    assert [(row["command"], row["action_index"], row["timestamp"]) for row in rows] == [
+        ("C:\\a.exe", 0, "2026-01-01T18:04:05.000000Z"),
+        ("C:\\b.exe", 1, "2026-01-01T18:04:05.000000Z"),
+    ]
+
+
+def test_defender_log(tmp_path: Path) -> None:
+    rows = _run(tmp_path, DefenderLogsRunner(), ArtifactType.DEFENDER_LOG_DIR, "defender_log_entries", {"MPLog-20260102-030405.log": _MPLOG})
+
+    assert [(row["line"], row["timestamp"]) for row in rows] == [
+        (1, "2026-01-02T03:04:05.000000Z"),
+        (2, "2026-01-02T03:04:06.000000Z"),
+    ]
+
+
+def test_powershell_history(tmp_path: Path) -> None:
+    name = "Users/alice/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt"
+
+    rows = _run(tmp_path, PowerShellHistoryRunner(), ArtifactType.POWERSHELL_HISTORY_DIR, "powershell_history", {name: "whoami\nif (1) {`\n}\n"})
+
+    assert [(row["line_number"], row["entry_start_line"], row["user"]) for row in rows] == [(1, 1, "alice"), (2, 2, "alice"), (3, 2, "alice")]
+
+
+def test_a_log_without_a_supported_entry(tmp_path: Path) -> None:
+    """The tool's exit 1 and message for "no record", which the runner turns into a warning."""
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    (artifact / "MPLog-20260102-030405.log").write_text("hello\n", encoding="utf-8")
+    context = RunContext(
+        host_id="host-1",
+        artifact_id="a-001",
+        artifact_type=ArtifactType.DEFENDER_LOG_DIR,
+        capability="defender_log_entries",
+        output_dir=tmp_path / "out",
+    )
+
+    DefenderLogsRunner().run(context=context, tool_path=_TOOL, artifact_path=artifact)
+
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_NO_RECORDS"]

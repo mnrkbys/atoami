@@ -716,6 +716,27 @@ capabilities:
         os: [windows]
         enabled: true
 
+  scheduled_tasks:
+    artifact_types: [scheduled_tasks_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.ScheduledTasksRunner
+        os: [windows]
+        enabled: true
+
+  defender_log_entries:
+    artifact_types: [defender_log_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.DefenderLogsRunner
+        os: [windows]
+        enabled: true
+
+  powershell_history:
+    artifact_types: [powershell_history_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.PowerShellHistoryRunner
+        os: [windows]
+        enabled: true
+
   recentfilecache_entries:
     artifact_types: [recentfilecache_dir]
     runners:
@@ -736,6 +757,30 @@ capabilities:
     runners:
       # Reads the hives with yarp and the shell items with libfwsi; launches no external tool (ADR-0067).
       - class: atoami.runners.registry.shellbags.ShellBagRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_items:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.sync.OneDriveItemsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_deletions:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.sync.OneDriveDeletionsRunner
+        os: [windows]
+        enabled: true
+
+  onedrive_logs:
+    artifact_types: [onedrive_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0295).
+      - class: atoami.runners.onedrive.logs.OneDriveLogsRunner
         os: [windows]
         enabled: true
 

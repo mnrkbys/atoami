@@ -5405,7 +5405,10 @@ MemProcFSのフォレンジックモードが`/forensic/csv/`に書くCSV（8章
 - 出力はJSON Linesで受け取り、列名はsnake_caseにする（`COM-ClassID`は`com_class_id`）。配列とオブジェクトはJSON文字列にする
 - `problems`のある行が1つでもあれば、件数と先頭の内容を`W_JUNTEI_PROBLEMS`に入れる
 - 入力のファイルのうち、出力の行が1つも無いものは`W_JUNTEI_NO_RECORDS`で名指しする。ジョブの定義でない`SA.DAT`のように対象でないファイルは、抽出プロファイルで取り出さない
-- Junteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
+- Junteiは版ごとに列を変えることがある。固定した版がすべての行に出すキーが欠けていれば`E_TOOL_OUTPUT_INVALID`とする。知らないキーは列にせず`details`に残し、`W_JUNTEI_UNKNOWN_FIELDS`を出す
+- 入力を読んでも記録が1件も無いとき、Junteiは出力を作らず終了コード1で終わり、その旨の文を出す。この文があるときだけ、0行と`W_JUNTEI_NO_RECORDS`にする（PowerShellの履歴は0行でも終了コード0である）
+- Junteiは入力を決まった構成で探す。タスクは`Windows/System32/Tasks`・`Windows/Tasks`、履歴は`PSReadLine`フォルダーの下である。抽出した派生アーティファクトはこの構成になる。構成の違うフォルダーを登録したときは、次の項の失敗になる
+- それ以外でJunteiが0以外で終われば`E_TOOL_EXEC_FAILED`とする。壊れた入力は終了コード0で`problems`に現れる（1.5.1で、途中で切れたタスクのXMLを確かめた）
 
 ### scheduled_tasks（パターンB）
 
@@ -5421,11 +5424,13 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 
 カラム: `time`・`time_zone`・`log`・`entry_type`・`threat_name`・`process`・`process_id`・`path`・`command_line`・`sha1`・`sha256`・`defender_action`（Junteiの`Action`）・`entry_details`（同`Details`）・`line`（Junteiが示す元の行番号）・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
 
+**MPLog・MPDetectionの全行ではない。** Junteiは知っている種類の項目だけを出し、出さなかった行を知らせない。たとえば`Internal signature match:subtype=Lowfi, ... resource="<パス>"`の行は1つも出ないので、この行にだけ現れるファイルは結果に現れない。行が無いことは記録が無いことを示さない。元のログは抽出したファイルで読める。Runnerが自分で行を補うことはしない。
+
 `time_zone`が`UTC`の行だけが`timestamp`・`timestamp_unix_ms`を持つ。`Unknown`（時差を付けずに書かれた行）と時刻の無い行ではnullで、`time`は元の値のままである。
 
 ### powershell_history（パターンA）
 
-カラム: `line_number`・`entry_start_line`・`command`・`shell_host`・`user`（Junteiがパスから得た値。得られなければnull）・`encoding`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。複数行の入力は行ごとに1行で、`entry_start_line`が同じ行が1つの入力である。空行はJunteiが出力しない。
+カラム: `line_number`・`entry_start_line`・`command`・`shell_host`・`user`（Junteiがパスから得た値。得られなければnull）・`encoding`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。`details`は知らないキーが無ければ空のオブジェクトである。複数行の入力は行ごとに1行で、`entry_start_line`が同じ行が1つの入力である。空行はJunteiが出力しない。
 
 **実行の時刻は無い。** `timestamp`・`timestamp_unix_ms`は常にnullである。Junteiが出すファイルの更新時刻と大きさは格納しない（抽出したファイルの更新時刻は抽出の時刻であり、実行の時刻でもない）。
 
@@ -5457,13 +5462,16 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 | `folder`        | `od_ClientFolder_Records` | なし                                     |
 | `file`          | `od_ClientFile_Records` | `od_GraphMetadata_Records`・`od_HydrationData` |
 
+IDが欠けた行は、どの行とも結び付けず、パスの引き当てにも使わない。結び付ける表の`resourceID`が無い行は行にならず、`W_ONEDRIVE_TABLE_NOT_READ`にする。
+
+- `-wal`・`-journal`は、本体の名前に接尾辞を加えた名前を大文字小文字を区別せずに探す。候補が複数あれば綴りが一致するものを読み、無ければ読まず、どちらも`W_ONEDRIVE_DATABASE_UNREADABLE`にする
 - 上の列に無い列は、結び付けた表のものも含めて`details`に元の列名で入れる。版で列が増えても落とさないためである。バイト列は16進の文字列にする
 - `local_hash_*`は`localHashAlgorithm`・`localHashDigest`、`server_hash_*`は`serverHashAlgorithm`・`serverHashDigest`である。2つの方式は同じとは限らない。`disk_creation_time`は`diskCreationTime`の元の値である
-- `path`は、親の`folderName`をスコープまでたどり、末尾に項目自身の名前を加えた、スコープからの相対パスである（区切りは`/`。スコープ直下の項目は名前だけ、スコープの行はnull）。スコープに届かなければ（親が無い、循環）nullにし、`parent_resource_id`はそのまま残す
+- `path`は、親の`folderName`をスコープまでたどり、末尾に項目自身の名前を加えた、スコープからの相対パスである（区切りは`/`。スコープ直下の項目は名前だけ、スコープの行はnull）。スコープに届かなければ（親が無い、循環）、またはたどる途中に読めない名前があればnullにし、`parent_resource_id`はそのまま残す
 - 子の行の`time_kind`は`last_change`（`lastChange`）・`disk_creation`（`diskCreationTime`）・`disk_last_access`（`diskLastAccessTime`）・`first_hydration`・`last_hydration`・`hydration_notification`（古い版の`od_HydrationData.notificationTime`）で、Unix時刻の秒として読む。`lastChange`・`diskCreationTime`・`diskLastAccessTime`は試料の値で秒と分かる。`od_HydrationData`は試料に行が無く、参考の実装（OneDriveExplorer）の扱いによる。値が無いか0の列は行にしない
 - 一意キーは`(_host_id, _artifact_id, _source, source_file, item_type, resource_id)`とする
 
-**端末にあるか、クラウドだけかは判定しない。** `file_status`・`last_known_pin_state`・`disk_creation_time`の元の値を残す。公開の試料（282版、6,934件）は`fileStatus`がすべて8、`lastKnownPinState`がすべてnullで、値の意味を確かめていない。MCPの列の説明にもそう書く。
+**端末にあるか、クラウドだけかは判定しない。** `file_status`・`last_known_pin_state`・`disk_creation_time`の元の値を残す。公開の試料（282版、6,934件）は`fileStatus`がすべて8、`lastKnownPinState`がすべてnullで、値の意味を確かめていない。MCPの調査ガイドにもそう書く。
 
 `od_ScopeInfo_Records`・`od_ClientFolder_Records`・`od_ClientFile_Records`は必須で、無ければ`W_ONEDRIVE_SCHEMA_UNSUPPORTED`にする。`od_GraphMetadata_Records`・`od_HydrationData`は任意で、無い版があり、警告しない。管理用の`__oddbm_schema`・`od_GraphMetadata_LastWrite`は行があっても読まず、警告しない。
 
@@ -5482,7 +5490,8 @@ Junteiの出力の1件が親の1行。アクションの無い定義（壊れた
 カラム: `account`・`log_type`（ファイル名の最初の`-`より前）・`record_index`・`timestamp`・`timestamp_unix_ms`・`code_file`・`function`・`params`・`params_raw`・`key_state`・`onedrive_version`・`windows_version`・`source_file`・`details`。一意キーは`(_host_id, _artifact_id, _source, source_file, record_index)`。
 
 - 形式は、256バイトのヘッダー（版2・3）の後に、記録の並びがそのまま、またはgzipで続く。`timestamp`はUnix時刻のミリ秒（UTC）
-- `params`は、記録の引数の部分にある長さ付きの文字列をJSON配列にしたものである。UTF-8として読み、ASCII以外の文字も残す。文字列でない引数（数値・構造体）は復号しない
+- `params`は、記録の引数の部分を走査して見つけた長さ付きの文字列（1バイト以上）をJSON配列にしたものである。UTF-8として読み、ASCII以外の文字も末尾の改行も残す。引数の部分には型の情報が無いので、文字列の区切りは推定であり、数値の並びが短い文字列に読めることがある。文字列でない引数（数値・構造体）は復号しない
+- 記録は1件ずつ読む。gzipは後ろに続くメンバーも順に読む
 - すべての記録を行にする。呼び出し元の関数で行を選ばない
 - ログの難読化は、同じフォルダーの`general.keystore`（AES-CBC）で戻す。`ObfuscationStringMap.txt`は、同じフォルダーに無ければ同じ利用者の他のログのフォルダーのものを使う。1つの語に複数の値があれば、異なる値を`|`で連結する
 - 語を置き換えた行は、元の文字列の配列を`params_raw`に持つ（置き換えが無ければnull）。`key_state`はそのフォルダーで使えたもの（`keystore`・`map`・`keystore+map`・`none`）である。`none`の行と、戻せなかった語は、記録のままである

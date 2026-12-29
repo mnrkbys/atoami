@@ -1,11 +1,11 @@
 # ディスク由来のアーティファクトの調べ方（windows_artifacts）
 
-ディスクイメージから抽出したもの・収集したファイル（`evtx_dir`・`registry_dir`・`prefetch_dir`・`ntfs_metadata_dir`等）を、解析済みのCapabilityから調べる。下の順は出発点であり、見つけたものに合わせて入れ替えてよい。ディスクイメージに固有のこと（抽出の範囲、抽出しなかったファイル、未確保領域）は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
+ディスクから抽出したものや収集済みファイルを、解析済みのCapabilityから調べる。順序は見つけた証拠に合わせる。抽出範囲・未抽出のファイル・未確保領域は`topic="disk_image"`、メモリイメージもあるときは`topic="memory_and_disk"`を読む。
 
 ## 0. どのCapabilityがあるか
 
-- `get_case_status`の行数で、どのCapabilityに行があるかを見る。0行は、そのソースが行を得なかったことであり、元のファイルが無いことではない（`detection_filtered`のソースは規則に当たらなければ0行、`registry_entries`はバッチの範囲の外を持たない）。状態・警告・`coverage`と合わせて読む
-- `list_intents` → `query_by_intent`は、実行の痕跡（`program_execution`）・ブラウザの操作（`web_activity`）を複数のCapabilityにまたがって1回で引く。intentに入らないCapability（LNK・Jump List・NTFSのメタデータ・SRUM等）は個別に読む。個別に読むときは`list_capabilities`に`capability`を付けて列を確かめる。同じ意味の列でもCapabilityごとに名前が違う（例: ファイル名は`usn_journal`では`name`、`mft_entries`では`file_name`）
+- `get_case_status`でCapabilityの件数・状態・警告・`coverage`を見る。0行でも元のファイルの有無は分からない。`detection_filtered`は検出条件に合う行、`registry_entries`はバッチが選んだキー・値を持つ
+- `list_intents` → `query_by_intent`で実行（`program_execution`）・ブラウザ操作（`web_activity`）を複数のCapabilityから引く。intentに含まれないLNK・Jump List・NTFSのメタデータ・SRUM等は個別に引く。`list_capabilities`に`capability`を付けて列を確かめる（例: ファイル名は`usn_journal`では`name`、`mft_entries`では`file_name`）
 
 ## 1. イベントログの読み方（ログオンとセッション）
 
@@ -33,7 +33,7 @@
 - 自動起動・自動読み込みの候補は、`registry_entries`を`category`が`persistence`の行で引き、`sub_category`で場所の種類を確かめる。起動に関わる設定は`security_config`や`services_config`にもある。値が指すファイルや読み込み先を調べ、通常の構成や実行・読み込みの記録と照合する
 - ディスクの`registry_entries`の`UserAssist`の行（`sub_category`が`UserAssist`）は、`value_name`がハイブに書かれたとおりのROT13の名前（ドライブ文字も`C:`が`P:`になる）である。プラグインの詳細を読めた行では、復号した名前が`details.ProgramName`にあり（実行回数も`details`）、読めなかった行は`details.ValueData`・`ValueData2`・`ValueData3`だけになる。`ProgramName`にはプログラムのほか、制御用の項目（`UEME_CTLSESSION`等。最終実行は`null`）も入る。**復号した名前は`main_name`の列にあり、`where`で引ける**（`main_name`の`eq`・`contains`・`prefix`。`list_capabilities`の`registry_entries`の`filterable`に出る）。`main_name`に当たっても実行の根拠にはならない（制御項目も入る）ので、同じ行の`RunCounter`（`details`）・`last_executed`の時刻・利用者のハイブ（`hive_path`）と合わせて読む。**`main_name`を持たない古い解析のストアに`main_name`を指定すると`E_QUERY_STORE_OUTDATED`で失敗する（0行にはならない）。`start_analysis`の`mode=force`で再解析するか、次の手順で読む。** **`details`は`fields`で取れるが、`where`の条件にできない。** `value_name`に復号した名前を書くと、書かれているROT13の文字列との比較になり、狙った行に当たらない（0行になりうる）ので、実行が無い根拠にならない。調べるときは、`sub_category`を`UserAssist`に絞り、`fields`に`value_name`・`details`・`hive_path`を指定して、ROT13の値名と復号済みの`details.ProgramName`を同じ行で読み、`hive_path`で利用者のハイブを区別する（1つの`registry_dir`に複数の`NTUSER.DAT`がありうる）。既知のプログラム名があるときは、その名前をROT13に変換して`value_name`の`contains`に書いてもよい（文字だけが変わり、`:`・`\`・`.`は変わらない。変わらない部分が別の名前に当たることもあるので、返った行の`ProgramName`で確かめる）。実行時刻は`time_kind`が`last_executed`の行の値で読む（`key_last_write_timestamp`はキーの最終書込時刻で、実行時刻ではない）。0行のときは、同じ利用者・資料で既知の行があるものを取って、列と表記を確かめる。メモリの`vol_windows_registry_userassist`では、値の行の`name`が復号済みで、これを`where`で絞る（ディスクの`main_name`に当たる）（`topic="memory"`）
 - 名前が分からず時間帯から探すときは、`registry_entries`を`sub_category`・`time_kind`・`from`・`to`（UTC）で引き、`fields`に`timestamp`・`hive_path`・`value_name`・`details`を入れて、該当する利用者のハイブと`details`を読む。実行なら`sub_category`が`UserAssist`で`time_kind`が`last_executed`（見えるのは、その期間に最終実行が記録された項目だけである）、文書を開いた記録なら`Microsoft Office MRU`の`last_opened`。`sub_category`はRECmdの`Description`で、`time_kind`の意味は行の種類ごとに違う。どの`sub_category`にどの`time_kind`があるかは、`summarize_records`で`sub_category`と`time_kind`を`group_by`して確かめる。各`time_kind`が何の時刻かは`list_capabilities`の`time_kinds`で確かめる。`scope`はRECmdのプラグインで、行の`sub_category`はバッチの`Description`なので、`opened_on`・`timestamp`のようにプラグインをまたいで同じ名前の`time_kind`は、行からプラグインを特定できないとき意味を確定しない（`meaning`が`null`のものも同じ）（例: `AppCompatCache`の`modified_time`は、キャッシュが持つファイルの更新時刻で、実行時刻ではない）
-- サービスはSYSTEMハイブのサービスのキーと、`event_timeline`のサービスの登録のイベントの両方で見る。WMIの永続化は`wmi_subscriptions`
+- サービスはSYSTEMハイブのサービスのキーと`event_timeline`の登録のイベントの両方で見る。WMIは`wmi_subscriptions`、タスクは`scheduled_tasks`
 - 値が別のキー・値を読んで実行する形（エンコードしたスクリプトを別の場所に置く等）は珍しくない。参照先も読む
 - イベント4104のスクリプトブロックや、レジストリの値にあるエンコードされた文字列（Base64・gzip・UTF-16LE等）は、手で読み解かず`cyberchef.bake`に渡す（`topic="adhoc"`）
 
@@ -43,6 +43,7 @@
 
 - `usn_journal`: ファイルの作成・名前の変更・削除の記録。`update_reasons`に理由が`|`区切りで入る（`FileCreate`・`RenameOldName`・`RenameNewName`・`FileDelete`等）。名前の変更は`RenameOldName`と`RenameNewName`の2行で、前後の名前が分かる。消えたファイルの名前もここに残る
 - `lnk_access`・`jumplist_access`: ショートカットと利用履歴の参照先。`source_file`の場所とプロファイルで、どの利用者の領域かが分かる。`Recent`以外のLNKは開いた根拠にならない
+- `onedrive_items`: 同期データベースの項目。端末上の実体は別の証拠で確かめる。`file_status`・`last_known_pin_state`の値の意味は未確認。`onedrive_logs`: 動作ログ。`key_state`が`none`なら名前が置換されたままのことがある。`onedrive_deletions`: 削除に関する記録
 - `shellbag_access`: ユーザーが開いたフォルダ。`recycle_bin_entries`: ごみ箱へ移したファイルの元のパスと時刻。中身（`$R…`）の取り出し方は`topic="disk_image"`の2節
 - `mft_entries`: ファイルのメタ情報と、削除済みのエントリ。`file_timeline`はMFTの時刻ごとの行で非常に多い。必ず時刻の範囲と`fields`で絞る
 - 圧縮ファイル・別のユーザーの文書・共有フォルダへの操作は、収集と持ち出しの手がかりになる。中身が消えていても、名前と時刻は上の行に残る

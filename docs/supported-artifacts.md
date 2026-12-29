@@ -66,6 +66,10 @@ copied out of the image. `--profile` forces a profile, and `--path <glob>` colle
 | `lnk_dir` | `/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk`<br>`/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/*.lnk` (optional)<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk` (optional)<br>`/Users/{username}/Desktop/**/*.lnk` (optional)<br>`/Users/{username}/Downloads/**/*.lnk` (optional) |
 | `jumplist_dir` | `/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms`<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/CustomDestinations/*.customDestinations-ms` |
 | `recycle_bin_dir` | `/$Recycle.Bin/{dir}/$I*`<br>`/Recycler/{dir}/INFO2` (optional)<br>`/Recycled/INFO2` (optional) |
+| `scheduled_tasks_dir` | `/Windows/System32/Tasks/**` (optional)<br>`/Windows/Tasks/*.job` (optional) |
+| `defender_log_dir` | `/ProgramData/Microsoft/Windows Defender/Support/MPLog-*.log` (optional)<br>`/ProgramData/Microsoft/Windows Defender/Support/MPDetection-*.log` (optional) |
+| `powershell_history_dir` | `/Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional)<br>`/Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional)<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt` (optional) |
+| `onedrive_dir` | `/Users/{username}/AppData/Local/Microsoft/OneDrive/settings`<br>`/Users/{username}/AppData/Local/Microsoft/OneDrive/logs` |
 | `recentfilecache_dir` | `/Windows/AppCompat/Programs/RecentFileCache.bcf` (optional) |
 | `srum_dir` | `/Windows/System32/sru/*` |
 | `ual_dir` | `/Windows/System32/LogFiles/Sum/*` (optional) |
@@ -149,6 +153,8 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 | `amcache_driver_packages` | Amcache.hve: driver packages | `amcache_dir` | AmcacheParser (EZ Tools) | Windows |  |
 | `amcache_device_pnps` | Amcache.hve: Plug and Play devices | `amcache_dir` | AmcacheParser (EZ Tools) | Windows |  |
 | `prefetch_execution` | Prefetch files: executable, run count, run times, volumes, loaded files | `prefetch_dir` | In-house | Windows |  |
+| `scheduled_tasks` | Scheduled task definition files (XML and `.job`) | `scheduled_tasks_dir` | Juntei | Windows |  |
+| `powershell_history` | PSReadLine history files; a command carries no execution time | `powershell_history_dir` | Juntei | Windows |  |
 | `recentfilecache_entries` | RecentFileCache.bcf, the program list of Windows 7 | `recentfilecache_dir` | In-house | Windows |  |
 | `srum_app_resource_usage` | SRUM: CPU, memory and I/O use per application | `srum_dir` | In-house | Windows |  |
 | `srum_network_usage` | SRUM: bytes sent and received per application and interface | `srum_dir` | In-house | Windows |  |
@@ -172,7 +178,11 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 
 | Capability | Reads | Artifact type | Tool | Host OS | Note |
 | --- | --- | --- | --- | --- | --- |
+| `defender_log_entries` | Microsoft Defender MPLog and MPDetection: the kinds of entry Juntei knows, not every line | `defender_log_dir` | Juntei | Windows |  |
 | `lnk_access` | Shortcut (.lnk) files: target, times, volume and machine identifiers | `lnk_dir` | LECmd (EZ Tools) | Windows |  |
+| `onedrive_items` | OneDrive sync database: files and folders it lists | `onedrive_dir` | In-house | Windows |  |
+| `onedrive_deletions` | OneDrive SafeDelete.db: deletion records | `onedrive_dir` | In-house | Windows |  |
+| `onedrive_logs` | OneDrive activity logs (ODL), with names revealed where the key or map is present | `onedrive_dir` | In-house | Windows |  |
 | `recycle_bin_entries` | Recycle Bin $I files and INFO2: original path, size, deletion time | `recycle_bin_dir` | In-house | Windows |  |
 | `ual_client_access` | User Access Logging: clients with daily access counts | `ual_dir` | In-house | Windows |  |
 | `ual_role_access` | User Access Logging: role access rows | `ual_dir` | In-house | Windows |  |
@@ -243,12 +253,16 @@ parser of this repository; the others drive an external tool.
 | evtx_dump | Event logs: every event record | evtx_dump | `event_timeline` |
 | Event log coverage (in-house, with evtx_dump) | Event logs: what each file holds | evtx_dump | `event_log_coverage` |
 | RECmd | Registry hives, through RECmd batches and plugins | RECmd (EZ Tools) | `registry_entries` |
+| Juntei | Scheduled task definitions, Microsoft Defender logs and PSReadLine history | Juntei | `scheduled_tasks`, `defender_log_entries`, `powershell_history` |
 | ShellBags | ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items | In-house | `shellbag_access` |
 | Prefetch | Prefetch files, including the compressed files of Windows 10 and 11 | In-house | `prefetch_execution` |
 | RecentFileCache | RecentFileCache.bcf of Windows 7 | In-house | `recentfilecache_entries` |
 | LECmd | Shortcut (.lnk) files | LECmd (EZ Tools) | `lnk_access` |
 | JLECmd | Jump Lists | JLECmd (EZ Tools) | `jumplist_access` |
 | Recycle Bin | Recycle Bin `$I` files and INFO2 | In-house | `recycle_bin_entries` |
+| OneDrive sync database | OneDrive: `SyncEngineDatabase.db` | In-house | `onedrive_items` |
+| OneDrive deletions | OneDrive: `SafeDelete.db` | In-house | `onedrive_deletions` |
+| OneDrive logs | OneDrive: activity logs | In-house | `onedrive_logs` |
 | AmcacheParser | Amcache.hve, through the AmcacheParser CSVs; the `_Databases_*` and `_OldFormat_*` CSVs stay in the raw output and are not normalized | AmcacheParser (EZ Tools) | `amcache_file_entries`, `amcache_driver_binaries`, `amcache_device_containers`, `amcache_driver_packages`, `amcache_device_pnps` |
 | SRUM | SRUDB.dat, with its transaction logs replayed | In-house | `srum_*` (12) |
 | UAL | User Access Logging databases of Windows Server, with their logs replayed | In-house | `ual_client_access`, `ual_role_access`, `ual_dns`, `ual_virtual_machines`, `ual_system_identity`, `ual_chained_databases` |

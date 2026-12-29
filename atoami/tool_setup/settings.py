@@ -31,6 +31,14 @@ class PstringsSettings(BaseModel):
     release_url: str = "https://github.com/mnrkbys/pstrings/releases"
 
 
+class JunteiSettings(BaseModel):
+    """Where Juntei's releases are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    release_url: str = "https://github.com/Yamato-Security/juntei/releases"
+
+
 class RgSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -162,6 +170,7 @@ class SetupToolsSettings(BaseModel):
     evtx_dump: EvtxDumpSettings = Field(default_factory=EvtxDumpSettings)
     pstrings: PstringsSettings = Field(default_factory=PstringsSettings)
     rg: RgSettings = Field(default_factory=RgSettings)
+    juntei: JunteiSettings = Field(default_factory=JunteiSettings)
     yara_x: YaraXSettings = Field(default_factory=YaraXSettings)
     yara_forge: YaraForgeSettings = Field(default_factory=YaraForgeSettings)
     capa: CapaSettings = Field(default_factory=CapaSettings)
