@@ -21,10 +21,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
-- After surveying all hosts, the forensic triage skill uses the coverage table to pick the
-  highest-priority unanswered question that could change the response and can be investigated
-  independently with read-only MCP calls. It can delegate that question when both client and
-  user settings permit it. Investigating subagents may only read via MCP.
+- After surveying all hosts, the forensic triage skill delegates unanswered questions that
+  could change the response, in priority order, when client and user settings and evidence
+  handling permit it. Each subagent gets one independent question and uses read-only MCP calls.
+  The number of concurrent subagents stays within the client limit and what the lead
+  investigator can verify.
   The lead investigator handles extraction, additional analysis, verification and saving,
   and checks the draft directly if sharing it would require a temporary file.
 - `vol_windows_statistics` is now off by default: Volatility 3 2.28.2 counts wrongly there, it can
