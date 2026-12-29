@@ -32,6 +32,7 @@ from atoami.tool_setup.handlers.evtx_dump import EvtxDumpSetupHandler
 from atoami.tool_setup.handlers.eztools import EZToolsSetupHandler
 from atoami.tool_setup.handlers.floss import FlossSetupHandler
 from atoami.tool_setup.handlers.hayabusa import HayabusaSetupHandler
+from atoami.tool_setup.handlers.juntei import JunteiSetupHandler
 from atoami.tool_setup.handlers.memprocfs import MemProcFSSetupHandler
 from atoami.tool_setup.handlers.pstrings import PstringsSetupHandler
 from atoami.tool_setup.handlers.rg import RgSetupHandler
@@ -518,6 +519,7 @@ def test_cli_setup_tools_list_uses_default_sources(capsys: object) -> None:
         "evtx_dump",
         "pstrings",
         "rg",
+        "juntei",
         "yara_x",
         "yara_forge",
         "capa",
@@ -557,6 +559,7 @@ def test_cli_setup_tools_install_dry_run_all(capsys: object) -> None:
         "evtx_dump",
         "pstrings",
         "rg",
+        "juntei",
         "yara_x",
         "yara_forge",
         "capa",
@@ -584,6 +587,7 @@ def test_cli_setup_tools_update_dry_run_all(capsys: object) -> None:
         "evtx_dump",
         "pstrings",
         "rg",
+        "juntei",
         "yara_x",
         "yara_forge",
         "capa",
@@ -899,6 +903,16 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
             ),
         ),
         (
+            JunteiSetupHandler,
+            _fake_update(
+                "juntei",
+                "juntei",
+                "juntei/1.5.1/juntei.exe",
+                "version=1.5.1",
+                {"download_url": "https://example.invalid/juntei.zip"},
+            ),
+        ),
+        (
             YaraXSetupHandler,
             _fake_update(
                 "yara_x",
@@ -1014,6 +1028,7 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
         "evtx_dump",
         "pstrings",
         "rg",
+        "juntei",
         "yara_x",
         "yara_forge",
         "capa",
@@ -1031,20 +1046,22 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
     assert payload["results"][1]["sources"]["download_url"] == "https://example.invalid/evtx_dump-v0.11.2.exe"
     assert payload["results"][2]["sources"]["download_url"] == "https://example.invalid/pstrings.zip"
     assert payload["results"][3]["sources"]["download_url"] == "https://example.invalid/ripgrep.zip"
-    assert payload["results"][4]["sources"]["download_url"] == "https://example.invalid/yara-x.zip"
-    assert payload["results"][5]["sources"]["download_url"] == "https://example.invalid/yara-forge.zip"
-    assert payload["results"][6]["sources"]["download_url"] == "https://example.invalid/capa.zip"
-    assert payload["results"][7]["sources"]["download_url"] == "https://example.invalid/floss.zip"
-    assert payload["results"][8]["sources"]["download_url"] == "https://example.invalid/die.zip"
-    assert payload["results"][9]["sources"]["download_url"] == "https://example.invalid/node.tar.xz"
-    assert payload["results"][10]["sources"]["download_url"] == "https://example.invalid/Get-ZimmermanTools.zip"
-    assert payload["results"][11]["sources"]["pip_package"] == "volatility3"
-    assert payload["results"][11]["sources"]["extra_pip_packages"] == "pycryptodome,yara-python"
+    assert payload["results"][4]["sources"]["download_url"] == "https://example.invalid/juntei.zip"
+    assert payload["results"][5]["sources"]["download_url"] == "https://example.invalid/yara-x.zip"
+    assert payload["results"][6]["sources"]["download_url"] == "https://example.invalid/yara-forge.zip"
+    assert payload["results"][7]["sources"]["download_url"] == "https://example.invalid/capa.zip"
+    assert payload["results"][8]["sources"]["download_url"] == "https://example.invalid/floss.zip"
+    assert payload["results"][9]["sources"]["download_url"] == "https://example.invalid/die.zip"
+    assert payload["results"][10]["sources"]["download_url"] == "https://example.invalid/node.tar.xz"
+    assert payload["results"][11]["sources"]["download_url"] == "https://example.invalid/Get-ZimmermanTools.zip"
+    assert payload["results"][12]["sources"]["pip_package"] == "volatility3"
+    assert payload["results"][12]["sources"]["extra_pip_packages"] == "pycryptodome,yara-python"
     assert calls == [
         "hayabusa",
         "evtx_dump",
         "pstrings",
         "rg",
+        "juntei",
         "yara_x",
         "yara_forge",
         "capa",
@@ -1057,7 +1074,7 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
         "memprocfs",
         "sevenzip",
     ]
-    assert payload["results"][13]["sources"] == {"uv": "uv-fake"}
+    assert payload["results"][14]["sources"] == {"uv": "uv-fake"}
 
     loaded = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     assert loaded["tools"]["hayabusa"].endswith("/tools/hayabusa/1.0.0/hayabusa.exe")

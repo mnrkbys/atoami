@@ -190,8 +190,16 @@ GROUPS = (
         "NTFS metadata",
         ("mft_entries", "file_timeline", "usn_journal", "logfile_records", "logfile_transactions", "ntfs_security_", "volume_info"),
     ),
-    ("execution", "Execution traces", ("prefetch_execution", "amcache_", "recentfilecache_entries", "srum_", "ccm_recently_used_apps", "scheduled_tasks", "powershell_history")),
-    ("activity", "User activity, WMI and server logs", ("lnk_access", "jumplist_access", "recycle_bin_entries", "wmi_subscriptions", "ual_", "defender_log_entries")),
+    (
+        "execution",
+        "Execution traces",
+        ("prefetch_execution", "amcache_", "recentfilecache_entries", "srum_", "ccm_recently_used_apps", "scheduled_tasks", "powershell_history"),
+    ),
+    (
+        "activity",
+        "User activity, WMI and server logs",
+        ("lnk_access", "jumplist_access", "recycle_bin_entries", "wmi_subscriptions", "ual_", "defender_log_entries"),
+    ),
     ("browser", "Browsers", ("chromium_", "firefox_", "ie_")),
     ("memory", "Memory", ("vol_", "mpfs_", "binary_strings")),
 )

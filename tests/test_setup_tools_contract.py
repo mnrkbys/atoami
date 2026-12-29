@@ -948,7 +948,11 @@ def test_list_names_the_tools_this_host_cannot_install(
             {"eztools", "evtx_dump", "hayabusa", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"},
         ),
         # eztools, hayabusa, evtx_dump, pstrings, rg, yara_x and capa are installed for x86_64 and aarch64 alike.
-        ("linux", "riscv64", {"eztools", "evtx_dump", "hayabusa", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "cyberchef", "memprocfs", "sevenzip"}),
+        (
+            "linux",
+            "riscv64",
+            {"eztools", "evtx_dump", "hayabusa", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "cyberchef", "memprocfs", "sevenzip"},
+        ),
         # FTL-013: upstream publishes no FLOSS for Linux aarch64. MPF-011: nor does `memprocfs` publish a wheel for it. SZP-014: 7-Zip is set up on x64 only.
         ("linux", "aarch64", {"floss", "memprocfs", "sevenzip"}),
     ],
