@@ -98,7 +98,7 @@ class _JunteiParser:
             unknown.update(source.keys() - self.fields)
             record = {self.renamed.get(key, _column(key)): value for key, value in source.items() if key in self.fields}
             record["unknown_fields"] = {key: value for key, value in source.items() if key not in self.fields}
-            source_file = self._source_name_of(str(record.get("source_file") or "").replace("\\", "/"))
+            source_file = self._source_name_of(str(record.get("source_file") or "").replace("\\", "/"), output)
             record["source_file"] = source_file
             if record.get("problems"):
                 problems.append((source_file, str(record["problems"][0])))
@@ -131,8 +131,9 @@ class _JunteiParser:
         launched = self._launch(context, tool_path=tool_path, artifact_path=artifact_path, output=output, inputs=inputs)
         return [output] if launched else None
 
-    def _source_name_of(self, source_file: str) -> str:
-        """The artifact's own name for the file Juntei calls ``source_file``."""
+    def _source_name_of(self, source_file: str, output: Path) -> str:
+        """The artifact's own name for the file Juntei calls ``source_file`` in ``output``."""
+        del output
         return source_file
 
     def _check_coverage(self, context: RunContext, *, artifact_path: Path, inputs: set[str], row_counts: Counter[str]) -> None:
@@ -409,11 +410,18 @@ _COPY_CHUNK_BYTES = 1024 * 1024
 
 # The wording of Juntei 1.5.1; tests/test_juntei_real_tool.py fails when a new version words it differently.
 _NOT_READ = re.compile(r"^Not read as an? .+?: (?P<file>[^:]+): (?P<reason>.+)$")
+#: A database below the artifact's root is named ``folder/name`` in some notices and ``folder: name`` in others.
+_IN_FOLDER = r"^(?:(?P<folder>[^:]+): )?(?P<file>[^:]+)"
 _DATABASE_NOTICES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (W_ESE_DIRTY, re.compile(r"^(?P<file>[^:]+): (?P<reason>(?:dirty shutdown|log replay refused).*)$")),
-    (W_DATABASE_INCOMPLETE, re.compile(r"^(?P<file>[^:]+)-wal: (?P<reason>(?:missing|ignored).*)$")),
-    (W_DATABASE_INCOMPLETE, re.compile(r"^(?P<file>[^:]+): (?P<reason>(?:WAL ignored|no gatherer database).*)$")),
+    (W_ESE_DIRTY, re.compile(_IN_FOLDER + r": (?P<reason>(?:dirty shutdown|log replay refused).*)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r"-wal: (?P<reason>(?:missing|ignored).*)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r": (?P<reason>(?:WAL ignored|no gatherer database).*)$")),
 )
+#: Juntei prints only the first ten messages about files; its summary still counts every file it did not read.
+_NOT_PRINTED = re.compile(r"^(?P<count>\d+) more messages were not printed$", re.MULTILINE)
+_NOT_READ_COUNT = re.compile(r"^Not Windows (?:Search indexes|Timeline databases): (?P<count>\d+)$", re.MULTILINE)
+_NONE_READ = re.compile(r"^Databases read: 0$", re.MULTILINE)
+_WRITE_FAILED = re.compile(r"^Could not ", re.MULTILINE)
 
 
 class _DatabaseRunner(_JunteiParser, ChildTableRunner):
@@ -441,8 +449,8 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
         row["events"] = [(None, instant[0], kind) for kind in self.time_kinds if (instant := _utc(record.get(kind)))]
         return row
 
-    def _run_database(self, context: RunContext, *, tool_path: Path, artifact_path: Path, command: str, output: Path) -> list[str]:
-        """Run one ``parse-*`` command, warn about what it says it could not read, and return the files it did not read."""
+    def _run_database(self, context: RunContext, *, tool_path: Path, artifact_path: Path, command: str, output: Path, inputs: set[str]) -> list[str]:  # noqa: PLR0913 -- the run context and what one invocation reads and writes
+        """Run one ``parse-*`` command over ``inputs``, warn about what it says it could not read, and return the files not read."""
         output.unlink(missing_ok=True)
         completed = run_tool(
             [str(tool_path), command, self.subcommand, "-d", str(artifact_path), "-t", "jsonl", "-o", str(output), "-C", "-q", "-K"],
@@ -457,20 +465,30 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
                 continue
             for code, pattern in _DATABASE_NOTICES:
                 if match := pattern.match(line):
-                    notices.setdefault(code, {}).setdefault(match["file"], match["reason"])
+                    name = f"{match['folder']}/{match['file']}" if match["folder"] else match["file"]
+                    notices.setdefault(code, {}).setdefault(name, match["reason"])
                     break
-        # Exit 1 is also how Juntei reports a missing folder: only "not read" lines make it an answer about the files.
-        if completed.returncode and not unreadable:
-            msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
-            raise RuntimeError(msg)
-        if not completed.returncode:
+        not_read = int(match["count"]) if (match := _NOT_READ_COUNT.search(completed.stdout)) else len(unreadable)
+        if completed.returncode:
+            # Exit 1 is also how Juntei reports a missing folder or a failed write: only a summary saying that it read no
+            # database, with no write failure, makes it an answer about the files.
+            if not (not_read and _NONE_READ.search(completed.stdout)) or _WRITE_FAILED.search(completed.stdout):
+                msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
+                raise RuntimeError(msg)
+        else:
             require_tool_output(output, "juntei")
-        if unreadable:
-            notices[W_DATABASE_UNREADABLE] = unreadable
         for code, files in notices.items():
             first = min(files)
             context.warnings.append(self._warning(code, context, reason=files[first], count=len(files), first=first))
-        return sorted(unreadable)
+        if not_read:
+            first = min(unreadable or inputs)
+            reason = unreadable.get(first, "Juntei did not name the reason")
+            context.warnings.append(self._warning(W_DATABASE_UNREADABLE, context, reason=reason, count=not_read, first=first))
+        if match := _NOT_PRINTED.search(completed.stdout):
+            reason = f"Juntei did not print {match['count']} messages about these databases"
+            context.warnings.append(self._warning(W_DATABASE_INCOMPLETE, context, reason=reason, count=len(inputs), first=min(inputs)))
+        # With exit 1 none was read, named or not.
+        return sorted(inputs if completed.returncode else unreadable)
 
     def _require_one_read(self, inputs: set[str], unreadable: list[str]) -> None:
         if inputs <= set(unreadable):
@@ -592,7 +610,7 @@ class SearchIndexRunner(_DatabaseRunner):
             if not files:
                 continue
             output = self.raw_dir(context, "juntei") / f"{self.subcommand}-{command.removeprefix('parse-')}.jsonl"
-            unreadable += self._run_database(context, tool_path=tool_path, artifact_path=artifact_path, command=command, output=output)
+            unreadable += self._run_database(context, tool_path=tool_path, artifact_path=artifact_path, command=command, output=output, inputs=files)
             if output.is_file():
                 outputs.append(output)
         self._require_one_read(inputs, unreadable)
@@ -724,7 +742,9 @@ class ActivityTimelineRunner(_DatabaseRunner):
 
     def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path]:
         output = self.raw_dir(context, "juntei") / f"{self.subcommand}.jsonl"
-        unreadable = self._run_database(context, tool_path=tool_path, artifact_path=artifact_path, command="parse-sqlite", output=output)
+        unreadable = self._run_database(
+            context, tool_path=tool_path, artifact_path=artifact_path, command="parse-sqlite", output=output, inputs=inputs
+        )
         self._require_one_read(inputs, unreadable)
         inputs -= set(unreadable)
         return [output] if output.is_file() else []
@@ -900,8 +920,9 @@ class WebAccessLogsRunner(_JunteiParser, BaseRunner):
         )
         return row
 
-    def _source_name_of(self, source_file: str) -> str:
-        return self._staged.get(source_file, source_file)
+    def _source_name_of(self, source_file: str, output: Path) -> str:
+        # Only the second invocation reads the staged copies; a plain file may have the same name as one of them.
+        return self._staged.get(source_file, source_file) if output.parent.name == f"{self.subcommand}-expanded" else source_file
 
     def _outputs(self, context: RunContext, *, tool_path: Path, artifact_path: Path, inputs: set[str]) -> list[Path]:
         raw = self.raw_dir(context, "juntei")
@@ -912,7 +933,7 @@ class WebAccessLogsRunner(_JunteiParser, BaseRunner):
             staged = f"{number}/{name.rsplit('/', 1)[-1][: -len('.gz')]}"
             try:
                 _expand(artifact_path / name, staging / staged)
-            except (OSError, EOFError, zlib.error, ValueError) as error:
+            except ValueError as error:
                 (staging / staged).unlink(missing_ok=True)
                 failed[name] = str(error)
                 continue
@@ -920,7 +941,7 @@ class WebAccessLogsRunner(_JunteiParser, BaseRunner):
         if failed:
             first = min(failed)
             context.warnings.append(self._warning(W_LOG_UNREADABLE, context, reason=failed[first], count=len(failed), first=first))
-        inputs -= failed.keys()
+        inputs.difference_update(failed)
 
         outputs: list[Path] = []
         for label, folder, wanted in (("plain", artifact_path, inputs - set(compressed)), ("expanded", staging, set(self._staged))):
@@ -968,13 +989,26 @@ class WebAccessLogsRunner(_JunteiParser, BaseRunner):
 
 
 def _expand(source: Path, target: Path) -> None:
-    """Write the gzip file ``source`` to ``target``, refusing one that expands past :data:`MAX_EXPANDED_LOG_BYTES`."""
+    """Write the gzip file ``source`` to ``target``.
+
+    ValueError says that ``source`` cannot be read or expands past :data:`MAX_EXPANDED_LOG_BYTES`. A failure to write ``target``
+    stays an OSError, so that a full disk fails the task.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     written = 0
-    with gzip.open(source, "rb") as reader, target.open("wb") as writer:
-        while chunk := reader.read(_COPY_CHUNK_BYTES):
+    with target.open("wb") as writer:
+        for chunk in _gzip_chunks(source):
             written += len(chunk)
             if written > MAX_EXPANDED_LOG_BYTES:
                 msg = f"expands past {MAX_EXPANDED_LOG_BYTES} bytes"
                 raise ValueError(msg)
             writer.write(chunk)
+
+
+def _gzip_chunks(source: Path) -> Iterator[bytes]:
+    try:
+        with gzip.open(source, "rb") as reader:
+            while chunk := reader.read(_COPY_CHUNK_BYTES):
+                yield chunk
+    except (OSError, EOFError, zlib.error) as error:
+        raise ValueError(str(error)) from error

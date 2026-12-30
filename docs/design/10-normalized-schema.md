@@ -5604,7 +5604,9 @@ Junteiは`-wal`が無くても、一部のフレームを捨てても、終了�
 | `no gatherer database`、およびRunnerが見つけた組の片方の欠け | `W_JUNTEI_DATABASE_INCOMPLETE` |
 | `Not read as`（1行も出ないファイル。表がすべて`-wal`にあり失われたものを含む） | `W_JUNTEI_DATABASE_UNREADABLE` |
 
-`-wal`が無いのは、チェックポイントの後なら正常なこともある。どちらかは区別できないので、常に知らせる。読む本体が1つ以上あって、すべて読めなければ`E_TOOL_EXEC_FAILED`とする。
+`-wal`が無いのは、チェックポイントの後なら正常なこともある。どちらかは区別できないので、常に知らせる。読む本体が1つ以上あって、すべて読めなければ`E_TOOL_EXEC_FAILED`とする。下位フォルダーのDBは、知らせによって`フォルダー: ファイル名`の形で現れるので、どちらの形も読む。
+
+Junteiはファイルについての知らせを先頭の10件しか出さない。省いた件数（`N more messages were not printed`）は`W_JUNTEI_DATABASE_INCOMPLETE`で知らせ、読めなかったDBの数は要約の行（`Not Windows ... : N`）から取る。終了コード1は、要約が「読んだDBは0」で書き込みの失敗（`Could not `）が無いときだけ、読めないDBについての答えとして扱う。
 
 これらの警告とWebのログの読み残しの警告は、`get_case_status`の`TaskResult.warnings`で見える。問い合わせの`incomplete_sources[]`はタスクの完了だけを見るので、含まない。MCPの調査ガイドに、0件を「無い」と読む前にタスクの警告を確かめると書く。
 
@@ -5632,7 +5634,7 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 
 カラム: `log_type`・`timestamp`・`timestamp_unix_ms`・`time_kind`（`request`）・`site`・`server_computer`・`client_ip`・`client_port`・`server_ip`・`server_port`・`host_header`・`method`・`uri_stem`・`uri_query`・`status`・`substatus`・`win32_status`・`bytes_sent`・`bytes_received`・`time_taken`・`user`・`user_agent`・`referer`・`error_reason`・`source_line`・`source_file`・`row_index`。元の行の項目は`details.fields`に入れる。
 
-- **圧縮されたローテーション:** Junteiは`.gz`を読まない。Runnerは`.gz`を1つずつ、番号を付けた専用の作業フォルダー`_tmp/<番号>/`に`.gz`を除いた名前で展開して渡す。同じフォルダーの`foo.log`と`foo.log.gz`はぶつからず、別の`source_file`（元の名前）と`row_index`を持つ。内容が重なる行は両方残る。展開後の大きさは1ファイル4GiBまでとし、超えた・壊れたファイルは`W_WEB_LOG_UNREADABLE`で名指しする。作業フォルダーは、失敗と打ち切りを含めて消す
+- **圧縮されたローテーション:** Junteiは`.gz`を読まない。Runnerは`.gz`を1つずつ、番号を付けた専用の作業フォルダー`_tmp/<番号>/`に`.gz`を除いた名前で展開して渡す。同じフォルダーの`foo.log`と`foo.log.gz`はぶつからず、別の`source_file`（元の名前）と`row_index`を持つ。内容が重なる行は両方残る。展開後の大きさは1ファイル4GiBまでとし、超えた・壊れたファイルは`W_WEB_LOG_UNREADABLE`で名指しする。展開先への書き込みの失敗はこの警告にせず、タスクを失敗させる（容量不足は`E_DISK_FULL`）。作業フォルダーは、失敗と打ち切りを含めて消す
 - **読まなかった行とファイル:** Junteiが数えるのは壊れた行だけで、対応する`#Fields:`より前の行、対応しない`#Fields:`の区間、`#Fields:`の無いファイル、UTF-16のファイルは知らせずに飛ばす。Runnerはファイルごとに、空でなく`#`で始まらない行を数え、出力の行の方が少なければ`W_WEB_LOG_ROWS_SKIPPED`にファイル名と差を入れる。UTF-16（BOM）のファイルは`W_WEB_LOG_UNREADABLE`にする。元の行は抽出したファイルで読む
 - HTTPERRの`uri_stem`・`uri_query`はJunteiがURIを分けた値で、分け方は確実でない。記録のままのURIは`details.fields`にある
 - 時刻はW3Cの定めによりUTCである

@@ -7,6 +7,8 @@ The fake writes JSON Lines in the shape Juntei 1.5.1 writes them.
 
 from __future__ import annotations
 
+import errno
+import gzip
 import json
 import subprocess
 from pathlib import Path
@@ -14,10 +16,18 @@ from typing import Any
 
 import pytest
 
+from atoami.core.failure import is_disk_full
 from atoami.mcp.query_profile import field_types
 from atoami.runners.base import RunContext
 from atoami.runners.juntei import juntei
-from atoami.runners.juntei.juntei import ActivityTimelineRunner, DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner, SearchIndexRunner
+from atoami.runners.juntei.juntei import (
+    ActivityTimelineRunner,
+    DefenderLogsRunner,
+    PowerShellHistoryRunner,
+    ScheduledTasksRunner,
+    SearchIndexRunner,
+    WebAccessLogsRunner,
+)
 from atoami.vocabulary import ArtifactType
 
 
@@ -216,7 +226,8 @@ def test_what_juntei_says_about_a_database_becomes_a_warning(tmp_path: Path, mon
 
 def test_reading_none_of_the_timeline_databases_fails_and_one_of_them_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     refused = "Not read as a Windows Timeline database: a/ActivitiesCache.db: not an SQLite database\n"
-    _says(monkeypatch, refused, [], ActivityTimelineRunner, returncode=1)
+    none_read = refused + "Databases read: 0\nNot Windows Timeline databases: 1\n"
+    _says(monkeypatch, none_read, [], ActivityTimelineRunner, returncode=1)
     context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
     with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
         _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db"))
@@ -238,3 +249,107 @@ def test_task_flags_are_stored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     [row] = _run(tmp_path, ScheduledTasksRunner(), context, _files(tmp_path, "Tasks/a"))
 
     assert (row["enabled"], row["hidden"], row["path_matches_uri"]) == (True, False, True)
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "Databases read: 0\nNot Windows Timeline databases: 12\n2 more messages were not printed\nCould not write the records: full\n",
+        "Not read as a Windows Timeline database: a/ActivitiesCache.db: broken\n",
+    ],
+)
+def test_exit_1_without_a_complete_answer_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
+    _says(monkeypatch, stdout, [], ActivityTimelineRunner, returncode=1)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
+        _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db"))
+
+
+def test_no_database_read_fails_although_not_every_file_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stdout = "Databases read: 0\nNot Windows Timeline databases: 2\n1 more messages were not printed\n"
+    _says(monkeypatch, stdout, [], ActivityTimelineRunner, returncode=1)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    with pytest.raises(RuntimeError, match="read none"):
+        _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db", "b/ActivitiesCache.db"))
+
+
+def test_a_notice_names_a_database_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _says(monkeypatch, "a/b: Windows.db-wal: ignored 3 of 9 frames\n", [{"SourceFile": "a/b/Windows.db"}], SearchIndexRunner)
+    context = _context(tmp_path, ArtifactType.WINDOWS_SEARCH_DIR, "search_index_items")
+
+    _run(tmp_path, SearchIndexRunner(), context, _files(tmp_path, "a/b/Windows.db"))
+
+    [warning] = context.warnings
+    assert warning.startswith("W_JUNTEI_DATABASE_INCOMPLETE")
+    assert "a/b/Windows.db" in warning
+
+
+_IIS_LINE = "2026-01-02 03:04:05 192.0.2.1 GET /a 200"
+
+
+def _iis(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Juntei writing one row for each log line of each ``.log`` file under the folder it is given."""
+
+    def run_tool(command: list[str], *, tool_name: str, accepted_exit_codes: tuple[int, ...]) -> subprocess.CompletedProcess[str]:
+        del tool_name, accepted_exit_codes
+        folder = Path(command[command.index("-d") + 1])
+        output = Path(command[command.index("-o") + 1])
+        output.mkdir(parents=True)
+        rows = [
+            dict.fromkeys(WebAccessLogsRunner.fields - WebAccessLogsRunner.optional)
+            | {"SourceFile": path.relative_to(folder).as_posix(), "SourceLine": number}
+            for path in sorted(folder.rglob("*.log"))
+            for number, _ in enumerate(path.read_bytes().splitlines(), start=1)
+        ]
+        (output / "IIS-Requests.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(juntei, "run_tool", run_tool)
+
+
+def _web_logs(tmp_path: Path, files: dict[str, bytes]) -> tuple[RunContext, Path]:
+    artifact = tmp_path / "in"
+    for name, content in files.items():
+        (artifact / name).parent.mkdir(parents=True, exist_ok=True)
+        (artifact / name).write_bytes(content)
+    return _context(tmp_path, ArtifactType.WEB_LOG_DIR, "web_access_logs"), artifact
+
+
+def test_a_plain_log_keeps_its_name_beside_a_staged_one_of_the_same_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    line = _IIS_LINE.encode() + b"\n"
+    context, artifact = _web_logs(tmp_path, {"0/u_ex1.log": line, "u_ex1.log.gz": gzip.compress(line)})
+    _iis(monkeypatch)
+
+    rows = _run(tmp_path, WebAccessLogsRunner(), context, artifact)
+
+    assert sorted((row["source_file"], row["row_index"]) for row in rows) == [("0/u_ex1.log", 0), ("u_ex1.log.gz", 0)]
+    assert context.warnings == []
+
+
+def test_a_broken_rotation_is_warned_about_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    context, artifact = _web_logs(tmp_path, {"u_ex1.log": _IIS_LINE.encode(), "u_ex2.log.gz": b"not gzip\nat all\n"})
+    _iis(monkeypatch)
+
+    _run(tmp_path, WebAccessLogsRunner(), context, artifact)
+
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_WEB_LOG_UNREADABLE"]
+
+
+def test_a_full_disk_while_expanding_fails_the_task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    context, artifact = _web_logs(tmp_path, {"u_ex1.log.gz": gzip.compress(_IIS_LINE.encode())})
+    _iis(monkeypatch)
+    real_open = Path.open
+
+    def full(path: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 -- Path.open's own signature
+        if "_tmp" in path.parts and mode == "wb":
+            raise OSError(errno.ENOSPC, "No space left on device", str(path))
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", full)
+
+    with pytest.raises(Exception) as raised:  # noqa: PT011 -- whatever the runner wraps it in
+        _run(tmp_path, WebAccessLogsRunner(), context, artifact)
+
+    assert is_disk_full(raised.value)

@@ -140,6 +140,11 @@ def test_web_logs_plain_and_compressed_and_the_lines_left_out(tmp_path: Path) ->
         "no gatherer database",
         "This database uses WAL mode",
         "from the first checksum or salt mismatch",
+        "more messages were not printed",
+        "Databases read",
+        "Windows Timeline databases",
+        "Windows Search indexes",
+        "Could not write",
     ],
 )
 def test_the_wording_the_runners_read_is_still_in_the_tool(wording: str) -> None:
