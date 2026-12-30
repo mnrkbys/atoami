@@ -281,13 +281,6 @@ Keys:
         KeyPath: 'Policies\Microsoft\Windows\DeviceGuard'
         Recursive: false
     -
-        Description: Safe Mode Shell
-        HiveType: SYSTEM
-        Category: Threat Hunting
-        KeyPath: 'ControlSet00*\Control\SafeBoot'
-        ValueName: 'AlternateShell'
-        Recursive: false
-    -
         Description: Safe Mode Minimal
         HiveType: SYSTEM
         Category: Threat Hunting

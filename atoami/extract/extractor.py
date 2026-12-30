@@ -425,15 +425,28 @@ def _plan_target(
     seen: set[str] = set()
     preserve = target.preserve_paths
 
+    # Searched first, so a file that a flattening pattern also reaches is written at its volume path.
+    for pattern in target.optional_preserved_paths:
+        unsupported_stream = _stream_filesystem_warning(volume_ref, pattern)
+        if unsupported_stream is not None:
+            warnings.append(unsupported_stream)
+            continue
+        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=True), seen, flatten=False, preserve=True)
+        artifact.files.extend(planned)
+        _extend_new(warnings, rejected)
+
     for pattern in target.paths:
         unsupported_stream = _stream_filesystem_warning(volume_ref, pattern)
         if unsupported_stream is not None:
             warnings.append(unsupported_stream)
             continue
-        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=preserve), seen, flatten=not preserve, preserve=preserve)
+        reached: list[bool] = []
+        planned, rejected = _plan_pattern(
+            image, volume_ref, _files_below(pattern, preserve=preserve), seen, flatten=not preserve, preserve=preserve, reached=reached
+        )
         artifact.files.extend(planned)
         _extend_new(warnings, rejected)
-        if not planned and not rejected and not is_stream_glob(split_ads_pattern(pattern)[1]):
+        if not reached and not is_stream_glob(split_ads_pattern(pattern)[1]):
             # A globbed stream is a search, and "no such stream" is a normal answer:
             # ADS-hosted execution is absent from almost every image, so warning here
             # would fire on the healthy case and train operators to skip warnings
@@ -450,11 +463,6 @@ def _plan_target(
             warnings.append(unsupported_stream)
             continue
         planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=preserve), seen, flatten=not preserve, preserve=preserve)
-        artifact.files.extend(planned)
-        _extend_new(warnings, rejected)
-
-    for pattern in target.optional_preserved_paths:
-        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=True), seen, flatten=False, preserve=True)
         artifact.files.extend(planned)
         _extend_new(warnings, rejected)
 

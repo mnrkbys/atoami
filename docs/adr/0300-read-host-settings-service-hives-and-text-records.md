@@ -32,7 +32,8 @@ Not done. On the two IR04 hosts ChannelAccess adds 770 and 1,135 rows of Windows
 
 - One more RECmd pass per host, and rows added to `registry_entries`.
 - A missing key or value is no row.
+- RECmd's batch output prints a binary value as `(Binary data)`, so the audit policy row shows only the key and its last write time.
 
 ## References
 
-- [ADR-0293](0293-keep-persistence-registry-locations-in-a-repository-batch.md)
+- [ADR-0293](0293-read-more-persistence-locations-with-a-recmd-batch.md)

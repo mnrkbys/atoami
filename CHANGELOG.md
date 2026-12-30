@@ -13,7 +13,7 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 ### Added
 
 - `registry_entries` now reads the settings that decide what a host defends against and records (LSA and
-  NTLM, audit policy, event log sizes, crash dumps, PowerShell logging policy, code integrity, safe mode,
+  NTLM, when the audit policy key was last written (not its content), event log sizes, crash dumps, PowerShell logging policy, code integrity, safe mode,
   SIPs and trust providers, Security Center) from a new batch, `host-config.reb`. The default Windows
   extraction profile also takes the hives of `.DEFAULT` and the service accounts, and WER reports,
   `setupapi` logs, `drivers/etc` and `Default.rdp` into `file_collection`
