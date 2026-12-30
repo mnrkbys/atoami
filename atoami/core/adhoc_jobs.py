@@ -37,6 +37,7 @@ from atoami.core.operation_log import (
     has_operation_entry,
     record_operation_aborted,
 )
+from atoami.core.output_links import require_no_links
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
@@ -150,6 +151,7 @@ def accept_lock(case_dir: Path) -> Iterator[None]:
     first check whether the file exists at all: a case that never accepted a job has no lock file
     and must not grow one just to be asked (docs/mcp/07-tool-catalog.md「状態の導出」).
     """
+    require_no_links(case_dir, accept_lock_path(case_dir))
     adhoc_dir(case_dir).mkdir(exist_ok=True)
     with file_lock.exclusive(accept_lock_path(case_dir)):
         yield
@@ -236,6 +238,7 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
     }
     job.update({name: value for name, value in optional.items() if value is not None})
     job.update(extra or {})
+    require_no_links(case_dir, job_dir(case_dir, operation_id))
     job_dir(case_dir, operation_id).mkdir()
     atomic_write_json(job_json_path(case_dir, operation_id), job)
     return job
@@ -568,6 +571,7 @@ def delete_job_dir(case_dir: Path, *, case_id: str, operation_id: str, actor_use
         except OSError:
             return False
     directory = job_dir(case_dir, operation_id)
+    require_no_links(case_dir, directory, tree=True)
     if not directory.exists():
         return True
     try:

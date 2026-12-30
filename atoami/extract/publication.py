@@ -29,6 +29,7 @@ from atoami.core.case import (
 )
 from atoami.core.file_stamp import carried_stamp, stamp_of
 from atoami.core.integrity import load_trusted_table, record_integrity_table, sha256_of_file
+from atoami.core.output_links import require_no_links
 from atoami.extract import reconcile
 from atoami.extract.extractor import ExtractError, artifact_output_dir, extracted_root, materialize, raise_if_canceled
 from atoami.extract.manifest import (
@@ -460,7 +461,7 @@ def _restore_publication_backup(backup_root: Path, root: Path) -> None:
             replace_with_retry(backup_root, root)
 
 
-def recover_interrupted_publication(  # noqa: C901 -- explicit branches represent the documented crash states
+def recover_interrupted_publication(  # noqa: C901, PLR0912 -- explicit branches represent the documented crash states
     *,
     case_dir: Path,
     manifest_path: Path,
@@ -470,9 +471,13 @@ def recover_interrupted_publication(  # noqa: C901 -- explicit branches represen
 ) -> None:
     """Finish or undo what a crashed publication left beside the published root."""
     root = extracted_root(case_dir, host_id, source_artifact_id)
+    require_no_links(case_dir, root.parent)
     if not root.parent.exists():
         return
 
+    # Before anything is removed or moved back: a leftover can hold a link that the publication would then carry.
+    for path in (root, *PublicationPaths.leftovers(root, _STAGING_SUFFIX), *PublicationPaths.leftovers(root, _BACKUP_SUFFIX)):
+        require_no_links(case_dir, path, tree=True)
     for staging_root in PublicationPaths.leftovers(root, _STAGING_SUFFIX):
         shutil.rmtree(staging_root)
     backups = PublicationPaths.leftovers(root, _BACKUP_SUFFIX)

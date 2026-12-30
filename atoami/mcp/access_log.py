@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 from atoami.atomic_io import utc_now_z
 from atoami.core.operation_log import ACTOR_ORIGINS
+from atoami.core.output_links import require_no_linked_database
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -256,6 +257,10 @@ def _write(case_dir: Path, values: dict[str, Any]) -> None:
     deadline = time.monotonic() + ACCESS_LOG_BUSY_TIMEOUT_MS / 1000
     while True:
         try:
+            try:
+                require_no_linked_database(case_dir, access_log_path(case_dir))
+            except ValueError as exc:
+                raise sqlite3.OperationalError(str(exc)) from exc
             # closing(): the connection context manager commits but never closes, and a leaked handle
             # keeps the WAL sidecars alive past the append.
             with closing(sqlite3.connect(access_log_path(case_dir))) as conn:

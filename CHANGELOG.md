@@ -137,6 +137,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Security
 
+- Nothing in a case is written or removed through a symbolic link or junction below the case directory: `run`,
+  `reanalyze`, `extract`, pruning, deletion, ad-hoc jobs and the logs refuse it with `E_CASE_SCHEMA_INVALID` (a linked
+  log is a warning). A case that keeps some of its folders elsewhere through links no longer runs; the case folder
+  itself may still be a link
+  ([ADR-0305](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0305-refuse-links-in-the-output-paths-of-a-case.md)).
 - CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5. Version 1.5.0 includes the
   upstream security fixes listed in the
   [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).

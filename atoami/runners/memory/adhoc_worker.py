@@ -61,6 +61,7 @@ from atoami.core.failure import (
 from atoami.core.integrity import UnreadableInputError, sha256_of_file
 from atoami.core.operation_control import bind_current_operation, clear_cancel_request, current_operation_canceled
 from atoami.core.operation_log import append_operation_entry
+from atoami.core.output_links import require_no_links
 from atoami.core.server_log import configure_logging
 from atoami.mcp.adhoc_catalog import is_file_job
 from atoami.mcp.evidence_target import EvidenceTarget, check_relative_path, evidence_unreadable, resolve_inside, verify_files
@@ -407,6 +408,7 @@ def _prepare(case_dir: Path, job: dict[str, Any], *, tools_config_path: Path, st
         # The same check acceptance made, against the files the job reads.
         msg = "Volatility 3 cannot read a hibernation file, which is the main image of this memory_dir"
         raise AdhocJobFailure(_E_ADHOC_TOOL_UNAVAILABLE, msg)
+    require_no_links(case_dir, case_dir / host_id / artifact_id, tree=True)
     inputs = resolve_job_inputs(root=target.root, swap_files=swap_files, output_dir=case_dir / host_id / artifact_id, warnings=[])
     read_files = [inputs.image_path, *[path for path in inputs.swap_paths if path is not None]]
     state.input_sha256 = verify_files(target, read_files)[inputs.image_path]
