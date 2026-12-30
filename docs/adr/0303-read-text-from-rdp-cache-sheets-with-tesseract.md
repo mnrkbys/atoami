@@ -10,7 +10,8 @@ ADR-0301 keeps RDP cache tiles as sheets and leaves OCR to its own change. Findi
 
 Measured offline with Tesseract 5.5.0:
 
-- Real sheets (one host, 26 strings read by eye beforehand, exact matches): right to left 23 and left to right 5 with Lanczos 2x; left to right added none. Other preprocessing was worse (right to left: bicubic 22, bilinear 20, nearest 18, none 17). Adaptive thresholding lost two and doubled the words below confidence 50. About 35 seconds per order.
+- Real sheets (one host, 26 strings read by eye beforehand, exact matches): right to left 23 and left to right 5 with Pillow's Lanczos 2x; left to right added none. Other filters, right to left: bicubic 22, bilinear 20, nearest 18, none 17. One string on 26 from one host does not rank Lanczos over bicubic. Adaptive thresholding lost two and doubled the words below confidence 50. Tesseract took about 30 seconds per order.
+- A 2x upscale in pure Python, for 21 sheets: Lanczos 21 seconds, bicubic 16 to 17 (peak 74 MB); both matched 22 right to left. Pillow takes under 1 second.
 - Self-drawn screens (English and Japanese, no real Japanese sample): English words of 3 or more letters at confidence 90 or above were correct in 70 of 72; most words below 50 were not on the screen. Whole lines read exactly: 9 of 40 English, 9 of 60 Japanese.
 
 ## Decision
@@ -20,7 +21,7 @@ Measured offline with Tesseract 5.5.0:
 - Read both orders. The one-host measurement shows no gain from left to right, but text painted a little at a time, such as typed input, reads contiguously only in that order; this doubles the time.
 - Keep every word and expose confidence as columns; the runner applies no threshold.
 - Store the line also without spaces, because Japanese comes out one character per word.
-- Scale 2x with a Lanczos filter written with the standard library; default thresholding.
+- Scale 2x with a bicubic filter written with the standard library; default thresholding.
 - Use English and Japanese data when present.
 
 Open, waiting for the user: how Tesseract and its language data are installed, and whether analysis runs OCR by default.
@@ -31,7 +32,7 @@ Open, waiting for the user: how Tesseract and its language data are installed, a
 - A row per word: a phrase or a Japanese string would not match.
 - Dropping low-confidence words: a partial address can be the only trace.
 - Adaptive thresholding: better on the self-drawn screens, worse on the real sheets.
-- Pillow for scaling: a dependency for one fixed-factor filter.
+- Pillow for scaling: saves about 16 seconds per order, but adds a dependency for one fixed-factor filter.
 - Reading the sheets the tiles capability published: an ordering dependency between capabilities.
 
 ## Consequences
