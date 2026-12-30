@@ -48,4 +48,4 @@ Open, waiting for the user: how Tesseract and its language data are installed, a
 
 ## References
 
-- `docs/design/10-normalized-schema.md` 10.18, ADR-0301
+- `docs/design/10-normalized-schema.md` 10.19, ADR-0301
