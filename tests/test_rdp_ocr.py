@@ -149,6 +149,18 @@ def test_a_failing_tesseract_fails_and_keeps_the_earlier_rows(tmp_path: Path, to
     assert _rows(tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001" / "rdp_cache_text" / "normalized.sqlite") == rows
 
 
+def test_the_list_of_tesseract_4_names_no_data_directory(tmp_path: Path, tool: Path) -> None:
+    tesseract = _tesseract(tmp_path)
+    script = tesseract.read_text(encoding="utf-8").replace(f' in "{tmp_path / "tessdata"}/"', "")
+    tesseract.write_text(script, encoding="utf-8")
+
+    rows, context = _run(tmp_path, tool, tesseract)
+
+    assert (len(rows), context.warnings, rows[0]["language"]) == (2, [], "eng+jpn")
+    # Without the directory the language data files are not known.
+    assert json.loads(rows[0]["details"])["language_data_sha256"] == {}
+
+
 def test_tesseract_is_looked_for_in_absolute_path_entries_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     found = _tesseract(tmp_path)
     monkeypatch.chdir(found.parent)

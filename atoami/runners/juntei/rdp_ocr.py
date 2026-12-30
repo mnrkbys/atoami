@@ -28,7 +28,8 @@ LANGUAGES = ("eng", "jpn")
 IMAGE_TIMEOUT_SECONDS = 60
 #: Sheet pixels per pixel Tesseract reads.
 _SCALE = 2
-_LANGUAGES_HEADER = re.compile(r'^List of available languages in "(?P<directory>.+)" \(\d+\):')
+#: Tesseract 5 names the data directory in the header of its list, 4 does not.
+_LANGUAGES_HEADER = re.compile(r'^List of available languages(?: in "(?P<directory>.+)")? \(\d+\):')
 _TSV_COLUMNS = 12
 #: The largest weighted sum (in 1024ths, rounding added) that is still a byte.
 _WHITE = 256 * 1024 - 1
@@ -100,10 +101,10 @@ class RdpCacheTextRunner(_RdpCacheRunner):
             context.warnings.append(self._warning(W_OCR_LANGUAGE_MISSING, context, reason=reason, count=len(missing)))
         if not languages:
             return None
-        directory = context.tessdata_path or Path(header["directory"])
+        directory = context.tessdata_path or (Path(header["directory"]) if header["directory"] else None)
         digests = {}
         for language in languages:
-            if (file := directory / f"{language}.traineddata").is_file():
+            if directory is not None and (file := directory / f"{language}.traineddata").is_file():
                 with file.open("rb") as handle:
                     digests[language] = hashlib.file_digest(handle, "sha256").hexdigest()
         return _Engine(path, data, version[1] if len(version) > 1 else None, "+".join(languages), digests)

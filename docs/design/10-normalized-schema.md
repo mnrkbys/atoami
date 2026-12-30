@@ -5785,7 +5785,7 @@ OCRが1行と認識した文字列を1行とする（パターンA）。
 | `line_index` | シートと向きの中の行の順番 |
 | `timestamp`・`timestamp_unix_ms`・`action` | 常にnull |
 
-`details`には`inferred: true`と、語ごとの文字列・信頼度・範囲、使った言語データのSHA-256（`language_data_sha256`、言語ごと）を持つ。信頼度が低い語も捨てない。しきい値はRunnerに持たせず、利用者が`confidence_mean`・`confidence_min`で絞る。
+`details`には`inferred: true`と、語ごとの文字列・信頼度・範囲、使った言語データのSHA-256（`language_data_sha256`、言語ごと）を持つ。一覧にディレクトリを示さない版（4系）で`tools.tessdata`も無いときは、SHA-256は空になる。信頼度が低い語も捨てない。しきい値はRunnerに持たせず、利用者が`confidence_mean`・`confidence_min`で絞る。
 
 `left`・`top`からタイルは、行が`top // 64`、列が`left // 64`のセルである。`sheet_cell`は`ltr`では`行×16＋列`、`rtl`では`行×16＋15−列`である。
 
