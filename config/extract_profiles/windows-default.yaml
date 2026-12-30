@@ -97,6 +97,9 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk"
       - "/Users/{username}/Desktop/**/*.lnk"
       - "/Users/{username}/Downloads/**/*.lnk"
+      - "/Users/{username}/Documents/**/*.lnk"
+      # Desktop and Documents moved to OneDrive. The folder names follow the display language, so nothing below OneDrive* is named.
+      - "/Users/{username}/OneDrive*/**/*.lnk"
 
   - artifact_type: jumplist_dir
     per_user_paths:

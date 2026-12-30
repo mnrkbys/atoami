@@ -63,7 +63,7 @@ copied out of the image. `--profile` forces a profile, and `--path <glob>` colle
 | `amcache_dir` | `/Windows/AppCompat/Programs/Amcache.hve`<br>`/Windows/AppCompat/Programs/*.db` (optional) |
 | `wmi_repository_dir` | `/Windows/System32/wbem/Repository/*` |
 | `prefetch_dir` | `/Windows/Prefetch/*.pf`<br>`/Windows/Prefetch/*:*.pf` |
-| `lnk_dir` | `/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk`<br>`/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/*.lnk` (optional)<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk` (optional)<br>`/Users/{username}/Desktop/**/*.lnk` (optional)<br>`/Users/{username}/Downloads/**/*.lnk` (optional) |
+| `lnk_dir` | `/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/*.lnk`<br>`/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/*.lnk` (optional)<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk` (optional)<br>`/Users/{username}/Desktop/**/*.lnk` (optional)<br>`/Users/{username}/Downloads/**/*.lnk` (optional)<br>`/Users/{username}/Documents/**/*.lnk` (optional)<br>`/Users/{username}/OneDrive*/**/*.lnk` (optional) |
 | `jumplist_dir` | `/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms`<br>`/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/CustomDestinations/*.customDestinations-ms` |
 | `recycle_bin_dir` | `/$Recycle.Bin/{dir}/$I*`<br>`/Recycler/{dir}/INFO2` (optional)<br>`/Recycled/INFO2` (optional) |
 | `scheduled_tasks_dir` | `/Windows/System32/Tasks/**` (optional)<br>`/Windows/Tasks/*.job` (optional) |

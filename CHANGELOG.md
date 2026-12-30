@@ -16,6 +16,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
   ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).
   Parts of a database or log that could not be read are task warnings. IIS W3C logs are checked against hand-written lines only.
+- The default Windows extraction profile also takes the shortcuts under each user's `Documents` and
+  `OneDrive*` folders, so those of a Desktop or Documents folder moved to OneDrive are no longer missed
+  ([ADR-0299](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0299-take-shortcuts-from-documents-and-onedrive.md)).
+  Not tried on a real image with shortcuts that OneDrive keeps only in the cloud. Extract a disk
+  image again to get them for an existing case.
 - The output folder of a collection tool can be registered as `collection_dir` and extracted with
   the same profiles as a disk image
   ([ADR-0292](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0292-extract-from-a-collection-folder.md)).
@@ -114,6 +119,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   upstream security fixes listed in the
   [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).
   CyberChef itself is unchanged.
+- CyberChef now installs `ua-parser-js` 2.0.11 instead of 2.0.10, which fixes a regular
+  expression that a crafted User-Agent string could keep busy for a long time
+  ([GHSA-xmcr-vgrj-vxj8](https://github.com/advisories/GHSA-xmcr-vgrj-vxj8)). "Parse User Agent"
+  uses it, and the string may come from the evidence.
 
 When updating, run `uv run atoami setup-tools update --tool cyberchef`.
 

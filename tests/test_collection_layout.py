@@ -5,8 +5,12 @@
 from __future__ import annotations
 
 import json
+import os
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
@@ -19,6 +23,9 @@ from atoami.extract.collection_source import CollectionSource
 from atoami.extract.profile import ExtractTarget
 from atoami.extract.request import ADHOC_FORBIDDEN_TYPES
 from atoami.vocabulary import ArtifactType
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 LAYOUTS = load_layouts(Path(__file__).resolve().parents[1] / "config" / "collection_layouts")
 
@@ -57,12 +64,30 @@ def test_a_folder_without_records_and_an_unread_version_are_refused(tmp_path: Pa
         read_records(folder, detect_layout(folder, LAYOUTS))
 
 
-@pytest.mark.parametrize("make", [lambda f: (f / "C" / "link").symlink_to("/etc"), lambda f: (f / "c").mkdir()], ids=["link", "case"])
-def test_a_link_and_a_case_clash_are_refused(tmp_path: Path, make: object) -> None:
+def test_a_link_is_refused(tmp_path: Path) -> None:
     folder = _collection(tmp_path)
-    make(folder)  # type: ignore[operator]
+    (folder / "C" / "link").symlink_to("/etc")
 
-    with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY"):
+    with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY: the folder holds a link"):
+        list_files(folder)
+
+
+def test_a_case_clash_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = _collection(tmp_path)
+    scandir = os.scandir
+
+    # A case-insensitive file system cannot hold "C" and "c", so the second name is added to the listing.
+    @contextmanager
+    def listing_two_names(directory: Path) -> Iterator[list[object]]:
+        with scandir(directory) as entries:
+            found: list[object] = list(entries)
+        if directory == folder:
+            found.append(SimpleNamespace(name="c", path=str(folder / "c")))
+        yield found
+
+    monkeypatch.setattr("atoami.extract.collection.os.scandir", listing_two_names)
+
+    with pytest.raises(ValueError, match="E_COLLECTION_UNSAFE_ENTRY: two names differ only in case"):
         list_files(folder)
 
 
