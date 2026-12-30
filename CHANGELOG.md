@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- The default Windows extraction profile also takes the shortcuts under each user's `Documents` and
+  `OneDrive*` folders, so those of a Desktop or Documents folder moved to OneDrive are no longer missed
+  ([ADR-0299](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0299-take-shortcuts-from-documents-and-onedrive.md)).
+  A shortcut kept only in the cloud has no content and is reported as a parse error. Not tried on a real
+  image with such shortcuts. Extract a disk image again to get them for an existing case.
 - The output folder of a collection tool can be registered as `collection_dir` and extracted with
   the same profiles as a disk image
   ([ADR-0292](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0292-extract-from-a-collection-folder.md)).
