@@ -352,10 +352,16 @@ Hayabusaのルール一式やRECmdのバッチファイルのように、Runner�
 
 ### ケース直下のファイル
 
-`case.yaml`・`status.json`は一時ファイルからの置き換えで書くので、リンクは置き換わるだけでリンク先は変わらない。開いて書くものは、開く場所で同じ関数を呼び、リンクならその操作を`E_CASE_SCHEMA_INVALID`で失敗させる。
+`case.yaml`・`status.json`は一時ファイルからの置き換えで書くので、リンクは置き換わるだけでリンク先は変わらない。開いて書くものは、開く場所で同じ関数を呼び、リンクならリンク先を開かない。そのあとの扱いは、そのファイルを書けないときの既存の契約に合わせる。
+
+- **ログ（`operations_log.sqlite`・`access_log.sqlite`）の追記:** 親の操作は失敗させず、`W_OPERATION_LOG_WRITE_FAILED`・`W_ACCESS_LOG_WRITE_FAILED`を出して続ける（本章「`operations_log.sqlite`更新規約」）。ログを読む操作は、読めないときの扱いに従う
+- **ロック、調査記録、`operations/`:** その書き込みを行う操作が`E_CASE_SCHEMA_INVALID`で失敗する
+
+対象は次のとおりである。
 
 - `manifest.lock`: 追記で開くので、リンクならリンク先を開き、無ければ作る。開く前に確かめる
 - `run.lock`: `O_EXCL`で作るので、リンクがあれば作成に失敗し、リンク先は開かない。`integrity/.tables.lock`は開く前に確かめている。`job.lock`は上表のジョブのディレクトリの検査に含まれる
+- `adhoc/accept.lock`: ジョブのディレクトリの外にあり、追記で開く。`adhoc/`とこのファイルを開く前に確かめる。新しいジョブの受付だけでなく、既存のジョブの状態の確認と掃除がこのロックを取るときも同じである
 - `operations_log.sqlite`・`access_log.sqlite`・調査記録のSQLite（`-wal`・`-shm`・`-journal`を含む）と、`operations/`とその下の対象の要素
 
 確かめるのは`case_dir`より下の数個の要素だけで、書き込みのたびに呼んでも`lstat`が数回増えるだけである。

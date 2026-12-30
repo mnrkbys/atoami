@@ -3852,4 +3852,5 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | OUT-004 | Windowsの実物のジャンクション（CIのWindows）                                             | OUT-001と同じ                                                                              |
 | OUT-005 | `integrity/`がリンク                                                                     | 表を書かずに全体を検証して完了する                                                         |
 | OUT-006 | `extract`（中断の残りを含む）・`prune-extracted`・ダンプの取り込み・アドホックジョブ・削除の対象がリンク | `E_CASE_SCHEMA_INVALID`で何も書かず、何も消さない |
-| OUT-007 | `manifest.lock`・ケース直下のSQLite・`operations/`がリンク                               | `E_CASE_SCHEMA_INVALID`で、リンク先は作られず、変わらない                                  |
+| OUT-007 | `manifest.lock`・`adhoc/accept.lock`・調査記録・`operations/`がリンク                 | `E_CASE_SCHEMA_INVALID`で、リンク先は作られず、変わらない                                  |
+| OUT-008 | `operations_log.sqlite`・`access_log.sqlite`がリンク                                     | 操作は完了し、`W_OPERATION_LOG_WRITE_FAILED`・`W_ACCESS_LOG_WRITE_FAILED`。リンク先は変わらない |
