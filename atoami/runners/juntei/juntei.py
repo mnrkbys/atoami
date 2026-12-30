@@ -157,7 +157,7 @@ class _JunteiParser:
         require_tool_output(output, "juntei")
         return True
 
-    def _warning(self, code: str, context: RunContext, *, reason: str, count: int, first: str) -> str:
+    def _warning(self, code: str, context: RunContext, *, reason: str, count: int, first: str | None = None) -> str:
         return source_warning(code, capability=context.capability, source=self.source_name, reason=reason, count=count, first=first)  # type: ignore[attr-defined]
 
     def _common(self, context: RunContext) -> dict[str, object]:
@@ -413,10 +413,10 @@ _COPY_CHUNK_BYTES = 1024 * 1024
 # The wording of Juntei 1.5.1; tests/test_juntei_real_tool.py fails when a new version words it differently.
 _NOT_READ = re.compile(r"^Not read as an? .+?: (?P<file>[^:]+): (?P<reason>.+)$")
 #: An input file Juntei could not open or read, counted apart from the files that are no database.
-_READ_FAILED = re.compile(r"^Could not read (?P<file>[^:]+\.e?db): (?P<reason>.+)$")
+_READ_FAILED = re.compile(r"^Could not read (?P<file>[^:]+(?i:\.e?db)): (?P<reason>.+)$")
 _READ_FAILED_COUNT = re.compile(r"^Could not read: (?P<count>\d+)$", re.MULTILINE)
 #: A notice starts with the database's name; below the artifact's root it is ``folder/name`` in some and ``folder: name`` in others.
-_IN_FOLDER = r"^(?:(?P<folder>[^:]+): )?(?P<file>[^:]+\.e?db)"
+_IN_FOLDER = r"^(?:(?P<folder>[^:]+): )?(?P<file>[^:]+(?i:\.e?db))"
 _DATABASE_NOTICES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (W_ESE_DIRTY, re.compile(_IN_FOLDER + r": (?P<reason>(?:dirty shutdown|log replay refused).*)$")),
     (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r"-wal: (?P<reason>.+)$")),
@@ -487,12 +487,13 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
             first = min(files)
             context.warnings.append(self._warning(code, context, reason=files[first], count=len(files), first=first))
         if not_read:
-            first = min(unreadable or inputs)
-            reason = unreadable.get(first, "Juntei did not name the reason")
+            # Only a file Juntei named: with its messages cut off, any of the inputs would be a guess.
+            first = min(unreadable, default=None)
+            reason = unreadable[first] if first else "Juntei did not name the file"
             context.warnings.append(self._warning(W_DATABASE_UNREADABLE, context, reason=reason, count=not_read, first=first))
         if match := _NOT_PRINTED.search(completed.stdout):
             reason = f"Juntei did not print {match['count']} messages about these databases"
-            context.warnings.append(self._warning(W_DATABASE_INCOMPLETE, context, reason=reason, count=len(inputs), first=min(inputs)))
+            context.warnings.append(self._warning(W_DATABASE_INCOMPLETE, context, reason=reason, count=int(match["count"])))
         # With exit 1 none was read, named or not.
         return sorted(inputs if completed.returncode else unreadable)
 

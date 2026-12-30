@@ -404,3 +404,29 @@ def test_one_unreadable_search_index_keeps_the_other_one(tmp_path: Path, monkeyp
 
     assert [row["source_file"] for row in rows] == ["Windows.db"]
     assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_DATABASE_UNREADABLE"]
+
+
+def test_a_diagnostic_names_a_database_whatever_the_case_of_its_extension(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stdout = (
+        "a/ActivitiesCache.DB: no -wal file beside it: the database is in WAL mode\n"
+        "Could not read b/ActivitiesCache.DB: Permission denied (os error 13)\nDatabases read: 1\nCould not read: 1\n"
+    )
+    _says(monkeypatch, stdout, [{"SourceFile": "a/ActivitiesCache.DB"}], ActivityTimelineRunner)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.DB", "b/ActivitiesCache.DB"))
+
+    incomplete, unreadable = context.warnings
+    assert incomplete.endswith("first=a/ActivitiesCache.DB")
+    assert unreadable.endswith("first=b/ActivitiesCache.DB")
+
+
+def test_no_file_is_named_when_juntei_printed_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stdout = "Databases read: 1\nNot Windows Timeline databases: 2\n3 more messages were not printed\n"
+    _says(monkeypatch, stdout, [{"SourceFile": "a/ActivitiesCache.db"}], ActivityTimelineRunner)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db"))
+
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_DATABASE_UNREADABLE", "W_JUNTEI_DATABASE_INCOMPLETE"]
+    assert not any("first=" in warning for warning in context.warnings)
