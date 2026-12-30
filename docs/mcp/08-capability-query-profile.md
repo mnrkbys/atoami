@@ -284,6 +284,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `onedrive_deletions`     | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。秒として読む2表だけが持つ |
 | `onedrive_logs`          | `timestamp` / `timestamp_unix_ms`   | —                  | null許容 |
 | `recentfilecache_entries` | —                                  | —                  | 時刻を記録しない（10.4節）                              |
+| `office_vba_modules`     | —                                   | —                  | マクロの時刻を記録しない（10.18節） |
 | `binary_strings`          | —                                  | —                  | 文字列は時刻を持たない（10.10節）。`capability_tags`に登録せず、時刻順の横断の対象にもしない（`docs/mcp/02-query-contract.md`「タグ解決メタデータ」） |
 | `ual_client_access`      | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`day`（UTC 0時。精度は日）・`insert_date`・`last_access`（10.9節） |
 | `ual_role_access`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`first_seen`・`last_seen`     |
@@ -704,6 +705,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `onedrive_deletions`     | `timestamp` `deletion_table` `name` `path` `process` `notification_time` `source_file` |
 | `onedrive_logs`          | `timestamp` `code_file` `function` `params` `account` `source_file` |
 | `recentfilecache_entries` | `path` `entry_index` `source_file`                                                                                                              |
+| `office_vba_modules` | `source_file` `container_member` `module_name` `module_type` `code_chars` `code` |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |
 | `ual_role_access`        | `timestamp` `time_kind` `role_name`                                                                                                              |
@@ -776,6 +778,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `onedrive_deletions`     | `deletion_table` `account` `process` `source_file` |
 | `onedrive_logs`          | `code_file` `function` `log_type` `account` `key_state` `source_file` |
 | `recentfilecache_entries` | `source_file` `path`                                                                                                                                  |
+| `office_vba_modules` | `source_file` `module_name` `module_type` |
 | `binary_strings`          | `file`                                                                                                                                                |
 | `ual_client_access`      | `source_file` `time_kind` `year` `role_name` `tenant_id` `address` `authenticated_user_name` `client_name`                                             |
 | `ual_role_access`        | `source_file` `time_kind` `role_name`                                                                                                                  |
@@ -838,6 +841,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `onedrive_deletions`     | `...onedrive.sync.OneDriveDeletionsRunner`              | `full`               | 絞り込みなし                                         |
 | `onedrive_logs`          | `...onedrive.logs.OneDriveLogsRunner`                   | `full`               | 絞り込みなし                                         |
 | `recentfilecache_entries` | `...appcompat.recentfilecache.RecentFileCacheRunner`   | `full`               | 絞り込みなし                                         |
+| `office_vba_modules` | `...office.vba.OfficeVbaRunner` | `class_scoped` | ソースの形で残るVBAだけ。p-codeだけのマクロとXLMは入らない（10.18節） |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |
 | ブラウザ系（`chromium_*`・`firefox_*`） | `...browser.browser.BrowserRunner`・`...browser.browser.BrowserChildTableRunner`（10.11節の分担） | `full` | 絞り込みなし |

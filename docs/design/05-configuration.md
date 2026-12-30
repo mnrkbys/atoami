@@ -712,6 +712,14 @@ Runnerは`--json` / `--csv`にディレクトリのみを渡し、出力を接�
 
 パス解決のためだけにツールから得る出力は無いので、解析後に削除する副産物JSONも無い。
 
+### `office_vba`設定ブロック
+
+`capabilities.office_vba_modules.runners[].office_vba`に置き、Officeのファイル1つを読む子プロセスの上限を指定する（10.18節）。
+
+| キー              | 既定 | 下限 | 意味                 |
+| ----------------- | ---- | ---- | -------------------- |
+| `max_memory_mb`   | 1024 | 256  | メモリの上限（MiB）  |
+| `timeout_seconds` | 60   | 1    | 時間の上限（秒）     |
 
 ## `disk_image` / `file_collection`とCapabilityマッピングの関係
 

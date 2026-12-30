@@ -114,6 +114,7 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
         "rdp_cache_dir",
         "web_log_dir",
         "file_collection",
+        "office_macro_dir",
     ]
 
 

@@ -232,6 +232,7 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("onedrive_deletions", "atoami.runners.onedrive.sync.OneDriveDeletionsRunner"): "full",
         ("onedrive_logs", "atoami.runners.onedrive.logs.OneDriveLogsRunner"): "full",
         ("bits_jobs", "atoami.runners.bits.bits.BitsJobsRunner"): "full",
+        ("office_vba_modules", "atoami.runners.office.vba.OfficeVbaRunner"): "class_scoped",
         ("binary_strings", "atoami.runners.strings.pstrings.PstringsRunner"): "class_scoped",
         **dict.fromkeys(
             (

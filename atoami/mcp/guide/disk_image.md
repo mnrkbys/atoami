@@ -33,3 +33,4 @@
 - `mft_entries`の`has_ads`は、解析した`$MFT`の時点の状態である。後で消えた代替データストリーム（`Zone.Identifier`等）の手掛かりが、`usn_journal`の`StreamChange`・`NamedData*`に残ることがある。これらはそのファイルの名前付きストリームに変化があったことを示すだけで、どのストリームか、削除かは分からない。ジャーナルの古い記録は消える
 - 抽出しなかったもの、取り出せなかったものは、調べられなかった範囲として報告に書く
 - BITSのジョブは`bits_jobs`で読む。`record_origin`が`recovered`の行はファイルの残った領域やログから読んだ過去の版で、今の状態ではない。起動するプログラムは`notify_program`・`notify_arguments`にある
+- Officeの起動時のファイル（`STARTUP`・`XLSTART`・`AddIns`・`Normal.dotm`・`VbaProject.OTM`）のVBAのソースは`office_vba_modules`で読む。判定は無いので、ソースを読んで確かめる。全文は`max_value_chars`を上げて読む。0行はマクロが無いことを示さず、p-codeだけのマクロは出ないことがある
