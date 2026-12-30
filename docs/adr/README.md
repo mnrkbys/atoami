@@ -326,3 +326,4 @@
 | `Deprecated`             | 前提が消滅し、置き換えるADRもない（当該機能の廃止など） |
 
 新しいADRを起こす側は、置き換える対象を`## Context`で明示し、`## References`に旧ADRへのリンクを置く。番号は連番で、欠番も再利用もしない。
+| 0305 | [Refuse Links in the Output Paths of a Case](0305-refuse-links-in-the-output-paths-of-a-case.md) |
