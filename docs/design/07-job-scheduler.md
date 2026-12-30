@@ -344,18 +344,26 @@ Hayabusaのルール一式やRECmdのバッチファイルのように、Runner�
 
 | 操作 | 確かめるパス |
 | --- | --- |
-| `extract` | `<host_id>/extracted/<artifact_id>`とその下 |
+| `extract` | `<host_id>/extracted/<artifact_id>`とその下。中断した公開が残した同じ階層の`.<artifact_id>.*.staging`・`.<artifact_id>.*.backup`とその下も、復旧（削除・復元）より前に確かめる |
+| `prune-extracted` | 対象にするすべての抽出先と、その下。最初の削除より前にまとめて確かめる |
 | ダンプの取り込み | `<host_id>/dumped/<artifact_id>`とその下 |
 | アドホックジョブ（指標の一括検索を含む）の作成と削除 | `adhoc/`、ジョブのディレクトリ。メモリの解析が使うアーティファクトの出力ディレクトリ |
 | `delete-artifact`・`delete-host`・`replace-artifact` | 消すディレクトリまでの要素（その下のリンクはたどらずに消す） |
 
-ケース直下のファイル（`case.yaml`・`status.json`・ロック）は一時ファイルからの置き換えで書くので、リンクは置き換わるだけでリンク先は変わらない。
+### ケース直下のファイル
+
+`case.yaml`・`status.json`は一時ファイルからの置き換えで書くので、リンクは置き換わるだけでリンク先は変わらない。開いて書くものは、開く場所で同じ関数を呼び、リンクならその操作を`E_CASE_SCHEMA_INVALID`で失敗させる。
+
+- `manifest.lock`: 追記で開くので、リンクならリンク先を開き、無ければ作る。開く前に確かめる
+- `run.lock`: `O_EXCL`で作るので、リンクがあれば作成に失敗し、リンク先は開かない。`integrity/.tables.lock`は開く前に確かめている。`job.lock`は上表のジョブのディレクトリの検査に含まれる
+- `operations_log.sqlite`・`access_log.sqlite`・調査記録のSQLite（`-wal`・`-shm`・`-journal`を含む）と、`operations/`とその下の対象の要素
+
+確かめるのは`case_dir`より下の数個の要素だけで、書き込みのたびに呼んでも`lstat`が数回増えるだけである。
 
 ### 対象にしないもの
 
 - 検査の後、書き込みの前にリンクへ差し替えられる場合は防げない。解析中にケースを書き換えられる利用者は対象にしない
 - ハードリンクとbind mount
-- ケース直下のSQLite（`operations_log.sqlite`・`access_log.sqlite`・調査記録）と`operations/`がリンクである場合は、この検査の対象に含めない
 
 ## ワーカープロセスの制約
 
