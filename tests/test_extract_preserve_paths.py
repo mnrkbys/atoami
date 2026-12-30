@@ -300,3 +300,24 @@ def test_the_shipped_profile_takes_the_persistence_files_and_is_silent_without_t
     taken = _tree(next(extracted.glob("p*/file_collection"), extracted / "none"))
     assert sorted(taken) == (sorted(PERSISTENCE_FILES) if present else [])
     assert _warnings(manifest) == []
+
+
+def test_the_shipped_profile_takes_shortcuts_from_documents_and_onedrive_once(tmp_path: Path) -> None:
+    """Redirected folders are reached whatever their display name is, and no file is reached by two patterns (ADR-0299)."""
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+    target = next(target for target in profile.targets if target.artifact_type == "lnk_dir")
+    links = [
+        "Users/alice/Desktop/a.lnk",
+        "Users/alice/Documents/a.lnk",
+        "Users/alice/Documents/sub/a.lnk",
+        "Users/alice/OneDrive/a.lnk",
+        "Users/alice/OneDrive - Contoso/デスクトップ/a.lnk",
+        "Users/alice/OneDrive - Contoso/ドキュメント/sub/a.lnk",
+    ]
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/AppData/Roaming/Microsoft/Windows/Recent/r.lnk": b"recent"}
+    files |= {name: name.encode() for name in links}
+
+    extracted, manifest = _run(tmp_path, target.model_dump(exclude={"artifact_type"}, exclude_defaults=True), files)
+
+    assert _tree(_out(extracted)) == {name: data for name, data in files.items() if name.startswith("Users/")}
+    assert _warnings(manifest) == []

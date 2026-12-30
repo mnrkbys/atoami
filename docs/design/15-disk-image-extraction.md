@@ -215,6 +215,8 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*.lnk"
       - "/Users/{username}/Desktop/**/*.lnk"
       - "/Users/{username}/Downloads/**/*.lnk"
+      - "/Users/{username}/Documents/**/*.lnk"
+      - "/Users/{username}/OneDrive*/**/*.lnk"
   - artifact_type: jumplist_dir
     per_user_paths:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations/*.automaticDestinations-ms"
@@ -333,7 +335,9 @@ targets:
 
 `jumplist_dir`は、JLECmdが解析する2つの拡張子で絞る（`lnk_dir`が`*.lnk`で絞るのと同じ考え方）。`AutomaticDestinations`と`CustomDestinations`は、`{username}`の下の1フォルダへ平坦化して出力するため、両フォルダに同名のファイル（実機では`$I30`）があると出力名が衝突し、計画が`E_EXTRACT_PROFILE_INVALID`で拒否される。本物のJump Listどうしは拡張子が違うので衝突しない。衝突を拒否する規則そのものは変えない（本節「パス指定規約」）。判断の経緯はADR-0049。
 
-`lnk_dir`は、利用者の参照履歴（`Recent`）のほか、ログオン時に実行されるスタートアップと、利用者がファイルを受け取り置くデスクトップ・ダウンロードのLNKを取り出す。全ユーザー共通の場所は`ProgramData`のスタートアップと、`/Users/Public`（`{username}`の展開に含まれる）である。`preserve_paths: true`でボリュームルートからのパスを保つので、どの場所のLNKかは`source_file`のパスで分かり、別の場所の同じ名前は衝突しない。利用者は`metadata.user_map`で解決する。デスクトップとダウンロードはサブフォルダーを含める（フォルダーにまとめて置かれたLNKを落とさないため。LNKだけを取り出すので量は小さい）。スタートアップは直下だけとする（サブフォルダーの中身はログオン時に実行されない）。判断の経緯はADR-0290。
+`lnk_dir`は、利用者の参照履歴（`Recent`）のほか、ログオン時に実行されるスタートアップと、利用者がファイルを受け取り置くデスクトップ・ダウンロード・ドキュメント・OneDriveのLNKを取り出す。全ユーザー共通の場所は`ProgramData`のスタートアップと、`/Users/Public`（`{username}`の展開に含まれる）である。`preserve_paths: true`でボリュームルートからのパスを保つので、どの場所のLNKかは`source_file`のパスで分かり、別の場所の同じ名前は衝突しない。利用者は`metadata.user_map`で解決する。デスクトップ・ダウンロード・ドキュメント・OneDriveはサブフォルダーを含める（フォルダーにまとめて置かれたLNKを落とさないため。LNKだけを取り出すので量は小さい）。スタートアップは直下だけとする（サブフォルダーの中身はログオン時に実行されない）。判断の経緯はADR-0290とADR-0299。
+
+デスクトップとドキュメントをOneDriveへ移した端末では実体が`OneDrive*`の下にある。その下のフォルダー名は表示言語で変わるので名前で絞らず、OneDrive全体を対象にする。OneDriveのクラウドだけにあって中身の無いLNKは、取り出しでは区別しない。それがどう読み出されるかは実物で確かめていない。合成した入力では、LECmdは全体がゼロのファイルを解析エラーにして`W_LECMD_ERROR`が出て（同じ理由は件数にまとまる）、0バイトのファイルは何も出さずに飛ばす。読めるLNKが1つも無いと`lnk_access`のタスクは失敗する。
 
 ### ターゲット種別（コピー型 / 生成型）
 
