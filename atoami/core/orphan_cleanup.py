@@ -160,7 +160,7 @@ def _clear(store: _Store, reports: dict[str, _SourceReport]) -> None:
     if PSTRINGS_RUNNER in reports:
         _sweep_published_tsvs(store.capability_dir, reports[PSTRINGS_RUNNER])
     if RDP_CACHE_RUNNER in reports:
-        _sweep_published_sheets(store.capability_dir, reports[RDP_CACHE_RUNNER])
+        remove_published_sheets(store.capability_dir, keep=set(), report=reports[RDP_CACHE_RUNNER])
     if store.meta is not None:
         _rewrite_meta(store.capability_dir, store.meta, orphans, store.path)
 
@@ -270,13 +270,17 @@ def _sweep_published_tsvs(capability_dir: Path, report: _SourceReport) -> None:
         report.raw_deleted.append(item)
 
 
-def _sweep_published_sheets(capability_dir: Path, report: _SourceReport) -> None:
-    """Delete every sheet ``RdpCacheTilesRunner`` published, by the shape of the names, and the directories left empty."""
+def remove_published_sheets(capability_dir: Path, *, keep: set[str], report: _SourceReport | None = None) -> None:
+    """Delete the sheets ``RdpCacheTilesRunner`` published, but those of the ``keep`` directories, and the directories left empty.
+
+    Only files and directories with the published names, reached through no link, are touched.
+    """
+    report = _SourceReport() if report is None else report
     directory = capability_dir / _RAW / "juntei"
-    if capability_dir.is_symlink() or directory.is_symlink() or not directory.is_dir():
+    if capability_dir.is_symlink() or _first_link(capability_dir / _RAW, ("juntei",)) is not None or not directory.is_dir():
         return
     for generation in sorted(directory.iterdir()):
-        if _SHEET_DIR.fullmatch(generation.name) is None or generation.is_symlink() or not generation.is_dir():
+        if generation.name in keep or _SHEET_DIR.fullmatch(generation.name) is None or generation.is_symlink() or not generation.is_dir():
             continue
         for entry in sorted(generation.iterdir()):
             if _PUBLISHED_SHEET.fullmatch(entry.name) is None:

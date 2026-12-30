@@ -8,10 +8,10 @@ used, renamed into place as the last step before the rows that point at it are c
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import uuid
@@ -21,8 +21,9 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from atoami.core.meta import NORMALIZED_DB_FILENAME
+from atoami.core.orphan_cleanup import remove_published_sheets
 from atoami.runners.juntei import rdp_tiles
-from atoami.runners.juntei.juntei import _FlatJunteiRunner
+from atoami.runners.juntei.juntei import W_NO_RECORDS, _FlatJunteiRunner
 from atoami.runners.tool_exec import require_tool_output, run_tool
 from atoami.vocabulary import ArtifactType
 
@@ -35,6 +36,10 @@ if TYPE_CHECKING:
 RAW_DIR = PurePosixPath("raw/juntei")
 GENERATION_PREFIX = "sheets-"
 _TEMP_DIR = "_tmp"
+#: The names Juntei takes for a cache (seen with 1.5.1).
+_CACHE_NAME = re.compile(r"cache[0-9]+\.bin|bcache[0-9]*\.bmc", re.IGNORECASE)
+#: What Juntei prints, ending with 1 and writing no file, when files have cache names and it read a tile cache from none of them.
+_NOTHING_MESSAGES = ("None of the files with cache names are RDP bitmap caches.", "Cache files parsed: 0 (")
 
 RDP_COLUMNS = (
     "user",
@@ -89,21 +94,22 @@ class RdpCacheTilesRunner(_FlatJunteiRunner):
         super().__init__()
         self._artifact = Path()
         self._temp = Path()
-        #: The directory this run publishes, once it is in place.
+        #: The directory this run publishes, once it is in place, and the files in it.
         self._published: Path | None = None
+        self._names: list[str] = []
 
     @staticmethod
     def is_input(path: Path) -> bool:
-        name = path.name.lower()
-        cache = (name.startswith("cache") and name.endswith(".bin")) or (name.startswith("bcache") and name.endswith(".bmc"))
         # An empty cache file is common and holds nothing to warn about.
-        return cache and path.stat().st_size > 0
+        return _CACHE_NAME.fullmatch(path.name) is not None and path.stat().st_size > 0
 
     def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
         capability_dir = context.output_dir / context.capability
         self._artifact = artifact_path
         self._temp = capability_dir / _TEMP_DIR
-        _remove_generations(capability_dir, keep=_referenced_generations(capability_dir / NORMALIZED_DB_FILENAME))
+        if (keep := _referenced_generations(capability_dir / NORMALIZED_DB_FILENAME)) is not None:
+            remove_published_sheets(capability_dir, keep=keep)
+        self._published, self._names = None, []
         shutil.rmtree(self._temp, ignore_errors=True)
         try:
             self._temp.mkdir(parents=True)
@@ -113,9 +119,15 @@ class RdpCacheTilesRunner(_FlatJunteiRunner):
             shutil.rmtree(self._temp, ignore_errors=True)
 
     def _launch(self, context: RunContext, *, tool_path: Path, artifact_path: Path, output: Path, inputs: set[str]) -> bool:
-        del context, inputs
         command = [str(tool_path), "parse-file", self.subcommand, "-d", str(artifact_path), "-t", "jsonl", "-o", str(output)]
-        run_tool([*command, "-x", str(self._temp / "images"), "-C", "-q", "-K"], tool_name="juntei")
+        completed = run_tool([*command, "-x", str(self._temp / "images"), "-C", "-q", "-K"], tool_name="juntei", accepted_exit_codes=(0, 1))
+        if completed.returncode:
+            if output.exists() or not any(message in completed.stdout for message in _NOTHING_MESSAGES):
+                msg = f"E_TOOL_EXEC_FAILED: juntei exited with code {completed.returncode}: {completed.stdout.strip()[-500:]}"
+                raise RuntimeError(msg)
+            warning = self._warning(W_NO_RECORDS, context, reason="Juntei wrote no record for a file", count=len(inputs), first=min(inputs))
+            context.warnings.append(warning)
+            return False
         require_tool_output(output, "juntei")
         return True
 
@@ -125,70 +137,78 @@ class RdpCacheTilesRunner(_FlatJunteiRunner):
         return source_file.removeprefix(str(self._artifact).replace("\\", "/").rstrip("/") + "/")
 
     def _rows(self, context: RunContext, records: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
-        """Build the sheets in ``_tmp/``, yield the rows, and then publish the directory the rows point at."""
-        rows = []
-        sheets: dict[tuple[str, int], list[tuple[dict[str, Any], Path]]] = {}
-        for record in records:
-            row = self._row(context, record)
-            row.update({"sheet": None, "sheet_cell": None, "sheet_rtl_sha256": None, "sheet_ltr_sha256": None})
-            if record.get("remnant_image"):
-                row["details"] = json.dumps({**record["unknown_fields"], "remnant": True}, ensure_ascii=False, separators=(",", ":"))
-            rows.append(row)
-            if image := record.get("tile_image"):
-                block = int(record["tile_index"]) // rdp_tiles.TILES_PER_SHEET
-                sheets.setdefault((record["source_file"], block), []).append((row, Path(image)))
+        """Build the sheets in ``_tmp/`` one at a time, yield their rows, and then publish the directory the rows point at.
 
+        Juntei writes the tiles of a file together and in order, so only the rows of one sheet are held.
+        """
         mark = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
         generation = f"{GENERATION_PREFIX}{mark}"
         staged = self._temp / generation
         staged.mkdir()
         files: dict[str, int] = {}
-        names: list[str] = []
-        for (source_file, block), tiles in sorted(sheets.items()):
-            stem = f"{files.setdefault(source_file, len(files)):03d}-{block:05d}"
-            targets = {order: staged / f"{stem}.{order}.png" for order in rdp_tiles.ORDERS}
-            cells = [(int(row["tile_index"]) % rdp_tiles.TILES_PER_SHEET, image) for row, image in tiles]
-            try:
-                rdp_tiles.write_sheets(cells, targets)
-            except (FileNotFoundError, ValueError) as exc:
-                msg = f"E_TOOL_OUTPUT_INVALID: juntei's tile image for {source_file} is missing or cannot be read: {exc}"
-                raise RuntimeError(msg) from exc
-            digests = {order: hashlib.sha256(path.read_bytes()).hexdigest() for order, path in targets.items()}
-            names.extend(path.name for path in targets.values())
-            for (row, _), (cell, _) in zip(tiles, cells, strict=True):
-                row["sheet"] = f"{generation}/{stem}"
-                row["sheet_cell"] = cell
-                row["sheet_rtl_sha256"], row["sheet_ltr_sha256"] = digests["rtl"], digests["ltr"]
-
-        yield from rows
-        if names:
+        done: set[tuple[int, int]] = set()
+        current: tuple[int, int] | None = None
+        rows: list[dict[str, Any]] = []
+        cells: list[tuple[int, Path]] = []
+        for record in records:
+            row = self._row(context, record)
+            row.update({"sheet": None, "sheet_cell": None, "sheet_rtl_sha256": None, "sheet_ltr_sha256": None})
+            if record.get("remnant_image"):
+                row["details"] = json.dumps({**record["unknown_fields"], "remnant": True}, ensure_ascii=False, separators=(",", ":"))
+            tile = int(record["tile_index"])
+            key = (files.setdefault(record["source_file"], len(files)), tile // rdp_tiles.TILES_PER_SHEET)
+            if key != current:
+                if current is not None:
+                    self._write_sheet(staged, current, rows, cells)
+                    done.add(current)
+                    yield from rows
+                if key in done:
+                    msg = f"E_TOOL_OUTPUT_INVALID: juntei's tiles of {record['source_file']} are not in order"
+                    raise RuntimeError(msg)
+                current, rows, cells = key, [], []
+            rows.append(row)
+            if image := record.get("tile_image"):
+                row["sheet_cell"] = tile % rdp_tiles.TILES_PER_SHEET
+                cells.append((row["sheet_cell"], Path(image)))
+        if current is not None:
+            self._write_sheet(staged, current, rows, cells)
+            yield from rows
+        if self._names:
             target = self.raw_dir(context, "juntei") / generation
             # The same file system as ``_tmp/``, and a name never used before: a rename that replaces nothing.
             staged.replace(target)
             self._published = target
-            context.raw_output_paths = [(RAW_DIR / generation / name).as_posix() for name in names]
+
+    def _write_sheet(self, staged: Path, key: tuple[int, int], rows: list[dict[str, Any]], cells: list[tuple[int, Path]]) -> None:
+        """Write both sheets of one block of tiles and point the rows that have an image at them."""
+        if not cells:
+            return
+        stem = f"{key[0]:03d}-{key[1]:05d}"
+        targets = {order: staged / f"{stem}.{order}.png" for order in rdp_tiles.ORDERS}
+        try:
+            rdp_tiles.write_sheets(cells, targets)
+        except (FileNotFoundError, ValueError) as exc:
+            msg = f"E_TOOL_OUTPUT_INVALID: juntei's tile image is missing or cannot be read: {exc}"
+            raise RuntimeError(msg) from exc
+        digests = {order: hashlib.sha256(path.read_bytes()).hexdigest() for order, path in targets.items()}
+        self._names.extend(path.name for path in targets.values())
+        for row in rows:
+            if row["sheet_cell"] is not None:
+                row["sheet"] = f"{staged.name}/{stem}"
+                row["sheet_rtl_sha256"], row["sheet_ltr_sha256"] = digests["rtl"], digests["ltr"]
 
     def _merge_records(self, *, normalized_db_path: Path, incoming: Iterable[dict[str, Any]], context: RunContext) -> None:
         """Commit the rows; a failure before the commit takes the new sheets back, a success lets the earlier ones go."""
         try:
             super()._merge_records(normalized_db_path=normalized_db_path, incoming=incoming, context=context)
         except BaseException:
+            # ``raw_output_paths`` stays None: the sheets the store points at, and their record, are still the earlier ones.
             if self._published is not None:
                 shutil.rmtree(self._published, ignore_errors=True)
-            context.raw_output_paths = []
             raise
-        _remove_generations(normalized_db_path.parent, keep=set() if self._published is None else {self._published.name})
-
-
-def _remove_generations(capability_dir: Path, *, keep: set[str] | None) -> None:
-    """Delete the sheet directories no committed row points at; with an unreadable store nothing can be told."""
-    directory = capability_dir / RAW_DIR
-    if keep is None or not directory.is_dir():
-        return
-    for entry in directory.iterdir():
-        if entry.name.startswith(GENERATION_PREFIX) and entry.name not in keep and not entry.is_symlink():
-            with contextlib.suppress(OSError):
-                shutil.rmtree(entry)
+        generation = None if self._published is None else self._published.name
+        context.raw_output_paths = [] if generation is None else [(RAW_DIR / generation / name).as_posix() for name in self._names]
+        remove_published_sheets(normalized_db_path.parent, keep=set() if generation is None else {generation})
 
 
 def _referenced_generations(store: Path) -> set[str] | None:

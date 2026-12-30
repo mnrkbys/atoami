@@ -691,7 +691,7 @@ def test_the_published_sheets_of_a_retired_rdp_cache_runner_are_swept_by_name(tm
     (juntei / "other.txt").write_bytes(b"x")
     report = orphan_cleanup._SourceReport()
 
-    orphan_cleanup._sweep_published_sheets(capability, report)
+    orphan_cleanup.remove_published_sheets(capability, keep=set(), report=report)
 
     assert not generation.exists()
     assert (juntei / "other.txt").is_file()

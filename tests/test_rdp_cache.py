@@ -96,18 +96,22 @@ def _fake_juntei(tiles: Sequence[tuple[int, tuple[int, int, int] | None]]) -> An
     return run
 
 
-def _analyze(tmp_path: Path, tool: Path) -> tuple[RunContext, Path]:
-    artifact = tmp_path / "artifact"
-    (artifact / _CACHE).parent.mkdir(parents=True, exist_ok=True)
-    if not (artifact / _CACHE).is_file():
-        (artifact / _CACHE).write_bytes(b"x")
-    context = RunContext(
+def _context(tmp_path: Path) -> RunContext:
+    return RunContext(
         host_id="WS01",
         artifact_id="rdp-001",
         artifact_type=ArtifactType.RDP_CACHE_DIR,
         capability="rdp_cache_tiles",
         output_dir=tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001",
     )
+
+
+def _analyze(tmp_path: Path, tool: Path) -> tuple[RunContext, Path]:
+    artifact = tmp_path / "artifact"
+    (artifact / _CACHE).parent.mkdir(parents=True, exist_ok=True)
+    if not (artifact / _CACHE).is_file():
+        (artifact / _CACHE).write_bytes(b"x")
+    context = _context(tmp_path)
     return context, rdp_cache.RdpCacheTilesRunner().run(context=context, tool_path=tool, artifact_path=artifact)
 
 
@@ -166,8 +170,11 @@ def test_a_rerun_replaces_the_sheets_and_a_failed_one_keeps_them(tmp_path: Path,
         raise RuntimeError(msg)
 
     monkeypatch.setattr(rdp_cache.RdpCacheTilesRunner, "merge_normalized_records", fail)
+    runner, context = rdp_cache.RdpCacheTilesRunner(), _context(tmp_path)
     with pytest.raises(RuntimeError):
-        _analyze(tmp_path, tool)
+        runner.run(context=context, tool_path=tool, artifact_path=tmp_path / "artifact")
+    # None keeps the earlier list in _meta.json.
+    assert context.raw_output_paths is None
     assert list((store.parent / "raw" / "juntei").glob("sheets-*")) == [second]
     assert _rows(store)[0]["sheet"].startswith(second.name)
 
@@ -220,3 +227,40 @@ def test_real_tool_over_a_synthetic_cache(tmp_path: Path) -> None:
     assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_PROBLEMS"]
     ltr = _pixels((store.parent / "raw" / "juntei" / f"{rows[0]['sheet']}.ltr.png").read_bytes())
     assert (_at(ltr, 0, 0), _at(ltr, 64, 0), _at(ltr, 64, 40)) == (_RED, _BLUE, _CLEAR)
+
+
+def test_tiles_out_of_order_fail(tmp_path: Path, tool: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rdp_cache, "run_tool", _fake_juntei([(0, _RED[:3]), (256, _RED[:3]), (1, _RED[:3])]))
+
+    with pytest.raises(RuntimeError, match="E_TOOL_OUTPUT_INVALID"):
+        _analyze(tmp_path, tool)
+
+
+def test_a_linked_raw_directory_keeps_what_it_holds(tmp_path: Path, tool: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    outside = tmp_path / "outside" / "juntei" / "sheets-20261230T000000Z-1-0123abcd"
+    outside.mkdir(parents=True)
+    (outside / "000-00000.rtl.png").write_bytes(b"x")
+    capability = tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001" / "rdp_cache_tiles"
+    capability.mkdir(parents=True)
+    (capability / "raw").symlink_to(tmp_path / "outside", target_is_directory=True)
+    monkeypatch.setattr(rdp_cache, "run_tool", _fake_juntei([]))
+
+    _analyze(tmp_path, tool)
+
+    assert (outside / "000-00000.rtl.png").is_file()
+
+
+@pytest.mark.skipif(not _TOOL.is_file(), reason=f"juntei {_VERSION} is not installed")
+@pytest.mark.parametrize("name", ["Cache0000.bin", "bcache.bmc"])
+def test_real_tool_warns_about_a_file_it_reads_no_cache_from(tmp_path: Path, name: str) -> None:
+    cache = (tmp_path / "artifact" / _CACHE).with_name(name)
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"not a tile cache")
+    # A name Juntei does not take is not an input.
+    cache.with_name("cache_index.bin").write_bytes(b"x")
+    context = _context(tmp_path)
+
+    store = rdp_cache.RdpCacheTilesRunner().run(context=context, tool_path=_TOOL, artifact_path=tmp_path / "artifact")
+
+    assert _rows(store) == []
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_NO_RECORDS"]
