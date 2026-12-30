@@ -325,3 +325,55 @@ def test_the_shipped_profile_takes_shortcuts_from_documents_and_onedrive_once(tm
 
     assert _tree(_out(extracted)) == {name: data for name, data in files.items() if name.startswith("Users/")}
     assert _warnings(manifest) == []
+
+
+def test_the_shipped_profile_keeps_the_service_account_hives_apart_from_user_folders(tmp_path: Path) -> None:
+    """``config/DEFAULT`` and the ``Default`` profile folder differ only in case (ADR-0300)."""
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+    target = next(target for target in profile.targets if target.artifact_type == "registry_dir")
+    hives = {
+        "Windows/System32/config/DEFAULT": b"dot-default",
+        "Windows/System32/config/systemprofile/NTUSER.DAT": b"system-account",
+        "Windows/ServiceProfiles/LocalService/NTUSER.DAT": b"local-service",
+        "Windows/ServiceProfiles/LocalService/NTUSER.DAT.LOG1": b"local-service-log",
+        "Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/UsrClass.dat": b"network-service",
+    }
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/Default/NTUSER.DAT": b"default-profile", **hives}
+
+    extracted, manifest = _run(tmp_path, target.model_dump(exclude={"artifact_type"}, exclude_defaults=True), files)
+
+    assert _tree(_out(extracted)) == {"SYSTEM": b"system-hive", "Default/NTUSER.DAT": b"default-profile", **hives}
+    assert [warning for warning in _warnings(manifest) if "ServiceProfiles" in warning or "DEFAULT" in warning] == []
+
+
+def test_a_preserved_pattern_wins_over_a_flattening_one_without_a_missing_warning(tmp_path: Path) -> None:
+    target = {"paths": ["/Windows/System32/config/*"], "optional_preserved_paths": ["/Windows/System32/config/DEFAULT"]}
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Windows/System32/config/DEFAULT": b"dot-default"}
+
+    extracted, manifest = _run(tmp_path, target, files)
+
+    assert _tree(_out(extracted)) == {"SYSTEM": b"system-hive", "Windows/System32/config/DEFAULT": b"dot-default"}
+    assert _warnings(manifest) == []
+
+    only = {"paths": ["/Windows/System32/config/DEFAULT"], "optional_preserved_paths": ["/Windows/System32/config/DEFAULT"]}
+    (tmp_path / "only").mkdir()
+    extracted, manifest = _run(tmp_path / "only", only, files)
+    assert _warnings(manifest) == []
+
+
+def test_a_preserved_stream_pattern_on_a_non_ntfs_volume_is_warned_about(tmp_path: Path) -> None:
+    target = {"paths": ["/Windows/System32/config/SYSTEM"], "optional_preserved_paths": ["/$Extend/$UsnJrnl:$J"]}
+
+    _, manifest = _run(tmp_path, target, {"Windows/System32/config/SYSTEM": b"system-hive"})
+
+    assert any("NTFS" in warning for warning in _warnings(manifest))
+
+
+def test_a_per_user_file_that_a_preserved_pattern_took_is_not_reported_missing(tmp_path: Path) -> None:
+    target = {"per_user_paths": ["/Users/{username}/NTUSER.DAT"], "optional_preserved_paths": ["/Users/alice/NTUSER.DAT"]}
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/NTUSER.DAT": b"alice"}
+
+    extracted, manifest = _run(tmp_path, target, files)
+
+    assert _tree(_out(extracted)) == {"Users/alice/NTUSER.DAT": b"alice"}
+    assert _warnings(manifest) == []

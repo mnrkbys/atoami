@@ -16,6 +16,13 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
   ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).
   Parts of a database or log that could not be read are task warnings. IIS W3C logs are checked against hand-written lines only.
+- `registry_entries` now reads the settings that decide what a host defends against and records (LSA and
+  NTLM, when the audit policy key was last written (not its content), event log sizes, crash dumps, PowerShell logging policy, code integrity, safe mode,
+  SIPs and trust providers, Security Center) from a new batch, `host-config.reb`. The default Windows
+  extraction profile also takes the hives of `.DEFAULT` and the service accounts, and WER reports,
+  `setupapi` logs, `drivers/etc` and `Default.rdp` into `file_collection`
+  ([ADR-0300](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0300-read-host-settings-service-hives-and-text-records.md)).
+  Extract a disk image again and run the analysis again to get them for an existing case.
 - The default Windows extraction profile also takes the shortcuts under each user's `Documents` and
   `OneDrive*` folders, so those of a Desktop or Documents folder moved to OneDrive are no longer missed
   ([ADR-0299](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0299-take-shortcuts-from-documents-and-onedrive.md)).

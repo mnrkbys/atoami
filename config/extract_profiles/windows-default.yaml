@@ -28,6 +28,30 @@ targets:
       - "/Windows/System32/config/SECURITY"
       - "/Windows/System32/config/SECURITY.LOG1"
       - "/Windows/System32/config/SECURITY.LOG2"
+    # The hives of .DEFAULT and the service accounts, kept at their paths on the volume so that they collide with no user
+    # folder and a row says which account it is (docs/design/15-disk-image-extraction.md「サービス用アカウントのハイブ」).
+    optional_preserved_paths:
+      - "/Windows/System32/config/DEFAULT"
+      - "/Windows/System32/config/DEFAULT.LOG1"
+      - "/Windows/System32/config/DEFAULT.LOG2"
+      - "/Windows/System32/config/systemprofile/NTUSER.DAT"
+      - "/Windows/System32/config/systemprofile/NTUSER.DAT.LOG1"
+      - "/Windows/System32/config/systemprofile/NTUSER.DAT.LOG2"
+      - "/Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/UsrClass.dat"
+      - "/Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG1"
+      - "/Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG2"
+      - "/Windows/ServiceProfiles/LocalService/NTUSER.DAT"
+      - "/Windows/ServiceProfiles/LocalService/NTUSER.DAT.LOG1"
+      - "/Windows/ServiceProfiles/LocalService/NTUSER.DAT.LOG2"
+      - "/Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/Windows/UsrClass.dat"
+      - "/Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG1"
+      - "/Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG2"
+      - "/Windows/ServiceProfiles/NetworkService/NTUSER.DAT"
+      - "/Windows/ServiceProfiles/NetworkService/NTUSER.DAT.LOG1"
+      - "/Windows/ServiceProfiles/NetworkService/NTUSER.DAT.LOG2"
+      - "/Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/UsrClass.dat"
+      - "/Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG1"
+      - "/Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG2"
     per_user_paths:
       - "/Users/{username}/NTUSER.DAT"
       - "/Users/{username}/NTUSER.DAT.LOG1"
@@ -213,6 +237,11 @@ targets:
       - "/Program Files (x86)/Microsoft Office/root/Office*/STARTUP/**"
       - "/Program Files (x86)/Microsoft Office/Office*/XLSTART/**"
       - "/Program Files (x86)/Microsoft Office/Office*/STARTUP/**"
+      # Text files an investigation reads as they are (docs/design/15-disk-image-extraction.md「読み物の資料」).
+      - "/ProgramData/Microsoft/Windows/WER/ReportQueue/*/Report.wer"
+      - "/ProgramData/Microsoft/Windows/WER/ReportArchive/*/Report.wer"
+      - "/Windows/INF/setupapi*.log"
+      - "/Windows/System32/drivers/etc/*"
     optional_per_user_paths:
       - "/Users/{username}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/**"
       - "/Users/{username}/Documents/WindowsPowerShell/*profile.ps1"
@@ -226,6 +255,10 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/AddIns/**"
       - "/Users/{username}/AppData/Roaming/Microsoft/Templates/Normal.dotm"
       - "/Users/{username}/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/WER/ReportQueue/*/Report.wer"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/WER/ReportArchive/*/Report.wer"
+      - "/Users/{username}/Documents/Default.rdp"
+      - "/Users/{username}/OneDrive*/*/Default.rdp"
 
   - artifact_type: bits_dir
     # The BITS queue with the logs that keep earlier versions of its jobs (docs/design/10-normalized-schema.md 10.15).

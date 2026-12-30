@@ -603,11 +603,12 @@ capabilities:
         recmd:
           # RECmd runs one batch per invocation, so each entry is a separate pass
           # over the same hives. wmi-persistence.reb is repository-owned
-          # (config/recmd_batches/), as is persistence.reb; DFIRBatch.reb ships with RECmd.
+          # (config/recmd_batches/), as are persistence.reb and host-config.reb; DFIRBatch.reb ships with RECmd.
           batches:
             - DFIRBatch.reb
             - wmi-persistence.reb
             - persistence.reb
+            - host-config.reb
           include_categories:
             [
               system_info,
