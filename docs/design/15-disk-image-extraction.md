@@ -283,6 +283,11 @@ targets:
       - "/Windows/System32/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
       - "/Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
       - "/Windows/ServiceProfiles/*/AppData/LocalLow/Microsoft/CryptnetUrlCache/**"
+  - artifact_type: rdp_cache_dir
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/Microsoft/Terminal Server Client/Cache/Cache????.bin"
+      - "/Users/{username}/AppData/Local/Microsoft/Terminal Server Client/Cache/bcache*.bmc"
   - artifact_type: web_log_dir
     # Default locations only, on the Windows volume. A site can log elsewhere, also on another volume:
     # applicationHost.config names the folder. Fetch it with `extract --partition <key> --path <glob>

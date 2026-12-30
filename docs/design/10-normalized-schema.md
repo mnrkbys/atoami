@@ -5643,3 +5643,24 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 - 同じログを二重に数えないよう、抽出プロファイルはWebのログを`file_collection`に入れない
 
 確かめた実物はHTTPERRだけである。IISのW3Cは自作の行でだけ確かめた。
+
+## 10.17 RDPのビットマップキャッシュ（`rdp_cache_tiles`）
+
+`parse-file rdp-cache`（Juntei）で、RDPクライアントに残った画面の断片（タイル）を読む。対象の型は`rdp_cache_dir`である（ADR-0301）。共通カラム、`source_file`・`problems`・`row_index`の扱いは10.13のとおりである。
+
+1タイルを1行とする（パターンA）。カラム: `user`・`tile_index`・`width`・`height`・`single_color`・`key`・`format`・`format_version`・`bits_per_pixel`・`compressed`・`flags`・`offset`・`sheet`・`sheet_cell`・`sheet_sha256`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
+
+**タイルは時刻も接続先も持たない。** `timestamp`・`timestamp_unix_ms`・`action`は常にnullである。`user`はキャッシュがあったプロファイルで、接続した利用者の確認ではない。タイルの順序は画面上の位置を示さない。
+
+### 画像（シート）
+
+画像はタイルごとのファイルではなく、256枚を16列に並べたPNG（1024×1024ピクセル、以下シート）にして、CapabilityのRawディレクトリに置く。
+
+- シートはキャッシュファイルごとに分け、`tile_index`の順に左上から並べる。`sheet`はRawディレクトリからの相対パス、`sheet_cell`はシート内の位置（0始まり）である。64×64に満たないタイルは左上に置き、残りは透明にする
+- 画素は変えない（拡大・縮小・並べ替え・除外をしない）。単色のタイルも残す
+- RunnerはJunteiが書き出したBMPからシートを作り、BMPとコラージュは消す。PNGは標準ライブラリ（`zlib`）で書く
+- 元の画素は、抽出したキャッシュファイルの`offset`にある
+
+### 並べ直し
+
+画面の形への並べ直しは推定であり、このCapabilityでは行わない。抽出したキャッシュファイルを外部のツールに渡して調べる。
