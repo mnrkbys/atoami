@@ -166,6 +166,9 @@ targets:
       - "/Windows/System32/config/SECURITY"
       - "/Windows/System32/config/SECURITY.LOG1"
       - "/Windows/System32/config/SECURITY.LOG2"
+    optional_preserved_paths: # config/DEFAULTとサービスのアカウントのハイブ（本節「サービス用アカウントのハイブ」）
+      - "/Windows/System32/config/DEFAULT"
+      - "/Windows/ServiceProfiles/LocalService/NTUSER.DAT" # ほかはプロファイルを正本とする
     per_user_paths:
       - "/Users/{username}/NTUSER.DAT"
       - "/Users/{username}/NTUSER.DAT.LOG1"
@@ -547,6 +550,14 @@ LOGs should have same base name as the hive. Aborting!!
 - ログが存在しない場合は通常のパスと同じく`W_EXTRACT_TARGET_MISSING`を記録して継続する。稼働中のWindowsボリュームでは`.LOG1` / `.LOG2`は常に存在するため、欠落は「ハイブのみを別途収集した入力である」ことを示す情報であり、正常系で毎回出る警告にはならない
 - `amcache_dir`もディレクトリ型であり（3.1.5節）、他の型と同じく`<artifact_type>/`ディレクトリへ materialize するため、ハイブとログは同一ディレクトリに並ぶ。ハイブの特定は`Amcache.hve`という名前で行い、「ディレクトリ内の唯一のファイル」を前提としない
 
+### サービス用アカウントのハイブ
+
+`registry_dir`は、`config/DEFAULT`（`HKU\.DEFAULT`）と、`systemprofile`・`LocalService`・`NetworkService`の`NTUSER.DAT`と`UsrClass.dat`（それぞれ`.LOG1` / `.LOG2`）も取り出す。SYSTEMやサービスのアカウントで動いたものの`Run`や設定はここにある（ADR-0300）。
+
+- ユーザー名のフォルダーには置かず、`optional_preserved_paths`でボリュームからのパスを保つ（`Windows/ServiceProfiles/LocalService/NTUSER.DAT`）。実在の利用者のフォルダー（`Default`など）と衝突せず、行の`hive_path`でアカウントが分かる。`metadata.user_map`には入らない
+- `optional_preserved_paths`は`optional_paths`と同じ照合で、出力先だけがボリュームからのパスになる。無くても警告しない
+- 解析は利用者のハイブと同じバッチとアドホックの検索が読む
+
 ### 版によって無い対象（optional_paths）
 
 コピー型のターゲットは、`paths`と並べて`optional_paths`を持てる。書き方（glob・`{dir}`・ADS）、照合、出力先、出力相対パスの安全性と衝突の判定は`paths`と同じである。違いは、見つからないときに`W_EXTRACT_TARGET_MISSING`を記録しないことだけである。
@@ -576,6 +587,19 @@ LOGs should have same base name as the hive. Aborting!!
 - 大きさと件数の上限は設けず、範囲を上の場所に限る。SYSVOLはポリシーの`Scripts`と`domain/scripts`（NETLOGON）だけで、ポリシーの他の設定は取り出さない。`domain/scripts`に配布物が置かれたDCでは、その分だけ抽出に時間と容量がかかる
 - `SYSVOL`の下の`sysvol`はジャンクションなので指定しない。既定の場所（`/Windows/SYSVOL`）から移したSYSVOLは取り出さない
 - 値の解析と悪性の判定はしない。マクロの解析は別に扱う
+
+### 読み物の資料
+
+定型の解析を持たないテキストのうち、調査で読むものを`file_collection`に取り出す（ADR-0300）。置き方は「永続化に使われるファイル」と同じで、無くても警告しない。
+
+| 場所 | 取り出すもの |
+| ---- | ------------ |
+| `ProgramData`と各ユーザーのWER（`ReportQueue`・`ReportArchive`） | `Report.wer`だけ。ダンプは取り出さない |
+| `Windows/INF` | `setupapi*.log`。記録の時刻は端末の現地時刻である |
+| `System32/drivers/etc` | 直下の全ファイル（`hosts`など） |
+| 各ユーザーのドキュメント（OneDriveへ移されたものを含む） | `Default.rdp` |
+
+`Report.wer`と`Default.rdp`はUTF-16LEである（`Report.wer`はBOMが無い）。どちらも`read_evidence_file`はテキストと判定する。
 
 ### 木の複製（per_user_trees）
 

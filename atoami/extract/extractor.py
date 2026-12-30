@@ -453,6 +453,11 @@ def _plan_target(
         artifact.files.extend(planned)
         _extend_new(warnings, rejected)
 
+    for pattern in target.optional_preserved_paths:
+        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=True), seen, flatten=False, preserve=True)
+        artifact.files.extend(planned)
+        _extend_new(warnings, rejected)
+
     planned_user, user_warnings = _plan_user_paths(image, volume_ref, target, seen)
     artifact.files.extend(planned_user)
     _extend_new(warnings, user_warnings)
