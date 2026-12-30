@@ -260,6 +260,26 @@ targets:
       - "/Users/{username}/Documents/Default.rdp"
       - "/Users/{username}/OneDrive*/*/Default.rdp"
 
+  - artifact_type: office_macro_dir
+    # The Office files that run at startup, also taken into file_collection above; office_vba_modules reads this copy
+    # (docs/design/15-disk-image-extraction.md「永続化に使われるファイル」).
+    preserve_paths: true
+    optional_paths:
+      - "/Program Files/Microsoft Office/root/Office*/XLSTART/**"
+      - "/Program Files/Microsoft Office/root/Office*/STARTUP/**"
+      - "/Program Files/Microsoft Office/Office*/XLSTART/**"
+      - "/Program Files/Microsoft Office/Office*/STARTUP/**"
+      - "/Program Files (x86)/Microsoft Office/root/Office*/XLSTART/**"
+      - "/Program Files (x86)/Microsoft Office/root/Office*/STARTUP/**"
+      - "/Program Files (x86)/Microsoft Office/Office*/XLSTART/**"
+      - "/Program Files (x86)/Microsoft Office/Office*/STARTUP/**"
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Roaming/Microsoft/Word/STARTUP/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Excel/XLSTART/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/AddIns/**"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Templates/Normal.dotm"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM"
+
   - artifact_type: bits_dir
     # The BITS queue with the logs that keep earlier versions of its jobs (docs/design/10-normalized-schema.md 10.15).
     optional_paths:

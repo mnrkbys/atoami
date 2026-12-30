@@ -22,6 +22,7 @@ class ArtifactType(StrEnum):
     RECYCLE_BIN_DIR = "recycle_bin_dir"  # ごみ箱の$I・INFO2（3.1.6節）
     ONEDRIVE_DIR = "onedrive_dir"  # OneDriveのsettingsとlogs（3.1.16節）
     BITS_DIR = "bits_dir"  # BITSのキューとESEのログ（3.1.17節）
+    OFFICE_MACRO_DIR = "office_macro_dir"  # Officeの起動時のファイル（3.1.18節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
@@ -396,6 +397,7 @@ class Capability(StrEnum):
     ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
+    OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.17節）
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ

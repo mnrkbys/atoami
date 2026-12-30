@@ -93,6 +93,8 @@ class ArtifactType(StrEnum):
     ONEDRIVE_DIR = "onedrive_dir"
     # The BITS queue and its ESE logs (docs/design/10-normalized-schema.md 10.15), read in-house (ADR-0297).
     BITS_DIR = "bits_dir"
+    # The Office files that run at startup (docs/design/10-normalized-schema.md 10.17), read with oletools (ADR-0302).
+    OFFICE_MACRO_DIR = "office_macro_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
@@ -211,6 +213,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("ONEDRIVE_DELETIONS", "onedrive_deletions"),
         ("ONEDRIVE_LOGS", "onedrive_logs"),
         ("BITS_JOBS", "bits_jobs"),
+        ("OFFICE_VBA_MODULES", "office_vba_modules"),
         ("SEARCH_INDEX_ITEMS", "search_index_items"),
         ("ACTIVITY_TIMELINE", "activity_timeline"),
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),

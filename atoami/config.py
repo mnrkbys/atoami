@@ -151,6 +151,15 @@ class MftecmdOptions(BaseModel):
     dos_names: bool = False
 
 
+class OfficeVbaOptions(BaseModel):
+    """``office_vba`` block: the bounds on the child process that reads one Office file (design ch.10.17)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_memory_mb: int = Field(default=1024, ge=256)
+    timeout_seconds: int = Field(default=60, ge=1)
+
+
 class RunnerConfig(BaseModel):
     """Runner mapping entry defined in config.yaml capabilities."""
 
@@ -171,6 +180,7 @@ class RunnerConfig(BaseModel):
     memprocfs: MemProcFSOptions | None = None
     recmd: RecmdOptions | None = None
     mftecmd: MftecmdOptions | None = None
+    office_vba: OfficeVbaOptions | None = None
 
     @field_validator("class_name")
     @classmethod
