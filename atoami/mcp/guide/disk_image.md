@@ -33,4 +33,6 @@
 - `mft_entries`の`has_ads`は、解析した`$MFT`の時点の状態である。後で消えた代替データストリーム（`Zone.Identifier`等）の手掛かりが、`usn_journal`の`StreamChange`・`NamedData*`に残ることがある。これらはそのファイルの名前付きストリームに変化があったことを示すだけで、どのストリームか、削除かは分からない。ジャーナルの古い記録は消える
 - 抽出しなかったもの、取り出せなかったものは、調べられなかった範囲として報告に書く
 - BITSのジョブは`bits_jobs`で読む。`record_origin`が`recovered`の行はファイルの残った領域やログから読んだ過去の版で、今の状態ではない。起動するプログラムは`notify_program`・`notify_arguments`にある
-- Officeの起動時のファイル（`STARTUP`・`XLSTART`・`AddIns`・`Normal.dotm`・`VbaProject.OTM`）のVBAのソースは`office_vba_modules`で読む。判定は無いので、ソースを読んで確かめる。全文は`max_value_chars`を上げて読む。0行はマクロが無いことを示さず、p-codeだけのマクロは出ないことがある
+- Officeの起動時のファイル（`STARTUP`・`XLSTART`・`AddIns`・`Normal.dotm`・`VbaProject.OTM`）のVBAソースは、`office_macro_dir`の`office_vba_modules`で1モジュール1行ずつ読む。マクロがあるだけでは不審とは言えない。ソースを読んで動作を確かめる
+  - `get_case_status`で失敗と警告を確かめる。警告が無くても0行はマクロが無いことを示さない。OOXMLではp-codeだけのマクロを検出できず、Excel 4.0マクロ（XLM）は解析の対象外である
+  - 長い`code`は先頭だけが返る。`code_chars`（全文の文字数）と`_truncated`を見て、`max_value_chars`を上げる。上限を超える場合は`query_records`で対象のホストと資料を指定し、`where`で`source_file`と`row_index`（`fields`に加えて取得）を指定して対象のモジュールに絞る。`count_only=true`で1件と確かめ、`page.next_cursor`を得る。`count_only`を外し、この先頭カーソルを`cursor`に渡して`limit=1`で本文を読む。同じ行の続きは、そのページを読むのに使った`cursor`と他の引数を保ち、`value_offset`だけを読んだ文字数分進める。異なる世代の断片はつながない

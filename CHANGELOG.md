@@ -92,6 +92,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- The investigation guide explains how to match RDP cache tiles to connection logs, read long VBA modules
+  in chunks, and interpret empty macro results.
 - `lnk_dir` keeps each shortcut at its path on the volume (`Users/<user>/...`) instead of
   `<user>/<name>`, so `source_file` in `lnk_access` changes
   ([ADR-0290](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0290-keep-shortcuts-at-their-volume-paths.md)).
