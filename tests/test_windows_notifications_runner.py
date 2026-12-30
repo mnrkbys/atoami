@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import shutil
 import sqlite3
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from atoami.core.failure import is_retryable
 from atoami.runners.base import RunContext
 from atoami.runners.notifications import wpn
 from atoami.vocabulary import ArtifactType
@@ -79,7 +81,8 @@ def test_a_row_holds_the_stored_values_and_the_text_elements(tmp_path: Path) -> 
     assert sorted(entry.name for entry in path.parent.iterdir()) == ["wpndatabase.db"]
 
 
-def test_the_rows_are_those_of_the_database_with_its_wal(tmp_path: Path) -> None:
+@pytest.mark.parametrize("main", ["wpndatabase.db", "WPNDATABASE.DB"])
+def test_the_rows_are_those_of_the_database_with_its_wal(tmp_path: Path, main: str) -> None:
     live = tmp_path / "live" / "wpndatabase.db"
     _database(live, [b"<toast><text>old</text></toast>"])
     connection = sqlite3.connect(live)
@@ -89,8 +92,8 @@ def test_the_rows_are_those_of_the_database_with_its_wal(tmp_path: Path) -> None
     connection.commit()
     artifact = tmp_path / "artifact" / "alice"
     artifact.mkdir(parents=True)
-    for name in ("wpndatabase.db", "wpndatabase.db-wal"):
-        shutil.copyfile(live.with_name(name), artifact / name)
+    shutil.copyfile(live, artifact / main)
+    shutil.copyfile(live.with_name("wpndatabase.db-wal"), artifact / "wpndatabase.db-wal")
     connection.close()
 
     rows, _ = _run(tmp_path)
@@ -162,4 +165,33 @@ def test_a_task_that_reads_no_database_fails(tmp_path: Path) -> None:
     sqlite3.connect(path).execute("CREATE TABLE other(a)").connection.close()
 
     with pytest.raises(RuntimeError, match=wpn.E_INVALID):
+        _run(tmp_path)
+    assert not is_retryable(wpn.E_INVALID)
+
+
+def test_a_database_whose_first_row_cannot_be_read_counts_as_unread(tmp_path: Path) -> None:
+    path = tmp_path / "artifact" / "alice" / "wpndatabase.db"
+    _database(path, [_TOAST])
+    connection = sqlite3.connect(path)
+    (page_size,) = connection.execute("PRAGMA page_size").fetchone()
+    (root,) = connection.execute("SELECT rootpage FROM sqlite_master WHERE name = 'Notification'").fetchone()
+    connection.close()
+    with path.open("r+b") as handle:
+        handle.seek((root - 1) * page_size)
+        handle.write(b"\xff" * page_size)
+
+    with pytest.raises(RuntimeError, match=wpn.E_INVALID):
+        _run(tmp_path)
+
+
+@pytest.mark.parametrize("code", [errno.EIO, errno.ENOSPC])
+def test_a_failed_copy_is_not_a_database_that_cannot_be_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    _database(tmp_path / "artifact" / "alice" / "wpndatabase.db", [_TOAST])
+
+    def fail(*_: object) -> None:
+        raise OSError(code, "copy failed")
+
+    monkeypatch.setattr(wpn.shutil, "copyfile", fail)
+
+    with pytest.raises(OSError, match="copy failed"):
         _run(tmp_path)

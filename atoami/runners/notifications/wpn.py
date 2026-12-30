@@ -9,15 +9,18 @@ stored as they are, and a payload is untrusted XML.
 from __future__ import annotations
 
 import base64
+import itertools
 import json
 import shutil
 import sqlite3
 import tempfile
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from xml.parsers import expat
 
+from atoami.core.failure import is_disk_full
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
 from atoami.runners.disk.ntfs_logfile.events import filetime_to_iso, filetime_to_unix_ms
@@ -132,10 +135,19 @@ def _open_copy(path: Path, artifact_path: Path, scratch: Path, notes: Notes) -> 
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
         copy = Path(directory) / "database"
         shutil.copyfile(path, copy)
+        siblings = sorted(path.parent.iterdir())
         for suffix in _SIDECARS:
-            sidecar = path.with_name(path.name + suffix)
-            if not sidecar.exists() and not sidecar.is_symlink():
+            wanted = path.name + suffix
+            found = [sibling for sibling in siblings if sibling.name.lower() == wanted.lower()]
+            if not found:
                 continue
+            exact = [sibling for sibling in found if sibling.name == wanted]
+            if len(found) > 1:
+                reason = f"several files differ only in case from the {suffix} name; " + ("the exact one was read" if exact else "none was read")
+                notes.add(W_UNREADABLE, reason, relative(path, artifact_path))
+                if not exact:
+                    continue
+            sidecar = (exact or found)[0]
             if is_artifact_file(sidecar, artifact_path):
                 shutil.copyfile(sidecar, Path(directory) / f"database{suffix}")
             else:
@@ -195,6 +207,14 @@ def _integer(value: object, name: str, mismatched: dict[str, object]) -> int | N
     return None
 
 
+@dataclass(slots=True)
+class _Outcome:
+    """What came of the databases of one task."""
+
+    opened: int = 0
+    io_error: OSError | None = None
+
+
 class WindowsNotificationsRunner(BaseRunner):
     """Reads the ``Notification`` table of each ``wpndatabase.db`` of a ``windows_notification_dir``."""
 
@@ -209,7 +229,7 @@ class WindowsNotificationsRunner(BaseRunner):
         def all_rows() -> Iterator[dict[str, object]]:
             files = artifact_files(artifact_path, lambda name: name == DATABASE_NAME)
             scratch = context.output_dir / context.capability / "_tmp"
-            opened = 0
+            outcome = _Outcome()
             for path in files:
                 raise_if_canceled(f"reading {path.name}")
                 source_file = relative(path, artifact_path)
@@ -222,25 +242,41 @@ class WindowsNotificationsRunner(BaseRunner):
                     "user": parts[0] if len(parts) > 1 else None,
                     "source_file": source_file,
                 }
-                try:
-                    with _open_copy(path, artifact_path, scratch, notes) as connection:
-                        columns = _columns(connection, "Notification")
-                        if any(name not in columns for name in _REQUIRED):
-                            notes.add(W_UNREADABLE, "it has no Notification table with the columns that are read", source_file)
-                            continue
-                        handlers = _handlers(connection)
-                        opened += 1
-                        for record in _notifications(connection, columns):
-                            yield {**common, **self._row(record, handlers, source_file, notes)}
-                except (OSError, sqlite3.Error) as error:
-                    notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
+                for row in self._database_rows(path, artifact_path, scratch, notes, outcome):
+                    yield {**common, **row}
             shutil.rmtree(scratch, ignore_errors=True)
             notes.flush(context, self.source_name)
-            if files and not opened:
+            if files and not outcome.opened:
+                if outcome.io_error is not None:
+                    raise outcome.io_error  # it may pass on a re-run, unlike a database that cannot be parsed
                 msg = f"{E_INVALID}: none of the {len(files)} notification databases could be read; first: {relative(files[0], artifact_path)}"
                 raise RuntimeError(msg)
 
         return self._merge_and_export(context=context, incoming=all_rows())
+
+    def _database_rows(self, path: Path, artifact_path: Path, scratch: Path, notes: Notes, outcome: _Outcome) -> Iterator[dict[str, object]]:
+        """The rows of one database, with ``outcome`` told whether it was read."""
+        source_file = relative(path, artifact_path)
+        try:
+            with _open_copy(path, artifact_path, scratch, notes) as connection:
+                columns = _columns(connection, "Notification")
+                if any(name not in columns for name in _REQUIRED):
+                    notes.add(W_UNREADABLE, "it has no Notification table with the columns that are read", source_file)
+                    return
+                handlers = _handlers(connection)
+                records = _notifications(connection, columns)
+                # A database counts as read once its first row, or its empty end, has come out of it.
+                first = next(records, None)
+                outcome.opened += 1
+                if first is not None:
+                    for record in itertools.chain((first,), records):
+                        yield self._row(record, handlers, source_file, notes)
+        except (OSError, sqlite3.Error) as error:
+            if is_disk_full(error):
+                raise
+            if isinstance(error, OSError):
+                outcome.io_error = error
+            notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
 
     @staticmethod
     def _row(record: dict[str, Any], handlers: dict[object, dict[str, Any]], source_file: str, notes: Notes) -> dict[str, object]:
