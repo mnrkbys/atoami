@@ -363,3 +363,13 @@ def test_a_preserved_stream_pattern_on_a_non_ntfs_volume_is_warned_about(tmp_pat
     _, manifest = _run(tmp_path, target, {"Windows/System32/config/SYSTEM": b"system-hive"})
 
     assert any("NTFS" in warning for warning in _warnings(manifest))
+
+
+def test_a_per_user_file_that_a_preserved_pattern_took_is_not_reported_missing(tmp_path: Path) -> None:
+    target = {"per_user_paths": ["/Users/{username}/NTUSER.DAT"], "optional_preserved_paths": ["/Users/alice/NTUSER.DAT"]}
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/NTUSER.DAT": b"alice"}
+
+    extracted, manifest = _run(tmp_path, target, files)
+
+    assert _tree(_out(extracted)) == {"Users/alice/NTUSER.DAT": b"alice"}
+    assert _warnings(manifest) == []

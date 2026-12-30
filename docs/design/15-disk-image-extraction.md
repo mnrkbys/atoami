@@ -555,7 +555,7 @@ LOGs should have same base name as the hive. Aborting!!
 `registry_dir`は、`config/DEFAULT`（`HKU\.DEFAULT`）と、`systemprofile`・`LocalService`・`NetworkService`の`NTUSER.DAT`と`UsrClass.dat`（それぞれ`.LOG1` / `.LOG2`）も取り出す。SYSTEMやサービスのアカウントで動いたものの`Run`や設定はここにある（ADR-0300）。
 
 - ユーザー名のフォルダーには置かず、`optional_preserved_paths`でボリュームからのパスを保つ（`Windows/ServiceProfiles/LocalService/NTUSER.DAT`）。実在の利用者のフォルダー（`Default`など）と衝突せず、行の`hive_path`でアカウントが分かる。`metadata.user_map`には入らない
-- `optional_preserved_paths`は`optional_paths`と同じ照合と検査（ADSの指定を含む）で、出力先だけがボリュームからのパスになる。無くても警告しない。同じファイルに`paths`・`optional_paths`の指定も当たる場合は、こちらを先に適用して1回だけ取り出す
+- `optional_preserved_paths`は`optional_paths`と同じ照合と検査（ADSの指定を含む）で、出力先だけがボリュームからのパスになる。無くても警告しない。同じファイルに`paths`・`optional_paths`の指定も当たる場合は、こちらを先に適用して1回だけ取り出す。`per_user_paths`が当たるファイルでも同じで、ボリュームからのパスに置き、`metadata.user_map`には入れない。取り出し済みのファイルに当たったパターンは、`W_EXTRACT_TARGET_MISSING`を記録しない。利用者ごとのファイルは`per_user_paths`に書く
 - 解析は利用者のハイブと同じバッチとアドホックの検索が読む
 
 ### 版によって無い対象（optional_paths）

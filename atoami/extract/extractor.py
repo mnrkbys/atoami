@@ -545,9 +545,12 @@ def _plan_user_paths(image: ImageSource, volume_ref: VolumeRef, target: ExtractT
         matched = False
         for username, entry_pattern, home in _expand_user_patterns(image, volume_ref, pattern):
             for entry in image.iter_files(volume_ref, _files_below(entry_pattern, preserve=target.preserve_paths)):
-                if entry.is_dir or entry.path in seen:
+                if entry.is_dir:
                     continue
+                # A file an earlier pattern took is not missing.
                 matched = True
+                if entry.path in seen:
+                    continue
                 if _is_empty_short_name_file(image, volume_ref, entry):
                     _extend_new(warnings, [f"{W_EMPTY_SHORT_NAME}: {volume_ref.partition_key} {entry.path}"])
                     continue
