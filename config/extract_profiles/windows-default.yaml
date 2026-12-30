@@ -266,6 +266,15 @@ targets:
       - "/Users/{username}/Documents/Default.rdp"
       - "/Users/{username}/OneDrive*/*/Default.rdp"
 
+  - artifact_type: windows_notification_dir
+    # The notification database of each user with its sidecars (docs/design/10-normalized-schema.md 10.20).
+    # The image cache beside it (wpnidm) is not taken.
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-wal"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
+
   - artifact_type: office_macro_dir
     # The Office files that run at startup, also taken into file_collection above; office_vba_modules reads this copy
     # (docs/design/15-disk-image-extraction.md「永続化に使われるファイル」).

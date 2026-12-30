@@ -300,6 +300,14 @@ targets:
       - "/Windows/System32/LogFiles/W3SVC*/*.log.gz"
       - "/Windows/System32/LogFiles/HTTPERR/*.log"
       - "/Windows/System32/LogFiles/HTTPERR/*.log.gz"
+  - artifact_type: windows_notification_dir
+    # 利用者ごとの通知のデータベースとサイドカー（10.20節）。画像のキャッシュ（wpnidm）は取らない
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-wal"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
+
   - artifact_type: onedrive_dir
     per_user_trees:
       - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"

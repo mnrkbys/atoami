@@ -408,6 +408,14 @@ Case ManagerとSchedulerは、派生アーティファクトと直接登録さ�
 - 対象のファイルが無ければ0件で`completed`とする。ログだけがあってデータベースの無い利用者は珍しくない。対象があるのに1つも読めなければ`E_PARSE_ONEDRIVE_INVALID`とする
 - 鍵と対応表の中身は、行・警告・ログに書き出さない
 
+### Windowsの通知の読み取り（windows_notifications）
+
+10.20節。外部のツールは起動しない。
+
+- `windows_notification_dir`の下を再帰的に走査し、`wpndatabase.db`を読む。アーティファクトの外を指すリンクは読まない
+- SQLiteはブラウザ系と同じく作業用のコピー（`-wal`・`-journal`を含む）を読み、証拠のファイルは開かない
+- 通知の本文は、行のほかの場所（警告・ログ）に書き出さない
+
 ### AmcacheParserのデータベースと古い形式
 
 AmcacheParser 2026.10は、ハイブと同じディレクトリの`Inventory*.db`（Windows 11 26H1以降。3.1.5節）とほかの`*.db`も読み、ハイブの記録とは別のCSVに書く。`--csvf acp_output.csv`のときの名前は次のとおりである。

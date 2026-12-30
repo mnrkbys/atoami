@@ -828,6 +828,14 @@ capabilities:
         os: [windows]
         enabled: true
 
+  windows_notifications:
+    artifact_types: [windows_notification_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0304).
+      - class: atoami.runners.notifications.wpn.WindowsNotificationsRunner
+        os: [windows]
+        enabled: true
+
   office_vba_modules:
     artifact_types: [office_macro_dir]
     runners:
