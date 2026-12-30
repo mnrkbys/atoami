@@ -1260,6 +1260,28 @@ _HAND_DECLARED = (
         summarizable_fields=("code_file", "function", "log_type", "account", "key_state", "source_file"),
     ),
     CapabilitySpec(
+        name="office_vba_modules",
+        flat=FlatSchema(
+            # One row per module. The file records no time for its macros, so there is no time axis and action is null.
+            columns={
+                "_partition": "TEXT",
+                "source_file": "TEXT",
+                "container_member": "TEXT",
+                "project_root": "TEXT",
+                "module_stream": "TEXT",
+                "module_name": "TEXT",
+                "module_type": "TEXT",
+                "code": "TEXT",
+                "code_chars": "INTEGER",
+                "row_index": "INTEGER",
+            },
+            unique_key=("_host_id", "_artifact_id", "_source", "source_file", "row_index"),
+            json_columns=frozenset({"_partition"}),
+        ),
+        default_fields=("source_file", "container_member", "module_name", "module_type", "code_chars", "code"),
+        summarizable_fields=("source_file", "module_name", "module_type"),
+    ),
+    CapabilitySpec(
         name="recycle_bin_entries",
         flat=FlatSchema(
             # One row per deletion, action DELETE at the time the item was moved to the Recycle Bin.

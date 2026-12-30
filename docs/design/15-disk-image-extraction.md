@@ -634,6 +634,7 @@ LOGs should have same base name as the hive. Aborting!!
 - 大きさと件数の上限は設けず、範囲を上の場所に限る。SYSVOLはポリシーの`Scripts`と`domain/scripts`（NETLOGON）だけで、ポリシーの他の設定は取り出さない。`domain/scripts`に配布物が置かれたDCでは、その分だけ抽出に時間と容量がかかる
 - `SYSVOL`の下の`sysvol`はジャンクションなので指定しない。既定の場所（`/Windows/SYSVOL`）から移したSYSVOLは取り出さない
 - 値の解析と悪性の判定はしない。マクロの解析は別に扱う
+- 表の「Office」のファイルは、`office_macro_dir`にも同じ相対パスで取り出す（10.18節）。`lnk_dir`と同じ二重の配置で、`user_map`も同じように作る。このディレクトリが無いケースは、ディスクイメージの取り出しをやり直す。任意の文書は`extract --path <glob> --as-artifact-type office_macro_dir`か`add-artifact`で指定する
 
 ### 読み物の資料
 

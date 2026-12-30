@@ -828,6 +828,17 @@ capabilities:
         os: [windows]
         enabled: true
 
+  office_vba_modules:
+    artifact_types: [office_macro_dir]
+    runners:
+      # Reads each file with oletools in a child process (ADR-0302).
+      - class: atoami.runners.office.vba.OfficeVbaRunner
+        os: [windows]
+        enabled: true
+        office_vba:
+          max_memory_mb: 1024
+          timeout_seconds: 60
+
   recycle_bin_entries:
     artifact_types: [recycle_bin_dir]
     runners:

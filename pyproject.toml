@@ -46,6 +46,7 @@ dependencies = [
     "libfwps-python",
     "packaging>=26.4",
     "pycryptodome>=3.23",
+    "oletools>=0.60.2,<0.61",
 ]
 
 [dependency-groups]
@@ -176,6 +177,11 @@ ignore_missing_imports = true
 # Volatility 3 lives in its own environment (setup-tools), not in the project's.
 [[tool.mypy.overrides]]
 module = ["volatility3.*"]
+ignore_missing_imports = true
+
+# oletools and what it brings for reading Office files ship no types.
+[[tool.mypy.overrides]]
+module = ["oletools.*", "olefile", "msoffcrypto"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

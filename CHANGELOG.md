@@ -15,6 +15,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 - RDP bitmap caches: `rdp_cache_tiles` reads each user's `Cache????.bin` and `bcache*.bmc` with Juntei, one row
   per screen tile from the new artifact type `rdp_cache_dir`, and keeps the tiles as PNG sheets in both
   horizontal orders. The new MCP tool `read_rdp_cache_sheet` returns a sheet as an image.
+- `office_vba_modules` stores the VBA source of the Office files that run at startup (Word `STARTUP` and `Normal.dotm`, Excel
+  `XLSTART`, `AddIns`, Outlook `VbaProject.OTM`), one row per module, read with oletools
+  ([ADR-0302](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0302-read-office-vba-source-with-oletools.md)). No verdict is
+  given. No rows does not mean no macros: a macro that exists only as p-code is not found in OOXML files. Extract the disk image
+  of an existing case again to get the new `office_macro_dir`. New dependencies include `pcodedmp` (GPLv3).
 - Juntei also reads the Windows Search index (`search_index_items`), the Windows Timeline (`activity_timeline`), the CryptoAPI
   URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
   ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).
