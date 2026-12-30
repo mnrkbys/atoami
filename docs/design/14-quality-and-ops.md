@@ -3837,3 +3837,5 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | OFV-001 | OLEのプロジェクト（cp932の本文）、名前を変えたZIPのメンバー、VBAの無いZIP、Officeでない文字列 | モジュールごとに1行で、`code`は元の全文。ZIPの行は`container_member`を持つ。VBAの無いファイルと文字列は行も警告も出ない |
 | OFV-002 | `PROJECT`に挙げたモジュールが欠けたもの、壊れたZIP、拡張子だけがOfficeの文字列、`.xll`       | 順に`W_OFFICE_PARTIALLY_READ`・`W_OFFICE_UNREADABLE`・`W_OFFICE_NOT_OFFICE_FILE`、`.xll`は何も出さない。警告に解析するサーバのパスが入らない |
 | OFV-003 | 対象のファイルが無い／対象がすべて読めない                                                 | 前者は0行で`completed`、後者は`E_TOOL_EXEC_FAILED`                                                               |
+| OFV-004 | 同じ名前のメンバーを持つZIP／暗号化と判定した文書                                          | 行を出さず、前者は`W_OFFICE_UNREADABLE`、後者は`W_OFFICE_ENCRYPTED`                                              |
+| OFV-005 | 子プロセスの出力が書けない／入力が単一のファイル                                           | 順にタスクの失敗（`ENOSPC`は`E_DISK_FULL`）、`E_INPUT_NOT_FOUND`                                                 |

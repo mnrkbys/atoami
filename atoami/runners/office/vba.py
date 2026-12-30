@@ -18,7 +18,8 @@ from atoami.config import OfficeVbaOptions
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
 from atoami.runners.common import source_warning
-from atoami.runners.tool_exec import require_input_path, run_tool_piped
+from atoami.runners.office.child import EXIT_OUTPUT
+from atoami.runners.tool_exec import require_input_dir, run_tool_piped
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
@@ -36,6 +37,8 @@ W_NOT_OFFICE = "W_OFFICE_NOT_OFFICE_FILE"
 
 #: The most files one task names in warnings; the rest are only counted.
 MAX_NAMED_FILES = 50
+#: The most files the error of a task that read none names.
+MAX_FILES_IN_ERROR = 5
 
 _OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _ZIP = b"PK\x03\x04"
@@ -54,6 +57,12 @@ class _Warnings:
             self.named.append((code, reason, source_file))
         else:
             self.omitted += 1
+
+    def summary(self) -> str:
+        """For the error of a failed task, whose warnings are not recorded."""
+        named = "; ".join(f"{code} {reason}: {source_file}" for code, reason, source_file in self.named[:MAX_FILES_IN_ERROR])
+        rest = len(self.named) - min(len(self.named), MAX_FILES_IN_ERROR) + self.omitted
+        return f"{named}; and {rest} more" if rest else named
 
     def flush(self, context: RunContext, source: str) -> None:
         for code, reason, source_file in self.named:
@@ -87,7 +96,7 @@ class OfficeVbaRunner(BaseRunner):
 
     def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
         del tool_path  # olevba is a library
-        require_input_path(artifact_path, "office_macro_dir")
+        require_input_dir(artifact_path, "office_macro_dir")
         root = artifact_path.resolve()
         warnings = _Warnings()
         files: list[tuple[Path, str]] = []
@@ -106,7 +115,7 @@ class OfficeVbaRunner(BaseRunner):
                 yield from self._file_rows(context, path, source_file, warnings, read)
             warnings.flush(context, self.source_name)
             if files and not read:
-                msg = f"{E_TOOL}: none of the {len(files)} Office files in {artifact_path} could be read; first: {files[0][1]}"
+                msg = f"{E_TOOL}: none of the {len(files)} Office files could be read: {warnings.summary()}"
                 raise RuntimeError(msg)
 
         return self._merge_and_export(context=context, incoming=rows())
@@ -133,6 +142,9 @@ class OfficeVbaRunner(BaseRunner):
                     raise
                 warnings.add(W_UNREADABLE, "the time limit was reached", source_file)
                 return
+            if run.returncode == EXIT_OUTPUT:
+                # With the errno of the child, a full disk is reported as E_DISK_FULL.
+                raise OSError(int(run.stderr.split()[-1]), "the output of the Office reader could not be stored")
             try:
                 report = json.loads(report_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -140,9 +152,9 @@ class OfficeVbaRunner(BaseRunner):
                 return
             if report["encrypted"]:
                 warnings.add(W_ENCRYPTED, "the document is encrypted", source_file)
+                return
             if run.returncode != 0:
-                if not report["encrypted"]:
-                    warnings.add(W_UNREADABLE, report.get("error", f"exit code {run.returncode}"), source_file)
+                warnings.add(W_UNREADABLE, report.get("error", f"exit code {run.returncode}"), source_file)
                 return
             read.append(source_file)
             if report["problems"]:

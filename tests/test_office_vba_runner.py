@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import sqlite3
 import struct
@@ -14,7 +15,9 @@ import pytest
 
 from atoami.config import OfficeVbaOptions, RunnerConfig
 from atoami.runners.base import RunContext
+from atoami.runners.office import child, vba
 from atoami.runners.office.vba import OfficeVbaRunner
+from atoami.runners.tool_exec import PipedToolRun
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
@@ -259,5 +262,66 @@ def test_no_eligible_file_gives_no_rows(tmp_path: Path) -> None:
 
 
 def test_the_task_fails_when_no_eligible_file_can_be_read(tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
+    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED.*W_OFFICE_UNREADABLE.*broken.docm") as raised:
         _run(tmp_path, {"broken.docm": _zip({"a": b"x"})[:20]})
+
+    assert str(tmp_path) not in str(raised.value)
+
+
+def test_a_zip_with_repeated_member_names_is_not_read(tmp_path: Path) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("a.bin", b"x")
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            archive.writestr("a.bin", _project())
+
+    rows, warnings = _run(tmp_path, {"good.OTM": _project(), "twice.xlam": out.getvalue()})
+
+    assert {r["source_file"] for r in rows} == {"good.OTM"}
+    assert len(warnings) == 1
+    assert "same name" in warnings[0]
+
+
+def test_an_encrypted_document_gives_no_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "a.OTM"
+    source.write_bytes(_project())
+    monkeypatch.setattr(child, "_is_encrypted", lambda _data: True)
+    output = io.StringIO()
+
+    assert child.read_file(source, "a.OTM", output) == {"encrypted": True, "problems": []}
+    assert output.getvalue() == ""
+
+
+def test_an_output_that_cannot_be_stored_is_not_a_fault_of_the_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    full = PipedToolRun(returncode=child.EXIT_OUTPUT, stderr=f"{errno.ENOSPC}\n".encode(), stopped_early=False)
+    monkeypatch.setattr(vba, "run_tool_piped", lambda *_args, **_kwargs: full)
+
+    with pytest.raises(OSError, match="could not be stored") as raised:
+        _run(tmp_path, {"a.OTM": _project()})
+
+    assert raised.value.errno == errno.ENOSPC
+
+
+def test_the_reader_reports_an_output_it_cannot_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = tmp_path / "a.OTM"
+    source.write_bytes(_project())
+
+    status = child.main([str(source), "a.OTM", str(tmp_path / "absent" / "m.jsonl"), str(tmp_path / "r.json")])
+
+    assert status == child.EXIT_OUTPUT
+    assert capsys.readouterr().err == f"{errno.ENOENT}\n"
+
+
+def test_a_single_file_is_not_an_artifact_directory(tmp_path: Path) -> None:
+    source = tmp_path / "a.OTM"
+    source.write_bytes(_project())
+    context = RunContext(
+        host_id="h1",
+        artifact_id="a1",
+        artifact_type=ArtifactType.OFFICE_MACRO_DIR,
+        capability="office_vba_modules",
+        output_dir=tmp_path / "out",
+    )
+
+    with pytest.raises(FileNotFoundError, match="E_INPUT_NOT_FOUND"):
+        OfficeVbaRunner().run(context=context, tool_path=tmp_path, artifact_path=source)

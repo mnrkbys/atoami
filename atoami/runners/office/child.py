@@ -3,7 +3,8 @@
 """Reads the VBA source of one Office file with olevba, in a process of its own.
 
 ``python -m atoami.runners.office.child <input> <name> <modules.jsonl> <report.json>``: one JSON line per module goes to the
-third argument as it is read, and what could not be read to the fourth. ``name`` stands for the input in every message, so
+third argument as it is read, and what could not be read to the fourth. If either cannot be written, the errno goes to
+standard error and the exit code is ``EXIT_OUTPUT``. ``name`` stands for the input in every message, so
 that no path of the analysis host is recorded. The parent bounds the memory and the time of this process.
 
 Only ``extract_macros`` of a parser with p-code disabled is called: ``detect_macros`` would also read Excel 4.0 macros and
@@ -25,8 +26,24 @@ import olefile
 from oletools import olevba
 
 _MESSAGE_CHARS = 300
+_MAX_PROBLEMS = 20
+#: The exit code that says the output could not be stored, which is not a fault of the input.
+EXIT_OUTPUT = 3
 #: What olevba names the modules it makes up itself; none of them is source.
 _SYNTHETIC = frozenset({"xlm_macro", "VBA P-code"})
+
+
+class _OutputError(Exception):
+    """The output could not be written."""
+
+    def __init__(self, cause: OSError) -> None:
+        super().__init__(cause.errno)
+        self.errno = cause.errno or 0
+
+
+def _note(problems: list[str], message: str) -> None:
+    if len(problems) < _MAX_PROBLEMS:
+        problems.append(message)
 
 
 class _Errors(logging.Handler):
@@ -37,7 +54,7 @@ class _Errors(logging.Handler):
         self.messages: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.messages.append(_first_line(record.getMessage()))
+        _note(self.messages, _first_line(record.getMessage()))
 
 
 def _first_line(text: str) -> str:
@@ -102,21 +119,39 @@ def _read(sub: Any, member: str, output: IO[str], problems: list[str]) -> None: 
             "module_type": extension,
             "code": code,
         }
-        output.write(json.dumps(row) + "\n")
+        line = json.dumps(row) + "\n"
+        try:
+            output.write(line)
+        except OSError as exc:
+            raise _OutputError(exc) from exc
     for project in projects:
         try:
             missing = _listed_modules(sub, project) - found[project[0]]
         except Exception as exc:  # noqa: BLE001 -- olevba raises what the broken stream leads it to
-            problems.append(f"a VBA project could not be checked: {type(exc).__name__}")
+            _note(problems, f"a VBA project could not be checked: {type(exc).__name__}")
             continue
         if missing:
-            problems.append(f"{len(missing)} modules of a VBA project were not extracted")
+            _note(problems, f"{len(missing)} modules of a VBA project were not extracted")
+
+
+def _refuse_repeated_names(data: bytes) -> None:
+    """olevba opens a ZIP member by its name, so members of one name cannot be told apart."""
+    if not data.startswith(b"PK\x03\x04"):
+        return
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        names = archive.namelist()
+    if len(names) != len(set(names)):
+        msg = "the ZIP has members with the same name"
+        raise ValueError(msg)
 
 
 def read_file(source: Path, name: str, output: IO[str]) -> dict[str, Any]:
     """Write the modules of ``source`` to ``output`` and return what was not read."""
     data = source.read_bytes()
     report: dict[str, Any] = {"encrypted": _is_encrypted(data), "problems": []}
+    if report["encrypted"]:
+        return report
+    _refuse_repeated_names(data)
     errors = _Errors()
     log = logging.getLogger("olevba")
     log.addHandler(errors)
@@ -125,34 +160,43 @@ def read_file(source: Path, name: str, output: IO[str]) -> dict[str, Any]:
     try:
         parser = olevba.VBA_Parser(name, data=data, disable_pcode=True)
         problems: list[str] = report["problems"]
-        problems.extend("a ZIP member was not opened" for _ in _unopened_members(data, parser))
+        for _ in _unopened_members(data, parser):
+            _note(problems, "a ZIP member was not opened")
         if parser.type == olevba.TYPE_OLE:
             _read(parser, "", output, problems)
         else:
             for number, sub in enumerate(parser.ole_subfiles):
                 member = str(number) if parser.type == olevba.TYPE_PPT else sub.filename
                 _read(sub, member, output, problems)
-        problems.extend(errors.messages)
+        for message in errors.messages:
+            _note(problems, message)
     finally:
         log.removeHandler(errors)
     return report
 
 
-def main(argv: list[str]) -> int:
-    source, name, modules, report_path = Path(argv[0]), argv[1], Path(argv[2]), Path(argv[3])
+def _write_outputs(source: Path, name: str, modules: Path, report_path: Path) -> int:
     with modules.open("w", encoding="utf-8") as output:
         try:
             report = read_file(source, name, output)
             status = 0
-        except MemoryError:
+        except (MemoryError, _OutputError):
             raise
         except Exception as exc:  # noqa: BLE001 -- the failure of one file is reported, not raised
             message = _first_line(str(exc)).replace(str(source), name)
-            report = {"encrypted": _is_encrypted(source.read_bytes()), "problems": [], "error": f"{type(exc).__name__}: {message}"}
+            report = {"encrypted": False, "problems": [], "error": f"{type(exc).__name__}: {message}"}
             status = 1
-    report["problems"] = report["problems"][:20]
     report_path.write_text(json.dumps(report), encoding="utf-8")
     return status
+
+
+def main(argv: list[str]) -> int:
+    source, name, modules, report_path = Path(argv[0]), argv[1], Path(argv[2]), Path(argv[3])
+    try:
+        return _write_outputs(source, name, modules, report_path)
+    except (OSError, _OutputError) as exc:  # reading the input is inside the per-file handler
+        sys.stderr.write(f"{exc.errno or 0}\n")
+        return EXIT_OUTPUT
 
 
 if __name__ == "__main__":
