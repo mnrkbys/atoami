@@ -306,6 +306,7 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-wal"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
+      - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
 
   - artifact_type: onedrive_dir
     per_user_trees:

@@ -5773,7 +5773,7 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 - **時刻:** `ArrivalTime`・`ExpiryTime`・`BootId`はFILETIME（1601年からの100ナノ秒、UTC）として読む。`timestamp`・`timestamp_unix_ms`は`ArrivalTime`である。値が無い・0の列はnullにする。整数でない値と、日時にできない値はnullにし、元の値を`details.mismatched_columns`に残す。`BootId`が起動の時刻であることはPlasoの扱いによる
 - ハンドラーの2つの時刻の文字列は変換しない。タイムゾーンは確かめていない
-- **本文:** `texts`はXMLを解析して作る。`text`要素の中の文字列（子要素の中を含む）を、空のものも含めて順に並べる。属性の文字列（`header`の`title`、ボタンの`content`、起動の引数等）は`texts`に入れず、`payload`で読む
+- **本文:** `texts`はXMLを解析して作る。`text`要素の中の文字列（子要素の中を含む）を、空のものも含めて順に並べる。`text`要素の中に`text`要素がある本文は、解析できないものとする（子要素の文字列を深さの分だけ繰り返して出力が膨らむため）。属性の文字列（`header`の`title`、ボタンの`content`、起動の引数等）は`texts`に入れず、`payload`で読む
 - **XMLは信頼しない入力である。** 標準ライブラリの`expat`で読み、`DOCTYPE`があれば解析をやめる（実体の定義も外部の参照も扱わない）。解析できない本文は`texts`をnullにし、`W_WPN_PAYLOAD_NOT_PARSED`にする。空の本文は`texts`をnullにし、警告しない
 - **大きさ:** `Payload`が1 MiBを超える行は、`payload`・`texts`をnullにし、`payload_size`だけを残して`W_WPN_PAYLOAD_NOT_PARSED`にする（試料の最大は約4 KB）。行は残す
 - UTF-8として読めないバイトは置き換え文字にし、元のバイト列を`details.payload_base64`に残す
@@ -5782,4 +5782,4 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 **通知の本文には個人の情報が入りうる。** 消えた通知（期限、利用者の操作、上限の超過）は表に残らず、復元しない。通知の無いアプリの登録、`WNSPushChannel`・`HandlerSettings`等のほかの表は読まない。Windows 8の`appdatabase.xml`・`appdb.dat`は対象外である。
 
-確かめた実物は、Windows 10と11の公開の試料（各8件、`-wal`なし）である。`badge`の通知と、`-wal`にだけある行は実物で確かめていない。
+確かめた実物は、Windows 10と11の公開の試料（各8件、`-wal`なし）と、Windows 10の公開の演習イメージ（4利用者）である。演習イメージの1利用者では、`-wal`を適用すると8件が14件になり、本体だけにある行のうち6件は消えていた。`badge`の通知は実物で確かめていない。

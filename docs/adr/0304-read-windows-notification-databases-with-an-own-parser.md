@@ -11,8 +11,8 @@ Windows keeps delivered toast, tile and badge notifications in each user's `wpnd
 ## Decision
 
 - Add the artifact type `windows_notification_dir` and the capability `windows_notifications`: one row per `Notification` row, joined with its handler.
-- Read the database in process with `sqlite3`, from a working copy with its `-wal` and `-journal`, as the browser runners do.
-- Keep the payload as stored and add the strings of its `text` elements. Parse the XML with `expat`, refuse any `DOCTYPE`, and do not parse payloads over 1 MiB.
+- Read the database in process with `sqlite3`, from a working copy with its `-wal` and `-journal` (both extracted beside it), as the browser runners do.
+- Keep the payload as stored and add the strings of its `text` elements. Parse the XML with `expat`, refuse any `DOCTYPE`, and do not parse payloads over 1 MiB or with a `text` element inside another.
 - Judge nothing about the content.
 
 ## Alternatives Considered
@@ -25,7 +25,7 @@ Windows keeps delivered toast, tile and badge notifications in each user's `wpnd
 
 - Existing cases need the disk image extracted again.
 - Notification text can hold personal information. No real payload goes into the repository or its tests.
-- Checked against public Windows 10 and 11 samples without a `-wal` file. Badge notifications and rows that exist only in a `-wal` are not checked against real data.
+- Checked against public Windows 10 and 11 samples without a `-wal` file and a public Windows 10 exercise image, where one user's `-wal` changes 8 rows into 14 and removes 6 of the 8. Badge notifications are not checked against real data.
 
 ## Revisit When
 

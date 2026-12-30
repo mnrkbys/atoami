@@ -365,7 +365,7 @@ Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`Vba
 
 ### 3.1.19 `windows_notification_dir`（Windowsの通知のデータベース）
 
-利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`である。
+利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`・`-journal`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`である。
 
 ## 3.2 Capability
 
