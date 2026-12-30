@@ -87,21 +87,23 @@ class RdpCacheTextRunner(_RdpCacheRunner):
             return None
         data = [] if context.tessdata_path is None else ["--tessdata-dir", str(context.tessdata_path)]
         version = run_tool([str(path), "--version"], tool_name="tesseract", timeout_seconds=IMAGE_TIMEOUT_SECONDS).stdout.split()
-        listed = run_tool(
-            [str(path), "--list-langs", *data], tool_name="tesseract", timeout_seconds=IMAGE_TIMEOUT_SECONDS, accepted_exit_codes=(0, 1)
-        )
+        # Without data Tesseract still ends with 0 and lists none; any other ending is a failure that keeps the earlier rows.
+        listed = run_tool([str(path), "--list-langs", *data], tool_name="tesseract", timeout_seconds=IMAGE_TIMEOUT_SECONDS)
         lines = [line.strip() for line in (listed.stdout + listed.stderr).splitlines()]
+        header = next((match for line in lines if (match := _LANGUAGES_HEADER.match(line))), None)
+        if header is None:
+            msg = "E_TOOL_OUTPUT_INVALID: tesseract --list-langs wrote no list of languages"
+            raise RuntimeError(msg)
         languages = [language for language in LANGUAGES if language in lines]
         if missing := [language for language in LANGUAGES if language not in languages]:
             reason = f"no language data for {', '.join(missing)}" + ("" if languages else "; OCR was not run")
             context.warnings.append(self._warning(W_OCR_LANGUAGE_MISSING, context, reason=reason, count=len(missing)))
         if not languages:
             return None
-        header = next((match for line in lines if (match := _LANGUAGES_HEADER.match(line))), None)
-        directory = context.tessdata_path or (None if header is None else Path(header["directory"]))
+        directory = context.tessdata_path or Path(header["directory"])
         digests = {}
         for language in languages:
-            if directory is not None and (file := directory / f"{language}.traineddata").is_file():
+            if (file := directory / f"{language}.traineddata").is_file():
                 with file.open("rb") as handle:
                     digests[language] = hashlib.file_digest(handle, "sha256").hexdigest()
         return _Engine(path, data, version[1] if len(version) > 1 else None, "+".join(languages), digests)
@@ -153,7 +155,12 @@ class RdpCacheTextRunner(_RdpCacheRunner):
             timeout_seconds=IMAGE_TIMEOUT_SECONDS,
             env={**os.environ, "OMP_THREAD_LIMIT": "1"},
         )
-        return _words(output.read_text(encoding="utf-8", errors="replace"))
+        try:
+            tsv = output.read_bytes().decode("utf-8")
+        except UnicodeDecodeError as exc:
+            msg = f"E_TOOL_OUTPUT_INVALID: tesseract's TSV is not UTF-8: {exc}"
+            raise RuntimeError(msg) from exc
+        return _words(tsv)
 
 
 class _Engine:
@@ -172,21 +179,28 @@ def _find_on_path() -> Path | None:
 
 
 def _words(tsv: str) -> list[list[dict[str, Any]]]:
-    rows = [line.split("\t") for line in tsv.split("\n") if line]
+    rows = [line.removesuffix("\r").split("\t") for line in tsv.split("\n") if line]
     if not rows or rows[0][0] != "level" or len(rows[0]) != _TSV_COLUMNS:
         msg = "E_TOOL_OUTPUT_INVALID: tesseract wrote no TSV"
         raise RuntimeError(msg)
     lines: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for row in rows[1:]:
+        if len(row) != _TSV_COLUMNS:
+            msg = f"E_TOOL_OUTPUT_INVALID: tesseract wrote a TSV line of {len(row)} columns"
+            raise RuntimeError(msg)
         # Level 5 is a word.
-        if len(row) != _TSV_COLUMNS or row[0] != "5" or not (text := row[11].strip()):
+        if row[0] != "5" or not (text := row[11].strip()):
             continue
         try:
-            left, top, width, height = (int(value) // _SCALE for value in row[6:10])
+            left, top, width, height = (int(value) for value in row[6:10])
             confidence = round(float(row[10]), 1)
         except ValueError as exc:
             msg = f"E_TOOL_OUTPUT_INVALID: tesseract wrote a word with a box or a confidence that is no number: {exc}"
             raise RuntimeError(msg) from exc
+        # In sheet pixels, outwards: the box still covers every pixel the word touches.
+        right, bottom = -(-(left + width) // _SCALE), -(-(top + height) // _SCALE)
+        left, top = left // _SCALE, top // _SCALE
+        width, height = right - left, bottom - top
         word = {"text": text, "confidence": confidence, "left": left, "top": top, "width": width, "height": height}
         lines.setdefault(tuple(row[1:5]), []).append(word)
     return list(lines.values())

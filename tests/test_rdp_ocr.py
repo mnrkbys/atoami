@@ -72,6 +72,14 @@ def test_each_recognised_line_of_both_orders_is_a_row(tmp_path: Path, tool: Path
     row = rows[0]
     assert (row["text"], row["text_compact"], row["confidence_mean"], row["confidence_min"]) == ("管 理", "管理", 60.2, 30.0)
     assert (row["left"], row["top"], row["width"], row["height"]) == (10, 20, 55, 12)
+    assert rdp_ocr._words(f"{_HEADER}\n5\t1\t1\t1\t1\t1\t127\t127\t2\t2\t50\tx\r\n")[0][0] == {  # noqa: SLF001
+        "text": "x",
+        "confidence": 50.0,
+        "left": 63,
+        "top": 63,
+        "width": 2,
+        "height": 2,
+    }
     assert (row["source_file"], row["sheet_index"], row["engine_version"], row["language"]) == (_CACHE, 0, "5.5.0", "eng+jpn")
     details = json.loads(row["details"])
     assert details["inferred"] is True
@@ -110,6 +118,35 @@ def test_missing_language_data_is_warned_about(tmp_path: Path, tool: Path, langu
 
     assert len(rows) == rows_expected
     assert [warning.split(":")[0] for warning in context.warnings] == ["W_OCR_LANGUAGE_MISSING"]
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        # The list of languages fails.
+        "echo boom >&2; exit 1",
+        "echo boom",
+        # A word line cut short, and a TSV that is not UTF-8.
+        "printf '%s\\n5\\t1\\t1\\n' \"$HEADER\"",
+        "printf '%s\\n\\377\\n' \"$HEADER\"",
+    ],
+)
+def test_a_failing_tesseract_fails_and_keeps_the_earlier_rows(tmp_path: Path, tool: Path, script: str) -> None:
+    tesseract = _tesseract(tmp_path)
+    rows, _ = _run(tmp_path, tool, tesseract)
+    good = tesseract.read_text(encoding="utf-8")
+    listing = script.endswith(("exit 1", "echo boom"))
+    broken = (
+        good.replace("--list-langs) ", f"--list-langs) {script} ;;\nunused) ")
+        if listing
+        else good.replace("*) head", f"*) HEADER='{_HEADER}'; {script}; exit 0; head")
+    )
+    tesseract.write_text(broken, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="E_TOOL_"):
+        _run(tmp_path, tool, tesseract)
+
+    assert _rows(tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001" / "rdp_cache_text" / "normalized.sqlite") == rows
 
 
 def test_tesseract_is_looked_for_in_absolute_path_entries_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
