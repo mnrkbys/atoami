@@ -314,8 +314,8 @@ def _plain_parts(item: str) -> tuple[str, ...] | None:
 
 def _lexical_target(capability_dir: Path, item: str) -> tuple[Path, tuple[str, ...]] | str:
     """The path ``item`` names under this capability's ``raw/`` and its names below it, or why it names nothing deletable."""
-    if capability_dir.is_symlink():
-        return "the capability directory is a symbolic link"
+    if is_link(capability_dir):
+        return "the capability directory is a symbolic link or junction"
     if not item.startswith(f"{_RAW}/"):
         return "outside raw/"
     parts = _plain_parts(item)
@@ -336,7 +336,7 @@ def _deletion_target(capability_dir: Path, item: str) -> tuple[Path | None, str 
         return None, lexical
     path, names = lexical
     if (linked := _first_link(capability_dir / _RAW, names)) is not None:
-        return None, "a symbolic link" if linked == path else "reached through a symbolic link"
+        return None, "a symbolic link or junction" if linked == path else "reached through a symbolic link or junction"
     if not path.exists():
         return None, "does not exist"
     if not path.is_file():
