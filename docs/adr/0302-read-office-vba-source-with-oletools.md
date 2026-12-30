@@ -37,5 +37,5 @@ The default profile takes the Office files that run at startup into `file_collec
 
 ## References
 
-- `docs/design/10-normalized-schema.md` 10.17
+- `docs/design/10-normalized-schema.md` 10.18
 - ADR-0296

@@ -93,7 +93,7 @@ class ArtifactType(StrEnum):
     ONEDRIVE_DIR = "onedrive_dir"
     # The BITS queue and its ESE logs (docs/design/10-normalized-schema.md 10.15), read in-house (ADR-0297).
     BITS_DIR = "bits_dir"
-    # The Office files that run at startup (docs/design/10-normalized-schema.md 10.17), read with oletools (ADR-0302).
+    # The Office files that run at startup (docs/design/10-normalized-schema.md 10.18), read with oletools (ADR-0302).
     OFFICE_MACRO_DIR = "office_macro_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
@@ -103,6 +103,8 @@ class ArtifactType(StrEnum):
     ACTIVITY_TIMELINE_DIR = "activity_timeline_dir"
     CRYPTNET_URL_CACHE_DIR = "cryptnet_url_cache_dir"
     WEB_LOG_DIR = "web_log_dir"
+    # The bitmap caches of the RDP client, kept at their volume-relative paths (docs/design/10 §10.17, ADR-0301).
+    RDP_CACHE_DIR = "rdp_cache_dir"
     # SRUDB.dat with its transaction logs (docs/design/03 §3.1.8), read in-house (ADR-0071).
     SRUM_DIR = "srum_dir"
     # The Sum directory of Windows Server (UAL): year databases, SystemIdentity.mdb and their logs (docs/design/03 §3.1.9).
@@ -218,6 +220,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("ACTIVITY_TIMELINE", "activity_timeline"),
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),
         ("WEB_ACCESS_LOGS", "web_access_logs"),
+        ("RDP_CACHE_TILES", "rdp_cache_tiles"),
         ("FILE_TIMELINE", "file_timeline"),
         ("MFT_ENTRIES", "mft_entries"),
         ("USN_JOURNAL", "usn_journal"),

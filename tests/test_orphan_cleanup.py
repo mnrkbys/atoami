@@ -354,7 +354,7 @@ class TestRaw:
         assert report["raw_deleted"] == ["raw/output.json"]
         assert {item["path"]: item["reason"] for item in report["raw_not_deleted"]} == {
             "raw/subdir": "not a regular file",
-            "raw/link.json": "a symbolic link",
+            "raw/link.json": "a symbolic link or junction",
             "raw/missing.json": "does not exist",
             "../../../outside.txt": "outside raw/",
             "normalized.sqlite": "outside raw/",
@@ -383,7 +383,28 @@ class TestRawRoot:
 
         assert (outside / "evidence.txt").read_text(encoding="utf-8") == "keep me"
         (event,) = events_of(case_dir)
-        assert event["details"]["sources"][RETIRED]["raw_not_deleted"] == [{"path": "raw/evidence.txt", "reason": "reached through a symbolic link"}]
+        assert event["details"]["sources"][RETIRED]["raw_not_deleted"] == [
+            {"path": "raw/evidence.txt", "reason": "reached through a symbolic link or junction"}
+        ]
+
+    @pytest.mark.parametrize(
+        ("junction", "reason"),
+        [("", "the capability directory is a symbolic link or junction"), ("raw", "reached through a symbolic link or junction")],
+    )
+    def test_nothing_is_deleted_through_a_junction(self, tmp_path, monkeypatch, junction, reason):
+        case_dir, _ = self.build(tmp_path, ["raw/evidence.txt"])
+        raw = capability_dir(case_dir) / "raw"
+        raw.mkdir()
+        (raw / "evidence.txt").write_text("keep me", encoding="utf-8")
+        # A junction cannot be made here: the directory only reports itself as one.
+        linked = capability_dir(case_dir) / junction
+        monkeypatch.setattr(Path, "is_junction", lambda path: path == linked)
+
+        run_cleanup(case_dir, mapping(CAPABILITY, "ntfs_metadata_dir", runner(EVENTS)))
+
+        assert (raw / "evidence.txt").read_text(encoding="utf-8") == "keep me"
+        (event,) = events_of(case_dir)
+        assert event["details"]["sources"][RETIRED]["raw_not_deleted"] == [{"path": "raw/evidence.txt", "reason": reason}]
 
     def test_a_path_that_climbs_back_out_of_a_link_deletes_nothing_it_did_not_check(self, tmp_path):
         """``raw/jump/../victim.txt`` is checked as written: the link is traversed first, so it names the outside file."""
@@ -678,3 +699,21 @@ class TestOptions:
 
         assert rc == 1
         assert "E_INPUT_INVALID: --keep-orphan-sources requires a reason" in capsys.readouterr().err
+
+
+def test_the_published_sheets_of_a_retired_rdp_cache_runner_are_swept_by_name(tmp_path):
+    case_dir = build_case(tmp_path, artifacts=(("rdp-001", "rdp_cache_dir"),))
+    capability = case_dir / "H1" / "rdp-001" / "rdp_cache_tiles"
+    juntei = capability / "raw" / "juntei"
+    generation = juntei / "sheets-20261230T000000Z-1-0123abcd"
+    generation.mkdir(parents=True)
+    (generation / "000-00000.rtl.png").write_bytes(b"x")
+    (generation / "000-00000.ltr.png").write_bytes(b"x")
+    (juntei / "other.txt").write_bytes(b"x")
+    report = orphan_cleanup._SourceReport()
+
+    orphan_cleanup.remove_published_sheets(capability, keep=set(), report=report)
+
+    assert not generation.exists()
+    assert (juntei / "other.txt").is_file()
+    assert len(report.raw_deleted) == 2

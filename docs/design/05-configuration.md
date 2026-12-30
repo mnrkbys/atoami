@@ -506,6 +506,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  rdp_cache_tiles:
+    artifact_types: [rdp_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner
+        os: [windows]
+        enabled: true
+
   cryptnet_url_cache:
     artifact_types: [cryptnet_url_cache_dir]
     runners:
@@ -707,7 +714,7 @@ Runnerは`--json` / `--csv`にディレクトリのみを渡し、出力を接�
 
 ### `office_vba`設定ブロック
 
-`capabilities.office_vba_modules.runners[].office_vba`に置き、Officeのファイル1つを読む子プロセスの上限を指定する（10.17節）。
+`capabilities.office_vba_modules.runners[].office_vba`に置き、Officeのファイル1つを読む子プロセスの上限を指定する（10.18節）。
 
 | キー              | 既定 | 下限 | 意味                 |
 | ----------------- | ---- | ---- | -------------------- |
@@ -1206,6 +1213,7 @@ capability_tags:
   search_index_items: [file_access, user_activity]
   activity_timeline: [execution, user_activity]
   cryptnet_url_cache: [network]
+  rdp_cache_tiles: [user_activity]
   web_access_logs: [network]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]

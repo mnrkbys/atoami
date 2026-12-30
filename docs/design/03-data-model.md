@@ -31,6 +31,7 @@ class ArtifactType(StrEnum):
     ACTIVITY_TIMELINE_DIR = "activity_timeline_dir"  # ActivitiesCache.db
     CRYPTNET_URL_CACHE_DIR = "cryptnet_url_cache_dir"
     WEB_LOG_DIR = "web_log_dir"  # IIS・HTTPERRのログ
+    RDP_CACHE_DIR = "rdp_cache_dir"  # RDPクライアントのビットマップキャッシュ
     SRUM_DIR = "srum_dir"  # SRUDB.dat とそのトランザクションログ（3.1.8節）
     UAL_DIR = "ual_dir"  # UAL の Sum ディレクトリ（3.1.9節）
     FILE_COLLECTION = "file_collection"  # Runnerを持たない任意ファイル群（参照専用。6章・docs/mcp/06-evidence-access.md）
@@ -342,6 +343,8 @@ Juntei（ADR-0294）が読むファイルの型である。いずれもディレ
 | `cryptnet_url_cache_dir` | `CryptnetUrlCache`の`MetaData`と`Content`                                             |
 | `web_log_dir`            | IISのログ（W3C、HTTPERR）。ローテーションで`.gz`にしたものを含む                       |
 
+`rdp_cache_dir`もJunteiが読む型である（ADR-0301）。同じくボリュームのルートからの相対パスを保って置く。中身は各利用者の`Terminal Server Client/Cache`の`Cache????.bin`と`bcache*.bmc`である。
+
 ### 3.1.16 `onedrive_dir`（OneDriveの同期の記録と動作ログ）
 
 各利用者の`AppData/Local/Microsoft/OneDrive`の`settings`と`logs`を、利用者のホームからの相対パスを保って置いた型である（10.14節、ADR-0295）。ディレクトリを指す。OneDriveのフォルダー1つを指してもよい。
@@ -357,7 +360,7 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 
 ### 3.1.18 `office_macro_dir`（Officeの起動時のファイル）
 
-Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.17節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
+Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
 
 ## 3.2 Capability
 
@@ -397,11 +400,12 @@ class Capability(StrEnum):
     ONEDRIVE_DELETIONS = "onedrive_deletions"  # SafeDelete.dbの削除の記録
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
-    OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.17節）
+    OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.18節）
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
     WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
+    RDP_CACHE_TILES = "rdp_cache_tiles"  # RDPのビットマップキャッシュのタイル
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

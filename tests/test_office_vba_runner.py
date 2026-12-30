@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""The VBA module runner (docs/design/10-normalized-schema.md 10.17). Every input is written here and runs nothing."""
+"""The VBA module runner (docs/design/10-normalized-schema.md 10.18). Every input is written here and runs nothing."""
 
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ standard error and the exit code is ``EXIT_OUTPUT``. ``name`` stands for the inp
 that no path of the analysis host is recorded. The parent bounds the memory and the time of this process.
 
 Only ``extract_macros`` of a parser with p-code disabled is called: ``detect_macros`` would also read Excel 4.0 macros and
-add them as a module of their own (docs/design/10-normalized-schema.md 10.17).
+add them as a module of their own (docs/design/10-normalized-schema.md 10.18).
 """
 
 from __future__ import annotations

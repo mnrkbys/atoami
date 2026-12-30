@@ -152,7 +152,7 @@ class MftecmdOptions(BaseModel):
 
 
 class OfficeVbaOptions(BaseModel):
-    """``office_vba`` block: the bounds on the child process that reads one Office file (design ch.10.17)."""
+    """``office_vba`` block: the bounds on the child process that reads one Office file (design ch.10.18)."""
 
     model_config = ConfigDict(extra="forbid")
 

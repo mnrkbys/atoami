@@ -125,6 +125,8 @@ RUNNER_DISPATCH_TABLE: dict[str, RunnerDispatchSpec] = {
         RunnerDispatchSpec("atoami.runners.juntei.juntei.ActivityTimelineRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.CryptnetUrlCacheRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.WebAccessLogsRunner", "juntei", ("raw/juntei",)),
+        # Its sheets are published like the string tables of pstrings: it names them itself and nothing is cleared before it runs.
+        RunnerDispatchSpec("atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner", "juntei"),
         RunnerDispatchSpec("atoami.runners.onedrive.sync.OneDriveItemsRunner", None),
         RunnerDispatchSpec("atoami.runners.onedrive.sync.OneDriveDeletionsRunner", None),
         RunnerDispatchSpec("atoami.runners.onedrive.logs.OneDriveLogsRunner", None),

@@ -70,13 +70,13 @@ def served(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
 
 
 def _catalog_tools() -> list[str]:
-    section = CATALOG.split("## ツール一覧")[1].split("計29ツール")[0]
+    section = CATALOG.split("## ツール一覧")[1].split("計30ツール")[0]
     return re.findall(r"^\| `([a-z_]+)` ", section, re.MULTILINE)
 
 
 def test_the_tools_the_server_lists_are_exactly_the_catalogs_twenty_nine() -> None:
     """MCPT-001, now that every tool exists."""
-    assert len(_catalog_tools()) == 29
+    assert len(_catalog_tools()) == 30
     assert [spec.name for spec in TOOLS] == _catalog_tools() == list(TOOL_ORDER)
 
 

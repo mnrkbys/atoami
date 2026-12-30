@@ -36,6 +36,10 @@ _JSON_EXPORT = "normalized.json"
 #: The runner whose published raw files are swept by name, and where it publishes them under ``raw/``.
 PSTRINGS_RUNNER = "atoami.runners.strings.pstrings.PstringsRunner"
 _PSTRINGS_RAW_DIR = "pstrings"
+#: The same for the tile sheets: ``raw/juntei/sheets-<mark>/`` (docs/design/10-normalized-schema.md 10.17).
+RDP_CACHE_RUNNER = "atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner"
+_PUBLISHED_SHEET = re.compile(r"[0-9]{3,}-[0-9]{5,}\.(rtl|ltr)\.png")
+_SHEET_DIR = re.compile(r"sheets-[0-9]{8}T[0-9]{6}Z-[0-9]+-[0-9a-f]{8}")
 
 #: ``<NN>-<file name>.<UTC time>-<pid>-<random>.tsv``, the form ``PstringsRunner`` publishes a TSV under.
 _PUBLISHED_TSV = re.compile(r"[0-9]{2}-.+\.[0-9]{8}T[0-9]{6}Z-[0-9]+-[0-9a-f]{8}(\.owners)?\.tsv", re.DOTALL)
@@ -155,6 +159,8 @@ def _clear(store: _Store, reports: dict[str, _SourceReport]) -> None:
             _delete_raw_outputs(store.capability_dir, entry.get("raw_output_paths"), reports[str(entry["runner"])])
     if PSTRINGS_RUNNER in reports:
         _sweep_published_tsvs(store.capability_dir, reports[PSTRINGS_RUNNER])
+    if RDP_CACHE_RUNNER in reports:
+        remove_published_sheets(store.capability_dir, keep=set(), report=reports[RDP_CACHE_RUNNER])
     if store.meta is not None:
         _rewrite_meta(store.capability_dir, store.meta, orphans, store.path)
 
@@ -264,6 +270,32 @@ def _sweep_published_tsvs(capability_dir: Path, report: _SourceReport) -> None:
         report.raw_deleted.append(item)
 
 
+def remove_published_sheets(capability_dir: Path, *, keep: set[str], report: _SourceReport | None = None) -> None:
+    """Delete the sheets ``RdpCacheTilesRunner`` published, but those of the ``keep`` directories, and the directories left empty.
+
+    Only files and directories with the published names, reached through no link, are touched.
+    """
+    report = _SourceReport() if report is None else report
+    directory = capability_dir / _RAW / "juntei"
+    if is_link(capability_dir) or _first_link(capability_dir / _RAW, ("juntei",)) is not None or not directory.is_dir():
+        return
+    for generation in sorted(directory.iterdir()):
+        if generation.name in keep or _SHEET_DIR.fullmatch(generation.name) is None or is_link(generation) or not generation.is_dir():
+            continue
+        for entry in sorted(generation.iterdir()):
+            if _PUBLISHED_SHEET.fullmatch(entry.name) is None:
+                continue
+            item = f"{_RAW}/juntei/{generation.name}/{entry.name}"
+            path, reason = _deletion_target(capability_dir, item)
+            if path is None:
+                report.raw_kept.append({"path": item, "reason": str(reason)})
+                continue
+            path.unlink()
+            report.raw_deleted.append(item)
+        if not any(generation.iterdir()):
+            generation.rmdir()
+
+
 def _plain_parts(item: str) -> tuple[str, ...] | None:
     """The names of a recorded relative path, or None unless every one is a plain name.
 
@@ -282,8 +314,8 @@ def _plain_parts(item: str) -> tuple[str, ...] | None:
 
 def _lexical_target(capability_dir: Path, item: str) -> tuple[Path, tuple[str, ...]] | str:
     """The path ``item`` names under this capability's ``raw/`` and its names below it, or why it names nothing deletable."""
-    if capability_dir.is_symlink():
-        return "the capability directory is a symbolic link"
+    if is_link(capability_dir):
+        return "the capability directory is a symbolic link or junction"
     if not item.startswith(f"{_RAW}/"):
         return "outside raw/"
     parts = _plain_parts(item)
@@ -304,7 +336,7 @@ def _deletion_target(capability_dir: Path, item: str) -> tuple[Path | None, str 
         return None, lexical
     path, names = lexical
     if (linked := _first_link(capability_dir / _RAW, names)) is not None:
-        return None, "a symbolic link" if linked == path else "reached through a symbolic link"
+        return None, "a symbolic link or junction" if linked == path else "reached through a symbolic link or junction"
     if not path.exists():
         return None, "does not exist"
     if not path.is_file():
@@ -313,15 +345,20 @@ def _deletion_target(capability_dir: Path, item: str) -> tuple[Path | None, str 
 
 
 def _first_link(raw: Path, names: tuple[str, ...]) -> Path | None:
-    """The first of ``raw/`` and the names below it that is a symbolic link."""
+    """The first of ``raw/`` and the names below it that is a symbolic link or a junction."""
     here = raw
-    if here.is_symlink():
+    if is_link(here):
         return here
     for name in names:
         here /= name
-        if here.is_symlink():
+        if is_link(here):
             return here
     return None
+
+
+def is_link(path: Path) -> bool:
+    """Whether ``path`` leads elsewhere: a symbolic link, or a Windows junction."""
+    return path.is_symlink() or path.is_junction()
 
 
 def _rewrite_meta(capability_dir: Path, meta: dict[str, object], orphans: list[str], store: Path) -> None:

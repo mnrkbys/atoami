@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
-"""The VBA module runner over an ``office_macro_dir`` (docs/design/10-normalized-schema.md 10.17, ADR-0302).
+"""The VBA module runner over an ``office_macro_dir`` (docs/design/10-normalized-schema.md 10.18, ADR-0302).
 
 Each file is read by a child process (:mod:`atoami.runners.office.child`) with its own memory and time limits. Rows of a file
 are stored only when its child ended well, one line at a time.

@@ -49,6 +49,7 @@ from atoami.mcp.operation_status import GET_OPERATION_STATUS_TOOL
 from atoami.mcp.operations import OPERATION_TOOLS
 from atoami.mcp.query_by_intent import QUERY_BY_INTENT_TOOL
 from atoami.mcp.query_records import QUERY_RECORDS_TOOL
+from atoami.mcp.rdp_sheet import READ_RDP_CACHE_SHEET_TOOL, RdpCacheSheetResult
 from atoami.mcp.response_size import text_of
 from atoami.mcp.search_strings import SEARCH_STRINGS_TOOL
 from atoami.mcp.store_owners import LIST_COMPRESSED_STORE_OWNERS_TOOL
@@ -87,6 +88,7 @@ TOOLS: tuple[ToolSpec, ...] = in_catalog_order(
         *OPERATION_TOOLS,
         LIST_EVIDENCE_FILES_TOOL,
         READ_EVIDENCE_FILE_TOOL,
+        READ_RDP_CACHE_SHEET_TOOL,
         QUERY_REGISTRY_ADHOC_TOOL,
         START_MEMORY_PLUGIN_TOOL,
         LIST_ADHOC_JOBS_TOOL,
@@ -116,8 +118,12 @@ def _result(body: BaseModel) -> types.CallToolResult:
     (docs/mcp/07-tool-catalog.md「結果の表現」).
     """
     structured = body.model_dump(mode="json")
+    content: list[types.ContentBlock] = [types.TextContent(type="text", text=text_of(structured))]
+    if isinstance(body, RdpCacheSheetResult):
+        data, mime_type = body.image()
+        content.append(types.ImageContent(type="image", data=data, mime_type=mime_type))
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=text_of(structured))],
+        content=content,
         structured_content=structured,
         is_error=False,
     )
