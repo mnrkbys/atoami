@@ -5648,7 +5648,7 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 
 `parse-file rdp-cache`（Juntei）で、RDPクライアントに残った画面の断片（タイル）を読む。対象の型は`rdp_cache_dir`である（ADR-0301）。共通カラム、`source_file`・`problems`・`row_index`の扱いは10.13のとおりである。
 
-1タイルを1行とする（パターンA）。カラム: `user`・`tile_index`・`width`・`height`・`single_color`・`key`・`format`・`format_version`・`bits_per_pixel`・`compressed`・`flags`・`offset`・`sheet`・`sheet_cell`・`sheet_sha256`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
+1タイルを1行とする（パターンA）。カラム: `user`・`tile_index`・`width`・`height`・`single_color`・`key`・`format`・`format_version`・`bits_per_pixel`・`compressed`・`flags`・`offset`・`sheet`・`sheet_cell`・`sheet_rtl_sha256`・`sheet_ltr_sha256`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
 
 **タイルは時刻も接続先も持たない。** `timestamp`・`timestamp_unix_ms`・`action`は常にnullである。`user`はキャッシュがあったプロファイルで、接続した利用者の確認ではない。タイルの順序は画面上の位置を示さない。
 
@@ -5656,11 +5656,17 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 
 画像はタイルごとのファイルではなく、256枚を16列に並べたPNG（1024×1024ピクセル、以下シート）にして、CapabilityのRawディレクトリに置く。
 
-- シートはキャッシュファイルごとに分け、`tile_index`の順に左上から並べる。`sheet`はRawディレクトリからの相対パス、`sheet_cell`はシート内の位置（0始まり）である。64×64に満たないタイルは左上に置き、残りは透明にする
+- シートはキャッシュファイルごとに分け、`tile_index`の順に256枚ずつ区切る。同じ区切りを、各行を右から左へ並べた`rtl`と、左から右へ並べた`ltr`の2枚にする。行は上から下へ並べる
+- `sheet`は区切りの識別子（Rawディレクトリからの相対パスで向きと拡張子を除いたもの）、`sheet_cell`はシート内のタイルの順番（0〜255）である。行は`sheet_cell // 16`、列は`ltr`が`sheet_cell % 16`、`rtl`が`15 - sheet_cell % 16`。ファイルは`<sheet>.rtl.png`と`<sheet>.ltr.png`、行のハッシュは`sheet_rtl_sha256`と`sheet_ltr_sha256`である
+- 64×64に満たないタイルはセルの左上に置き、残りは透明にする
 - 画素は変えない（拡大・縮小・並べ替え・除外をしない）。単色のタイルも残す
-- RunnerはJunteiが書き出したBMPからシートを作り、BMPとコラージュは消す。PNGは標準ライブラリ（`zlib`）で書く
+- RunnerはJunteiが書き出したBMPからシートを作り、BMPとコラージュは消す。PNGは標準ライブラリ（`zlib`）で書く。大きさはDC-01の87 MBのキャッシュで2枚の向きの合計が約13 MB
 - 元の画素は、抽出したキャッシュファイルの`offset`にある
+
+### 向き
+
+既定は`rtl`である。画面はまとめて描かれた部分が右から左の順に保存されている箇所が多く、続けて読める。入力した文字のように少しずつ描かれた部分は`ltr`の方が読める。これはDC-01の1台の観察である。並びはキャッシュに保存された順であり、画面上の位置ではない。隣り合うタイルが画面で隣り合っていたとは限らない。
 
 ### 並べ直し
 
-画面の形への並べ直しは推定であり、このCapabilityでは行わない。抽出したキャッシュファイルを外部のツールに渡して調べる。
+画面の形への並べ直しは推定であり、このCapabilityでは行わない。OCRは別に扱う（ADR-0301）。

@@ -506,6 +506,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  rdp_cache_tiles:
+    artifact_types: [rdp_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner
+        os: [windows]
+        enabled: true
+
   cryptnet_url_cache:
     artifact_types: [cryptnet_url_cache_dir]
     runners:
@@ -1198,6 +1205,7 @@ capability_tags:
   search_index_items: [file_access, user_activity]
   activity_timeline: [execution, user_activity]
   cryptnet_url_cache: [network]
+  rdp_cache_tiles: [user_activity]
   web_access_logs: [network]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
