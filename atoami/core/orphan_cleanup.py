@@ -277,10 +277,10 @@ def remove_published_sheets(capability_dir: Path, *, keep: set[str], report: _So
     """
     report = _SourceReport() if report is None else report
     directory = capability_dir / _RAW / "juntei"
-    if capability_dir.is_symlink() or _first_link(capability_dir / _RAW, ("juntei",)) is not None or not directory.is_dir():
+    if is_link(capability_dir) or _first_link(capability_dir / _RAW, ("juntei",)) is not None or not directory.is_dir():
         return
     for generation in sorted(directory.iterdir()):
-        if generation.name in keep or _SHEET_DIR.fullmatch(generation.name) is None or generation.is_symlink() or not generation.is_dir():
+        if generation.name in keep or _SHEET_DIR.fullmatch(generation.name) is None or is_link(generation) or not generation.is_dir():
             continue
         for entry in sorted(generation.iterdir()):
             if _PUBLISHED_SHEET.fullmatch(entry.name) is None:
@@ -345,15 +345,20 @@ def _deletion_target(capability_dir: Path, item: str) -> tuple[Path | None, str 
 
 
 def _first_link(raw: Path, names: tuple[str, ...]) -> Path | None:
-    """The first of ``raw/`` and the names below it that is a symbolic link."""
+    """The first of ``raw/`` and the names below it that is a symbolic link or a junction."""
     here = raw
-    if here.is_symlink():
+    if is_link(here):
         return here
     for name in names:
         here /= name
-        if here.is_symlink():
+        if is_link(here):
             return here
     return None
+
+
+def is_link(path: Path) -> bool:
+    """Whether ``path`` leads elsewhere: a symbolic link, or a Windows junction."""
+    return path.is_symlink() or path.is_junction()
 
 
 def _rewrite_meta(capability_dir: Path, meta: dict[str, object], orphans: list[str], store: Path) -> None:

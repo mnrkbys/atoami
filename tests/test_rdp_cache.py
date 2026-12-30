@@ -236,18 +236,34 @@ def test_tiles_out_of_order_fail(tmp_path: Path, tool: Path, monkeypatch: pytest
         _analyze(tmp_path, tool)
 
 
-def test_a_linked_raw_directory_keeps_what_it_holds(tmp_path: Path, tool: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    outside = tmp_path / "outside" / "juntei" / "sheets-20261230T000000Z-1-0123abcd"
-    outside.mkdir(parents=True)
-    (outside / "000-00000.rtl.png").write_bytes(b"x")
-    capability = tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001" / "rdp_cache_tiles"
-    capability.mkdir(parents=True)
-    (capability / "raw").symlink_to(tmp_path / "outside", target_is_directory=True)
-    monkeypatch.setattr(rdp_cache, "run_tool", _fake_juntei([]))
+@pytest.mark.parametrize("linked", ["raw", "raw/juntei"])
+@pytest.mark.parametrize("junction", [False, True])
+def test_a_linked_output_directory_is_refused_before_anything_is_written(
+    tmp_path: Path, tool: Path, monkeypatch: pytest.MonkeyPatch, linked: str, junction: bool
+) -> None:
+    outside = tmp_path / "outside"
+    juntei = outside / "juntei" if linked == "raw" else outside
+    generation = juntei / "sheets-20261230T000000Z-1-0123abcd"
+    generation.mkdir(parents=True)
+    (generation / "000-00000.rtl.png").write_bytes(b"x")
+    (juntei / "rdp-cache.jsonl").write_bytes(b"earlier")
+    before = sorted(path.relative_to(outside) for path in outside.rglob("*"))
+    link = tmp_path / "cases" / "IR-1" / "WS01" / "rdp-001" / "rdp_cache_tiles" / linked
+    link.parent.mkdir(parents=True)
+    if junction:
+        # A junction cannot be made here: the directory only reports itself as one.
+        outside.rename(link)
+        outside = link
+        monkeypatch.setattr(Path, "is_junction", lambda path: path == link)
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(rdp_cache, "run_tool", _fake_juntei([(0, _RED[:3])]))
 
-    _analyze(tmp_path, tool)
+    with pytest.raises(RuntimeError, match="E_PATH_INVALID"):
+        _analyze(tmp_path, tool)
 
-    assert (outside / "000-00000.rtl.png").is_file()
+    assert sorted(path.relative_to(outside) for path in outside.rglob("*")) == before
+    assert (next(outside.rglob("rdp-cache.jsonl"))).read_bytes() == b"earlier"
 
 
 @pytest.mark.skipif(not _TOOL.is_file(), reason=f"juntei {_VERSION} is not installed")

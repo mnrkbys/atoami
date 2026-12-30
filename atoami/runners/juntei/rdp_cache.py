@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from atoami.core.meta import NORMALIZED_DB_FILENAME
-from atoami.core.orphan_cleanup import remove_published_sheets
+from atoami.core.orphan_cleanup import is_link, remove_published_sheets
 from atoami.runners.juntei import rdp_tiles
 from atoami.runners.juntei.juntei import W_NO_RECORDS, _FlatJunteiRunner
 from atoami.runners.tool_exec import require_tool_output, run_tool
@@ -107,6 +107,11 @@ class RdpCacheTilesRunner(_FlatJunteiRunner):
         capability_dir = context.output_dir / context.capability
         self._artifact = artifact_path
         self._temp = capability_dir / _TEMP_DIR
+        # Juntei's output, the sheets and the deletions all go below these: a link would take them out of the case.
+        for directory in (capability_dir, capability_dir / "raw", capability_dir / RAW_DIR, self._temp):
+            if is_link(directory):
+                msg = f"E_PATH_INVALID: the output directory is a link: {directory}"
+                raise RuntimeError(msg)
         if (keep := _referenced_generations(capability_dir / NORMALIZED_DB_FILENAME)) is not None:
             remove_published_sheets(capability_dir, keep=keep)
         self._published, self._names = None, []
