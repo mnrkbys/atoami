@@ -492,6 +492,34 @@ capabilities:
         os: [windows]
         enabled: true
 
+  search_index_items:
+    artifact_types: [windows_search_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.SearchIndexRunner
+        os: [windows]
+        enabled: true
+
+  activity_timeline:
+    artifact_types: [activity_timeline_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.ActivityTimelineRunner
+        os: [windows]
+        enabled: true
+
+  cryptnet_url_cache:
+    artifact_types: [cryptnet_url_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.CryptnetUrlCacheRunner
+        os: [windows]
+        enabled: true
+
+  web_access_logs:
+    artifact_types: [web_log_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.WebAccessLogsRunner
+        os: [windows]
+        enabled: true
+
   onedrive_items:
     artifact_types: [onedrive_dir]
     runners:
@@ -1167,6 +1195,10 @@ capability_tags:
   scheduled_tasks: [persistence]
   defender_log_entries: [detection]
   powershell_history: [execution, user_activity]
+  search_index_items: [file_access, user_activity]
+  activity_timeline: [execution, user_activity]
+  cryptnet_url_cache: [network]
+  web_access_logs: [network]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
   onedrive_logs: [user_activity, file_access]

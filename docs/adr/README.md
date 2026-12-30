@@ -305,6 +305,7 @@
 | 0295 | [Read OneDrive Sync Databases and Logs With Own Parsers](0295-read-onedrive-sync-databases-and-logs-with-own-parsers.md) |
 | 0296 | [Extract Persistence Files Into a File Collection](0296-extract-persistence-files-into-a-file-collection.md) |
 | 0297 | [Read BITS Queues With an Own Parser](0297-read-bits-queues-with-an-own-parser.md) |
+| 0298 | [Read the Search Index, Timeline, CryptoAPI URL Cache and Web Logs With Juntei](0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md) |
 | 0299 | [Take Shortcuts From Documents and OneDrive](0299-take-shortcuts-from-documents-and-onedrive.md) |
 | 0300 | [Read Host Settings, Service Account Hives and Text Records](0300-read-host-settings-service-hives-and-text-records.md) |
 

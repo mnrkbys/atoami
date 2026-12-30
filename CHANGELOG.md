@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- Juntei also reads the Windows Search index (`search_index_items`), the Windows Timeline (`activity_timeline`), the CryptoAPI
+  URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
+  ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).
+  Parts of a database or log that could not be read are task warnings. IIS W3C logs are checked against hand-written lines only.
 - `registry_entries` now reads the settings that decide what a host defends against and records (LSA and
   NTLM, when the audit policy key was last written (not its content), event log sizes, crash dumps, PowerShell logging policy, code integrity, safe mode,
   SIPs and trust providers, Security Center) from a new batch, `host-config.reb`. The default Windows
@@ -105,6 +109,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null. Completed `scheduled_tasks` tasks run again
+  on the next `run`; `reanalyze` is not needed.
+- `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.
 - The ad-hoc `evtx_dump.records` tool can now count the records of an exported event log
   (for example one written by `wevtutil epl`). It reported `records.reliable: false`
   (`record_id_unattributed`) because it matched `EventRecordID`, rather than the number in

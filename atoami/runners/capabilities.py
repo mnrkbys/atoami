@@ -329,6 +329,62 @@ _SCHEDULED_TASKS_TABLE_SPEC = ChildTableSpec(
 )
 
 
+def _juntei_table_spec(parent_table: str, link_column: str, texts: str, integers: str = "") -> ChildTableSpec:
+    """One record of a Juntei parser as a parent, its times as children (design 10.16). ``texts``/``integers`` name its columns."""
+    columns = {"_partition": NULLABLE_JSON_OBJECT}
+    columns.update(dict.fromkeys(texts.split(), NULLABLE_TEXT))
+    columns.update(dict.fromkeys(integers.split(), NULLABLE_INTEGER))
+    columns.update({"problems": NULLABLE_JSON_OBJECT, "source_file": TEXT, "row_index": INTEGER, "details": JSON_OBJECT})
+    return ChildTableSpec(
+        parent_table=parent_table,
+        link_column=link_column,
+        parent_columns=MappingProxyType(columns),
+        events=TIME_EVENTS,
+        record_columns=TIME_KIND,
+        unique_indexes=(UniqueIndex(name=f"ux_{parent_table}", columns=("_host_id", "_artifact_id", "_source", "source_file", "row_index")),),
+    )
+
+
+_SEARCH_TABLE_SPEC = _juntei_table_spec(
+    "search_items",
+    "search_item_id",
+    "in_tables item_path item_url name item_type kind store file_owner comp_name title author auto_summary target_url "
+    "activity_app activity_text activity_content_uri user",
+    "document_id is_folder is_deleted size",
+)
+_TIMELINE_TABLE_SPEC = _juntei_table_spec(
+    "activities",
+    "activity_row_id",
+    "record_type status activity_id parent_activity_id app_activity_id activity_group platform_device_id account_folder "
+    "operation_type_name activity_type_name app app_display_name app_path display_text description content_uri payload_type "
+    "user_timezone recovered_from confidence",
+    "is_local_only activity_type activity_status active_duration_seconds",
+)
+_URL_CACHE_TABLE_SPEC = _juntei_table_spec(
+    "url_cache_entries",
+    "url_cache_entry_id",
+    "url host profile package object_type content_kind md5 sha1 sha256 etag response_type content_file",
+    "content_size",
+)
+_WEB_LOG_COLUMNS = {
+    "_partition": "TEXT",
+    "timestamp": "TEXT",
+    "timestamp_unix_ms": "INTEGER",
+    "time_kind": "TEXT",
+    **dict.fromkeys(("log_type", "site", "server_computer", "client_ip"), "TEXT"),
+    "client_port": "INTEGER",
+    "server_ip": "TEXT",
+    "server_port": "INTEGER",
+    **dict.fromkeys(("host_header", "method", "uri_stem", "uri_query"), "TEXT"),
+    **dict.fromkeys(("status", "substatus", "win32_status", "bytes_sent", "bytes_received", "time_taken"), "INTEGER"),
+    **dict.fromkeys(("user", "user_agent", "referer", "error_reason"), "TEXT"),
+    "source_line": "INTEGER",
+    "source_file": "TEXT",
+    "row_index": "INTEGER",
+    "details": "TEXT",
+}
+
+
 #: ``shellbag_access``: one ``BagMRU`` value is a parent, and its times are one child each: the key's last write, the subkey's
 #: last write and the created, modified and accessed times the item recorded for its folder (docs/design/10-normalized-schema.md
 #: 10.5, ADR-0082). The parent keeps none of them.
@@ -1317,6 +1373,64 @@ _HAND_DECLARED = (
         timestamp_text_columns=frozenset({"timestamp"}),
         default_fields=("command", "user", "source_file", "line_number", "entry_start_line"),
         summarizable_fields=("user", "shell_host", "source_file", "command"),
+    ),
+    CapabilitySpec(
+        name="search_index_items",
+        child=_SEARCH_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_folder", "is_deleted"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "item_path", "name", "item_type", "size", "file_owner", "title", "target_url", "source_file"),
+        summarizable_fields=("item_type", "kind", "store", "file_owner", "comp_name", "source_file"),
+    ),
+    CapabilitySpec(
+        name="activity_timeline",
+        child=_TIMELINE_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"is_local_only"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "time_kind",
+            "record_type",
+            "status",
+            "activity_type_name",
+            "app_display_name",
+            "display_text",
+            "content_uri",
+            "activity_id",
+            "source_file",
+        ),
+        summarizable_fields=(
+            "record_type",
+            "status",
+            "activity_id",
+            "parent_activity_id",
+            "activity_type_name",
+            "app",
+            "platform_device_id",
+            "source_file",
+        ),
+    ),
+    CapabilitySpec(
+        name="cryptnet_url_cache",
+        child=_URL_CACHE_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "url", "content_size", "sha256", "content_kind", "profile", "source_file"),
+        summarizable_fields=("host", "profile", "object_type", "content_kind", "sha256", "source_file"),
+    ),
+    CapabilitySpec(
+        name="web_access_logs",
+        flat=FlatSchema(
+            columns=_WEB_LOG_COLUMNS,
+            unique_key=("_host_id", "_artifact_id", "_source", "source_file", "row_index"),
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "log_type", "client_ip", "method", "host_header", "uri_stem", "uri_query", "status", "source_file"),
+        summarizable_fields=("log_type", "client_ip", "method", "uri_stem", "status", "user_agent", "user", "source_file"),
     ),
     CapabilitySpec(
         name="binary_strings",

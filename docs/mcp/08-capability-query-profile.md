@@ -274,6 +274,10 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `scheduled_tasks`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`registration_date`・`last_run_time`。時差の無い時刻は行にならない（10.13節） |
 | `defender_log_entries`   | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。時差が`UTC`でない行は時系列クエリから外れる（10.13節） |
 | `powershell_history`     | —                                  | —                  | 実行の時刻が無い（10.13節） |
+| `search_index_items` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。`time_kind`は時刻の列名（10.16節） |
+| `activity_timeline` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。予定の時刻を含む（10.16節） |
+| `cryptnet_url_cache` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側 |
+| `web_access_logs` | `timestamp` / `timestamp_unix_ms` | — | `time_kind`は`request` |
 | `bits_jobs`              | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い行は時系列クエリから外れる |
 | `onedrive_items`         | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い項目は時系列クエリから外れる |
 | `onedrive_deletions`     | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。秒として読む2表だけが持つ |
@@ -384,6 +388,30 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `lnk_access` | `tracker_created_on` | TrackerDataBaseBlockが記録するショートカットの生成時刻 |
 | `scheduled_tasks` | `registration_date` | タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ） |
 | `scheduled_tasks` | `last_run_time` | .jobに記録された最後の実行時刻（時差のあるものだけ） |
+| `search_index_items` | `date_created` | 索引が持つ項目の作成日時 |
+| `search_index_items` | `date_modified` | 索引が持つ項目の更新日時 |
+| `search_index_items` | `date_accessed` | 索引が持つ項目のアクセス日時 |
+| `search_index_items` | `item_date` | 索引が持つ項目の代表の日時（種類により意味が違う） |
+| `search_index_items` | `gather_time` | 索引が項目を集めた時刻（利用者の操作の時刻ではない） |
+| `search_index_items` | `gather_last_modified` | 索引の収集が記録する項目の更新日時 |
+| `search_index_items` | `date_visited` | 索引が持つ閲覧日時（閲覧の項目） |
+| `search_index_items` | `activity_start_time` | 索引が持つ活動の開始時刻 |
+| `search_index_items` | `activity_end_time` | 索引が持つ活動の終了時刻 |
+| `activity_timeline` | `start_time` | 活動の開始時刻 |
+| `activity_timeline` | `end_time` | 活動の終了時刻 |
+| `activity_timeline` | `created_time` | 記録が作られた時刻 |
+| `activity_timeline` | `last_modified_time` | 記録が最後に変更された時刻（同期を含む） |
+| `activity_timeline` | `last_modified_on_client` | 端末で記録が最後に変更された時刻 |
+| `activity_timeline` | `original_last_modified_on_client` | 元の記録が端末で最後に変更された時刻 |
+| `activity_timeline` | `expiration_time` | 記録が消える予定の時刻（起きた出来事の時刻ではない） |
+| `activity_timeline` | `local_expiration_time` | 端末で記録が消える予定の時刻（起きた出来事の時刻ではない） |
+| `activity_timeline` | `operation_expiration_time` | 送信待ちの記録が消える予定の時刻（起きた出来事の時刻ではない） |
+| `cryptnet_url_cache` | `last_sync_time` | CryptoAPIがそのURLを最後に取得した時刻（利用者がURLを開いた時刻とは限らない） |
+| `cryptnet_url_cache` | `last_modified` | 取得元が返した更新日時（端末の出来事の時刻ではない） |
+| `cryptnet_url_cache` | `this_update` | 取得した失効情報が持つ発行日時 |
+| `cryptnet_url_cache` | `next_update` | 取得した失効情報が持つ次の発行の予定日時 |
+| `cryptnet_url_cache` | `publish_time` | 取得した内容が持つ公開日時 |
+| `cryptnet_url_cache` | `expire_time` | 控えの期限（起きた出来事の時刻ではない） |
 | `jumplist_access` | `target_created` | ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_modified` | ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_accessed` | ジャンプリストの項目のターゲットのファイルのアクセス時刻（項目のLNKに記録された値） |
@@ -665,6 +693,10 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `scheduled_tasks`        | `timestamp` `time_kind` `task_name` `enabled` `action_type` `command` `args` `com_class_id` `user` `registration_date` `registration_time_zone` `source_file` |
 | `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
 | `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
+| `search_index_items` | `timestamp` `time_kind` `item_path` `name` `item_type` `size` `file_owner` `title` `target_url` `source_file` |
+| `activity_timeline` | `timestamp` `time_kind` `record_type` `status` `activity_type_name` `app_display_name` `display_text` `content_uri` `activity_id` `source_file` |
+| `cryptnet_url_cache` | `timestamp` `time_kind` `url` `content_size` `sha256` `content_kind` `profile` `source_file` |
+| `web_access_logs` | `timestamp` `log_type` `client_ip` `method` `host_header` `uri_stem` `uri_query` `status` `source_file` |
 | `bits_jobs`              | `timestamp` `time_kind` `job_name` `state` `owner_sid` `url` `local_path` `notify_program` `notify_arguments` `record_origin` |
 | `onedrive_items`         | `timestamp` `time_kind` `item_type` `account` `path` `name` `size` `file_status` `last_known_pin_state` `source_file` |
 | `onedrive_deletions`     | `timestamp` `deletion_table` `name` `path` `process` `notification_time` `source_file` |
@@ -732,6 +764,10 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `action_type` `user` `logon_type` `run_level` `author` `task_name` |
 | `defender_log_entries`   | `entry_type` `log` `threat_name` `process` `path` `source_file` |
 | `powershell_history`     | `user` `shell_host` `source_file` `command` |
+| `search_index_items` | `item_type` `kind` `store` `file_owner` `comp_name` `source_file` |
+| `activity_timeline` | `record_type` `status` `activity_id` `parent_activity_id` `activity_type_name` `app` `platform_device_id` `source_file` |
+| `cryptnet_url_cache` | `host` `profile` `object_type` `content_kind` `sha256` `source_file` |
+| `web_access_logs` | `log_type` `client_ip` `method` `uri_stem` `status` `user_agent` `user` `source_file` |
 | `bits_jobs`              | `time_kind` `job_name` `job_type` `state` `owner_sid` `record_origin` `source_file` |
 | `onedrive_items`         | `time_kind` `item_type` `account` `file_status` `last_known_pin_state` `source_file` |
 | `onedrive_deletions`     | `deletion_table` `account` `process` `source_file` |
@@ -789,6 +825,10 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `scheduled_tasks`        | `...juntei.juntei.ScheduledTasksRunner`                 | `full`               | 絞り込みなし                                         |
 | `defender_log_entries`   | `...juntei.juntei.DefenderLogsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | `powershell_history`     | `...juntei.juntei.PowerShellHistoryRunner`              | `full`               | 絞り込みなし                                         |
+| `search_index_items` | `...juntei.juntei.SearchIndexRunner` | `full` | 絞り込みなし |
+| `activity_timeline` | `...juntei.juntei.ActivityTimelineRunner` | `full` | 絞り込みなし |
+| `cryptnet_url_cache` | `...juntei.juntei.CryptnetUrlCacheRunner` | `full` | 絞り込みなし |
+| `web_access_logs` | `...juntei.juntei.WebAccessLogsRunner` | `full` | 絞り込みなし |
 | `bits_jobs`              | `...bits.bits.BitsJobsRunner`                           | `full`               | 絞り込みなし                                         |
 | `onedrive_items`         | `...onedrive.sync.OneDriveItemsRunner`                  | `full`               | 絞り込みなし                                         |
 | `onedrive_deletions`     | `...onedrive.sync.OneDriveDeletionsRunner`              | `full`               | 絞り込みなし                                         |
