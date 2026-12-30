@@ -399,6 +399,7 @@ class Capability(StrEnum):
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
     WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
+    RDP_CACHE_TILES = "rdp_cache_tiles"  # RDPのビットマップキャッシュのタイル
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

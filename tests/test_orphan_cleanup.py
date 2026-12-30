@@ -678,3 +678,21 @@ class TestOptions:
 
         assert rc == 1
         assert "E_INPUT_INVALID: --keep-orphan-sources requires a reason" in capsys.readouterr().err
+
+
+def test_the_published_sheets_of_a_retired_rdp_cache_runner_are_swept_by_name(tmp_path):
+    case_dir = build_case(tmp_path, artifacts=(("rdp-001", "rdp_cache_dir"),))
+    capability = case_dir / "H1" / "rdp-001" / "rdp_cache_tiles"
+    juntei = capability / "raw" / "juntei"
+    generation = juntei / "sheets-20261230T000000Z-1-0123abcd"
+    generation.mkdir(parents=True)
+    (generation / "000-00000.rtl.png").write_bytes(b"x")
+    (generation / "000-00000.ltr.png").write_bytes(b"x")
+    (juntei / "other.txt").write_bytes(b"x")
+    report = orphan_cleanup._SourceReport()
+
+    orphan_cleanup._sweep_published_sheets(capability, report)
+
+    assert not generation.exists()
+    assert (juntei / "other.txt").is_file()
+    assert len(report.raw_deleted) == 2

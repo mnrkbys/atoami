@@ -752,6 +752,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  rdp_cache_tiles:
+    artifact_types: [rdp_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner
+        os: [windows]
+        enabled: true
+
   cryptnet_url_cache:
     artifact_types: [cryptnet_url_cache_dir]
     runners:

@@ -12,6 +12,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- RDP bitmap caches: `rdp_cache_tiles` reads each user's `Cache????.bin` and `bcache*.bmc` with Juntei, one row
+  per screen tile from the new artifact type `rdp_cache_dir`, and keeps the tiles as PNG sheets in both
+  horizontal orders. The new MCP tool `read_rdp_cache_sheet` returns a sheet as an image.
 - Juntei also reads the Windows Search index (`search_index_items`), the Windows Timeline (`activity_timeline`), the CryptoAPI
   URL cache (`cryptnet_url_cache`) and IIS/HTTPERR logs, including gzip-compressed rotations (`web_access_logs`)
   ([ADR-0298](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0298-read-search-index-timeline-url-cache-and-web-logs-with-juntei.md)).

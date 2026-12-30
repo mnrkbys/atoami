@@ -11,6 +11,7 @@ the implementation does not follow fails here and not in a client.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -69,6 +70,7 @@ ARGUMENTS = {
     },
     "list_memory_region_coverage": {"case_id": "IR-1", "host_id": "DC01", "artifact_id": "evtx-001", "pid": [4]},
     "list_adhoc_jobs": {"case_id": "IR-1"},
+    "read_rdp_cache_sheet": {"case_id": "IR-1", "host_id": "DC01", "artifact_id": "evtx-001", "sheet": "sheets-x/000-00000"},
     "get_case_status": {"case_id": "IR-1"},
     "get_operation_status": {"case_id": "IR-1", "operation_ids": ["01JBRSERVER"], "wait_seconds": 0},
     "record_investigation": {
@@ -133,6 +135,17 @@ def populated(tmp_path: Path):
     owners = b"00000000000000000000\t4\t4096\tSystem\n"
     (case_dir / "DC01" / "evtx-001" / "binary_strings" / "raw" / "pstrings" / "02-mem.raw.20261201T000000Z-1-0123abcd.tsv").write_bytes(store_tsv)
     (case_dir / "DC01" / "evtx-001" / "binary_strings" / "raw" / "pstrings" / "02-mem.raw.20261201T000000Z-1-0123abcd.owners.tsv").write_bytes(owners)
+    # ``read_rdp_cache_sheet`` returns the sheet a ``rdp_cache_tiles`` row points at, after checking its hash.
+    sheets = case_dir / "DC01" / "evtx-001" / "rdp_cache_tiles" / "raw" / "juntei" / "sheets-x"
+    sheets.mkdir(parents=True)
+    (sheets / "000-00000.rtl.png").write_bytes(b"png")
+    write_store(
+        case_dir,
+        "DC01",
+        "evtx-001",
+        "rdp_cache_tiles",
+        [{"tile_index": 0, "sheet": "sheets-x/000-00000", "sheet_rtl_sha256": hashlib.sha256(b"png").hexdigest(), "source_file": "Cache0000.bin"}],
+    )
     # ``list_memory_region_coverage`` reads the regions of a stored ``vol_windows_vadinfo``.
     write_store(
         case_dir,

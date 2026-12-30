@@ -302,7 +302,7 @@ def test_kind_and_tool_narrow_the_list_and_an_unknown_name_is_refused_by_the_sch
 
 
 def test_it_starts_no_program_writes_no_record_and_is_read_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """YRS-017 / AHM-019: no process is started, there is no audit entry, and the annotations say read-only; the server lists 29 tools."""
+    """YRS-017 / AHM-019: no process is started, there is no audit entry, and the annotations say read-only; the server lists 30 tools."""
 
     def refuse(*_args: object, **_kwargs: object) -> None:
         pytest.fail("a program was started")
@@ -323,5 +323,5 @@ def test_it_starts_no_program_writes_no_record_and_is_read_only(tmp_path: Path, 
         False,
         False,
     )
-    assert len(TOOLS) == 29
+    assert len(TOOLS) == 30
     assert "case_id" not in LIST_ADHOC_TOOLS_TOOL.properties

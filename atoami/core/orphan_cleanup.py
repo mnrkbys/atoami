@@ -36,6 +36,10 @@ _JSON_EXPORT = "normalized.json"
 #: The runner whose published raw files are swept by name, and where it publishes them under ``raw/``.
 PSTRINGS_RUNNER = "atoami.runners.strings.pstrings.PstringsRunner"
 _PSTRINGS_RAW_DIR = "pstrings"
+#: The same for the tile sheets: ``raw/juntei/sheets-<mark>/`` (docs/design/10-normalized-schema.md 10.17).
+RDP_CACHE_RUNNER = "atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner"
+_PUBLISHED_SHEET = re.compile(r"[0-9]{3,}-[0-9]{5,}\.(rtl|ltr)\.png")
+_SHEET_DIR = re.compile(r"sheets-[0-9]{8}T[0-9]{6}Z-[0-9]+-[0-9a-f]{8}")
 
 #: ``<NN>-<file name>.<UTC time>-<pid>-<random>.tsv``, the form ``PstringsRunner`` publishes a TSV under.
 _PUBLISHED_TSV = re.compile(r"[0-9]{2}-.+\.[0-9]{8}T[0-9]{6}Z-[0-9]+-[0-9a-f]{8}(\.owners)?\.tsv", re.DOTALL)
@@ -155,6 +159,8 @@ def _clear(store: _Store, reports: dict[str, _SourceReport]) -> None:
             _delete_raw_outputs(store.capability_dir, entry.get("raw_output_paths"), reports[str(entry["runner"])])
     if PSTRINGS_RUNNER in reports:
         _sweep_published_tsvs(store.capability_dir, reports[PSTRINGS_RUNNER])
+    if RDP_CACHE_RUNNER in reports:
+        _sweep_published_sheets(store.capability_dir, reports[RDP_CACHE_RUNNER])
     if store.meta is not None:
         _rewrite_meta(store.capability_dir, store.meta, orphans, store.path)
 
@@ -262,6 +268,28 @@ def _sweep_published_tsvs(capability_dir: Path, report: _SourceReport) -> None:
             continue
         path.unlink()
         report.raw_deleted.append(item)
+
+
+def _sweep_published_sheets(capability_dir: Path, report: _SourceReport) -> None:
+    """Delete every sheet ``RdpCacheTilesRunner`` published, by the shape of the names, and the directories left empty."""
+    directory = capability_dir / _RAW / "juntei"
+    if capability_dir.is_symlink() or directory.is_symlink() or not directory.is_dir():
+        return
+    for generation in sorted(directory.iterdir()):
+        if _SHEET_DIR.fullmatch(generation.name) is None or generation.is_symlink() or not generation.is_dir():
+            continue
+        for entry in sorted(generation.iterdir()):
+            if _PUBLISHED_SHEET.fullmatch(entry.name) is None:
+                continue
+            item = f"{_RAW}/juntei/{generation.name}/{entry.name}"
+            path, reason = _deletion_target(capability_dir, item)
+            if path is None:
+                report.raw_kept.append({"path": item, "reason": str(reason)})
+                continue
+            path.unlink()
+            report.raw_deleted.append(item)
+        if not any(generation.iterdir()):
+            generation.rmdir()
 
 
 def _plain_parts(item: str) -> tuple[str, ...] | None:
