@@ -488,9 +488,9 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
             context.warnings.append(self._warning(code, context, reason=files[first], count=len(files), first=first))
         if not_read:
             # Only a file Juntei named: with its messages cut off, any of the inputs would be a guess.
-            first = min(unreadable, default=None)
-            reason = unreadable[first] if first else "Juntei did not name the file"
-            context.warnings.append(self._warning(W_DATABASE_UNREADABLE, context, reason=reason, count=not_read, first=first))
+            named = min(unreadable, default=None)
+            reason = unreadable[named] if named else "Juntei did not name the file"
+            context.warnings.append(self._warning(W_DATABASE_UNREADABLE, context, reason=reason, count=not_read, first=named))
         if match := _NOT_PRINTED.search(completed.stdout):
             reason = f"Juntei did not print {match['count']} messages about these databases"
             context.warnings.append(self._warning(W_DATABASE_INCOMPLETE, context, reason=reason, count=int(match["count"])))
