@@ -412,18 +412,21 @@ _COPY_CHUNK_BYTES = 1024 * 1024
 
 # The wording of Juntei 1.5.1; tests/test_juntei_real_tool.py fails when a new version words it differently.
 _NOT_READ = re.compile(r"^Not read as an? .+?: (?P<file>[^:]+): (?P<reason>.+)$")
-#: A database below the artifact's root is named ``folder/name`` in some notices and ``folder: name`` in others.
-_IN_FOLDER = r"^(?:(?P<folder>[^:]+): )?(?P<file>[^:]+)"
+#: An input file Juntei could not open or read, counted apart from the files that are no database.
+_READ_FAILED = re.compile(r"^Could not read (?P<file>[^:]+\.e?db): (?P<reason>.+)$")
+_READ_FAILED_COUNT = re.compile(r"^Could not read: (?P<count>\d+)$", re.MULTILINE)
+#: A notice starts with the database's name; below the artifact's root it is ``folder/name`` in some and ``folder: name`` in others.
+_IN_FOLDER = r"^(?:(?P<folder>[^:]+): )?(?P<file>[^:]+\.e?db)"
 _DATABASE_NOTICES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (W_ESE_DIRTY, re.compile(_IN_FOLDER + r": (?P<reason>(?:dirty shutdown|log replay refused).*)$")),
-    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r"-wal: (?P<reason>(?:missing|ignored).*)$")),
-    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r": (?P<reason>(?:WAL ignored|no gatherer database).*)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r"-wal: (?P<reason>.+)$")),
+    (W_DATABASE_INCOMPLETE, re.compile(_IN_FOLDER + r": (?P<reason>.*(?:-wal\b|WAL|read without it|read alone|gatherer database).*)$")),
 )
 #: Juntei prints only the first ten messages about files; its summary still counts every file it did not read.
 _NOT_PRINTED = re.compile(r"^(?P<count>\d+) more messages were not printed$", re.MULTILINE)
 _NOT_READ_COUNT = re.compile(r"^Not Windows (?:Search indexes|Timeline databases): (?P<count>\d+)$", re.MULTILINE)
 _NONE_READ = re.compile(r"^Databases read: 0$", re.MULTILINE)
-_WRITE_FAILED = re.compile(r"^Could not ", re.MULTILINE)
+_WRITE_FAILED = re.compile(r"^Could not (?:write|create|finish writing|prepare|clear) ", re.MULTILINE)
 
 
 class _DatabaseRunner(_JunteiParser, ChildTableRunner):
@@ -462,7 +465,7 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
         unreadable: dict[str, str] = {}
         notices: dict[str, dict[str, str]] = {}
         for line in completed.stdout.splitlines():
-            if match := _NOT_READ.match(line):
+            if match := _NOT_READ.match(line) or _READ_FAILED.match(line):
                 unreadable[match["file"]] = match["reason"]
                 continue
             for code, pattern in _DATABASE_NOTICES:
@@ -470,7 +473,8 @@ class _DatabaseRunner(_JunteiParser, ChildTableRunner):
                     name = f"{match['folder']}/{match['file']}" if match["folder"] else match["file"]
                     notices.setdefault(code, {}).setdefault(name, match["reason"])
                     break
-        not_read = int(match["count"]) if (match := _NOT_READ_COUNT.search(completed.stdout)) else len(unreadable)
+        counts = [match["count"] for pattern in (_NOT_READ_COUNT, _READ_FAILED_COUNT) if (match := pattern.search(completed.stdout))]
+        not_read = max(sum(map(int, counts)), len(unreadable))
         if completed.returncode:
             # Exit 1 is also how Juntei reports a missing folder or a failed write: only a summary saying that it read no
             # database, with no write failure, makes it an answer about the files.

@@ -145,6 +145,9 @@ def test_web_logs_plain_and_compressed_and_the_lines_left_out(tmp_path: Path) ->
         "Windows Timeline databases",
         "Windows Search indexes",
         "Could not write",
+        "Could not read",
+        "no -wal file beside it",
+        "could not read its -wal file (read without it)",
     ],
 )
 def test_the_wording_the_runners_read_is_still_in_the_tool(wording: str) -> None:

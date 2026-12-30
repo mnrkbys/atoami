@@ -5600,13 +5600,13 @@ Junteiは`-wal`が無くても、一部のフレームを捨てても、終了�
 
 | 知らせ                                                        | 警告                           |
 | ------------------------------------------------------------- | ------------------------------ |
-| `-wal: missing`、`-wal: ignored`、`WAL ignored`               | `W_JUNTEI_DATABASE_INCOMPLETE` |
+| `-wal: ...`、`WAL ignored`、`no -wal file beside it`、`could not read its -wal file` | `W_JUNTEI_DATABASE_INCOMPLETE` |
 | `no gatherer database`、およびRunnerが見つけた組の片方の欠け | `W_JUNTEI_DATABASE_INCOMPLETE` |
-| `Not read as`（1行も出ないファイル。表がすべて`-wal`にあり失われたものを含む） | `W_JUNTEI_DATABASE_UNREADABLE` |
+| `Not read as`（1行も出ないファイル。表がすべて`-wal`にあり失われたものを含む）、`Could not read <ファイル>` | `W_JUNTEI_DATABASE_UNREADABLE` |
 
 `-wal`が無いのは、チェックポイントの後なら正常なこともある。どちらかは区別できないので、常に知らせる。読む本体が1つ以上あって、すべて読めなければ`E_TOOL_EXEC_FAILED`とする。下位フォルダーのDBは、知らせによって`フォルダー: ファイル名`の形で現れるので、どちらの形も読む。
 
-Junteiはファイルについての知らせを先頭の10件しか出さない。省いた件数（`N more messages were not printed`）は`W_JUNTEI_DATABASE_INCOMPLETE`で知らせ、読めなかったDBの数は要約の行（`Not Windows ... : N`）から取る。終了コード1は、要約が「読んだDBは0」で書き込みの失敗（`Could not `）が無いときだけ、読めないDBについての答えとして扱う。
+Junteiはファイルについての知らせを先頭の10件しか出さない。省いた件数（`N more messages were not printed`）は`W_JUNTEI_DATABASE_INCOMPLETE`で知らせ、読めなかったDBの数は要約の行（`Not Windows ...: N`と`Could not read: N`の和）から取る。終了コード1は、要約が「読んだDBは0」で書き込みの失敗（`Could not write`等）が無いときだけ、読めないDBについての答えとして扱う。
 
 これらの警告とWebのログの読み残しの警告は、`get_case_status`の`TaskResult.warnings`で見える。問い合わせの`incomplete_sources[]`はタスクの完了だけを見るので、含まない。MCPの調査ガイドに、0件を「無い」と読む前にタスクの警告を確かめると書く。
 

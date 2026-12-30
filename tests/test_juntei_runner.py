@@ -353,3 +353,54 @@ def test_a_full_disk_while_expanding_fails_the_task(tmp_path: Path, monkeypatch:
         _run(tmp_path, WebAccessLogsRunner(), context, artifact)
 
     assert is_disk_full(raised.value)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "a: ActivitiesCache.db: WAL ignored: magic number 0x1",
+        "a/ActivitiesCache.db: no -wal file beside it: the database is in WAL mode",
+        "a/ActivitiesCache.db: could not read its -wal file (read without it): Permission denied (os error 13)",
+    ],
+)
+def test_a_timeline_wal_notice_becomes_a_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str) -> None:
+    summary = "Read with their write-ahead log (-wal): 1\nUncommitted WAL rows: 2\n"
+    _says(monkeypatch, f"{line}\n{summary}", [{"SourceFile": "a/ActivitiesCache.db"}], ActivityTimelineRunner)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db"))
+
+    [warning] = context.warnings
+    assert warning.startswith("W_JUNTEI_DATABASE_INCOMPLETE")
+    assert "a/ActivitiesCache.db" in warning
+
+
+def test_a_file_that_could_not_be_read_is_warned_about_with_its_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stdout = "Could not read a/ActivitiesCache.db: Permission denied (os error 13)\nDatabases read: 1\nCould not read: 1\n"
+    _says(monkeypatch, stdout, [{"SourceFile": "b/ActivitiesCache.db"}], ActivityTimelineRunner)
+    context = _context(tmp_path, ArtifactType.ACTIVITY_TIMELINE_DIR, "activity_timeline")
+
+    _run(tmp_path, ActivityTimelineRunner(), context, _files(tmp_path, "a/ActivitiesCache.db", "b/ActivitiesCache.db"))
+
+    [warning] = context.warnings
+    assert warning.startswith("W_JUNTEI_DATABASE_UNREADABLE")
+    assert "Permission denied" in warning
+
+
+def test_one_unreadable_search_index_keeps_the_other_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def run_tool(command: list[str], *, tool_name: str, accepted_exit_codes: tuple[int, ...]) -> subprocess.CompletedProcess[str]:
+        del tool_name, accepted_exit_codes
+        if command[1] == "parse-ese":
+            stdout = "Could not read Windows.edb: Permission denied (os error 13)\nDatabases read: 0\nCould not read: 1\n"
+            return subprocess.CompletedProcess(command, 1, stdout, "")
+        record = dict.fromkeys(SearchIndexRunner.fields) | {"Problems": [], "SourceFile": "Windows.db"}
+        Path(command[command.index("-o") + 1]).write_text(json.dumps(record) + "\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(juntei, "run_tool", run_tool)
+    context = _context(tmp_path, ArtifactType.WINDOWS_SEARCH_DIR, "search_index_items")
+
+    rows = _run(tmp_path, SearchIndexRunner(), context, _files(tmp_path, "Windows.edb", "Windows.db"))
+
+    assert [row["source_file"] for row in rows] == ["Windows.db"]
+    assert [warning.split(":")[0] for warning in context.warnings] == ["W_JUNTEI_DATABASE_UNREADABLE"]
