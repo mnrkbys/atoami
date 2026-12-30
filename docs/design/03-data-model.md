@@ -354,6 +354,10 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 
 `%ProgramData%\Microsoft\Network\Downloader`のファイル（`qmgr.db`とESEのログ、または`qmgr0.dat`・`qmgr1.dat`）を置くディレクトリである（10.15節、ADR-0297）。Capabilityは`bits_jobs`である。
 
+### 3.1.18 `office_macro_dir`（Officeの起動時のファイル）
+
+Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.17節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。

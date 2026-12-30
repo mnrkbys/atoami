@@ -5643,3 +5643,64 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 - 同じログを二重に数えないよう、抽出プロファイルはWebのログを`file_collection`に入れない
 
 確かめた実物はHTTPERRだけである。IISのW3Cは自作の行でだけ確かめた。
+
+## 10.17 OfficeのVBAマクロ（`office_vba_modules`）
+
+Officeの起動時のファイルにあるVBAのソースを、oletools（`olevba`のライブラリ、0.60.2）で取り出す（ADR-0302）。取り出すのはモジュール名とソースだけで、ツールの判定（自動実行・不審な語・難読化など）は出さない。
+
+| Capability           | 対象の型           | パターン |
+| -------------------- | ------------------ | -------- |
+| `office_vba_modules` | `office_macro_dir` | A        |
+
+### 読むファイル
+
+拡張子では選ばない（名前を変えたファイルも読む）。先頭のバイト列がOLE（`D0 CF 11 E0 A1 B1 1A E1`）かZIP（`PK 03 04`）のファイルを読む。どちらでもないファイルは読まない。`olevba`はOfficeでないファイルをVBAの本文として返すので、この確認を通さずに渡さない。先頭が違うのに拡張子がOfficeの文書・テンプレート・アドインのもの（`.doc`・`.dot*`・`.doc?`・`.xl*`・`.pp*`・`.pot*`・`.otm`）は`W_OFFICE_NOT_OFFICE_FILE`にする。`.wll`・`.xll`（PEのアドイン）は対象外である。
+
+### 行と列
+
+1モジュールが1行。`source_file`（型のルートからの相対パス）・`container_member`・`project_root`（OLEの中のVBAプロジェクトのストレージ）・`module_stream`・`module_name`・`module_type`（`olevba`が付ける拡張子。`bas`・`cls`・`frm`）・`code`・`code_chars`・`row_index`。一意キーは`_artifact_id`・`source_file`・`row_index`である。時刻の列は持たない（ファイルの時刻はNTFSのメタデータで見る）。
+
+- 対象は、OLEのファイルそのもの、ZIPの中のOLEのメンバーすべて（`vbaProject.bin`という名前に限らない。名前は変えられる）、旧形式のPowerPointに埋め込まれたOLEである。`container_member`は`olevba`が返すメンバーの名前で、OLEのファイルそのものは空にする。旧形式のPowerPointの埋め込みは、意味のある名前が無いので、埋め込みのOLEごとの解析器（`ole_subfiles`）の順の番号にする
+- `code`は`olevba`が返す文字列をそのまま全文で格納する。`Attribute`行も残す。壊れたファイルで`olevba`がプロジェクトの外のストリームから拾ったソースも行にする（`project_root`は空、`module_name`はストリーム名）
+- 既定射影は`source_file`・`container_member`・`module_name`・`module_type`・`code_chars`・`code`とする。`code`は他の文字列と同じく、既定で先頭の`mcp.query.default_value_chars`文字（既定1024）を返す。全文は`max_value_chars`を上限`mcp.query.max_value_chars`（既定65,536）まで上げて読み、超える分は、同じページを同じ引数と`cursor`で取り直しながら`value_offset`を進める（`docs/mcp/02-query-contract.md`「値の長さ」）。応答の形は変えない
+- UserFormはコードだけで、フォームの部品が持つ文字列は出さない
+
+### マクロの無いファイルと読めないファイル
+
+読めないファイルと、一部しか読めないと分かったファイルは、行の有無にかかわらず、ファイルごとの警告にする（1タスク50件まで。残りは件数だけ）。警告と省いた件数は`get_case_status`で見る。
+
+0行は「ソースを取り出せなかった」ことだけを示し、マクロが無いことは示さない。警告が無くても同じである。名前が省かれた警告、対象にしなかったファイル、検出できない欠け（下記「読めないもの」）に加え、`olevba`は、構造が欠けたプロジェクトを`PROJECT`との照合の前に飛ばすことがあり、壊れたストリームから拾えなかった分をERRORにしないことがある。
+
+| 警告                        | 条件                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| `W_OFFICE_ENCRYPTED`        | 文書が暗号化されている（`msoffcrypto`で判定）。パスワードは試さない                              |
+| `W_OFFICE_UNREADABLE`       | 開けない、例外で終わる、時間・メモリの上限に達した                                               |
+| `W_OFFICE_PARTIALLY_READ`   | `olevba`がERRORを記録した、ZIPの中のOLEのメンバーに開かれないものがある、またはプロジェクトの`PROJECT`ストリームが挙げるモジュールに取り出せないものがある    |
+| `W_OFFICE_NOT_OFFICE_FILE`  | 上記「読むファイル」                                                                             |
+
+`olevba`は壊れたプロジェクトでも終了コード0で一部だけを返し、欠けたモジュールの名前を示さないことがある。`PROJECT`との照合はこのためで、コンテナのメンバーとVBAプロジェクトごとに行う（別のプロジェクトの同じ名前のモジュールが、欠けを隠さないようにする）。`olevba`の寛容な解析は、開けないZIPのメンバーをINFOの記録だけで飛ばすので、RunnerはOLEの先頭バイトを持つメンバーを自分で数え、開かれたものと照らす。
+
+暗号化の確認は`msoffcrypto`で行い、同じ子プロセスの中で、同じ上限の下で実行する。パスワードは試さない。暗号化されていると判定できた時だけ`W_OFFICE_ENCRYPTED`にする。`msoffcrypto`が形式を扱えないこと（単独のVBAプロジェクトのOLE、`VbaProject.OTM`の形など）は暗号化の根拠にせず、そのまま`olevba`で読む。
+
+警告には例外の種類とメッセージの1行目だけを入れ、tracebackは入れない。1行目にも解析するサーバの絶対パスが入りうるので、入力と作業ディレクトリのパスは`source_file`の相対パスに置き換えるか除く。
+
+対象が1つも無い、またはVBAが無い場合は、0行で成功する。対象があって、すべて読めなければ`E_TOOL_EXEC_FAILED`とする。
+
+### 読めないもの
+
+- **p-codeだけのマクロ（VBA stomping）:** `olevba`はメモリ上のファイル（ZIPの中の`vbaProject.bin`）では検出できない。ソースが空や無害でも、マクロが無いことや無害であることを示さない
+- OLEのファイルで`olevba`が返すp-codeの逆アセンブル（疑似モジュール`VBA_P-code`）は行に混ぜない（Microsoft製の正常なアドインでも出たことを確かめている）
+- Excel 4.0マクロ（XLM）は取り出さない
+
+取り出しの呼び方は`VBA_Parser(..., disable_pcode=True)`の`extract_macros()`だけにする。ZIPと旧形式のPowerPointでは、外側の解析器の`extract_macros()`は埋め込みの区別を失うので呼ばず、`ole_subfiles`の解析器ごとに呼ぶ。番号・`container_member`・`PROJECT`との照合は、同じ解析器から得て、その解析器のモジュールの行すべてに使う。`detect_macros`・`detect_xlm_macros`は呼ばない（既定でXLMも調べ、後の`extract_macros`が合成したXLMのモジュールを返すため）。任意のパッケージが入っていても、XLMとp-codeの疑似モジュールは行にしない。
+- 暗号化した文書の中のマクロ
+
+`VbaProject.OTM`はOutlookが作った実物で確かめていない。暗号化した文書も実物で確かめていない。
+
+### 実行と上限
+
+`olevba`は1ファイルごとに別のプロセスで実行し、子プロセスは1モジュール1行を一時ファイルへ書く。親は、子が正常に終わったファイルの分だけを1行ずつ既存の保存の経路へ渡し、ソースをまとめてメモリに持たない。診断は件数と長さを区切って別に受け取る。子プロセスにはアドホックの7-Zipと同じ仕組みでメモリの上限（Linuxは`RLIMIT_DATA`、Windowsはジョブオブジェクト）と時間の上限を付ける。既定は1ファイル1024MiB・60秒で、Runnerの設定で変えられる。確かめた試料（Microsoft製の9ファイル、最大42モジュール・約34万文字）は0.25秒以下・40MB以下だった。ネットワークは使わない。oletoolsは純粋なPythonで、Windowsでの動作は実装のときに確かめる。
+
+### 依存
+
+`oletools>=0.60.2,<0.61`を通常の依存にする。新しく入るのは`oletools`・`olefile`・`pyparsing`・`msoffcrypto-tool`・`easygui`・`colorclass`・`pcodedmp`の7つである。`pcodedmp`はGPLv3で、AtoAmiのAGPLv3と一緒に使える。どれもリポジトリに同梱しないので、`THIRD_PARTY_NOTICES.md`は変えない。
