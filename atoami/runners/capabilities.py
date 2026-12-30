@@ -1260,6 +1260,42 @@ _HAND_DECLARED = (
         summarizable_fields=("code_file", "function", "log_type", "account", "key_state", "source_file"),
     ),
     CapabilitySpec(
+        name="windows_notifications",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "user": "TEXT",
+                "timestamp": "TEXT",
+                "timestamp_unix_ms": "INTEGER",
+                "notification_order": "INTEGER",
+                "notification_id": "INTEGER",
+                "app_id": "TEXT",
+                "handler_type": "TEXT",
+                "handler_created_time": "TEXT",
+                "handler_modified_time": "TEXT",
+                "notification_type": "TEXT",
+                "payload_type": "TEXT",
+                "tag": "TEXT",
+                "group_name": "TEXT",
+                "texts": "TEXT",
+                "payload": "TEXT",
+                "payload_size": "INTEGER",
+                "expires_on_reboot": "INTEGER",
+                "expiry_time": "TEXT",
+                "boot_time": "TEXT",
+                "source_file": "TEXT",
+                "details": "TEXT",
+            },
+            unique_key=("_host_id", "_artifact_id", "_source", "source_file", "notification_order"),
+            # texts holds a JSON array as text: it is what a notification says, so it is in the default fields.
+            json_columns=frozenset({"_partition", "details"}),
+        ),
+        timestamp_text_columns=frozenset({"timestamp", "expiry_time", "boot_time"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "user", "app_id", "notification_type", "texts", "source_file"),
+        summarizable_fields=("user", "app_id", "notification_type", "handler_type", "source_file"),
+    ),
+    CapabilitySpec(
         name="office_vba_modules",
         flat=FlatSchema(
             # One row per module. The file records no time for its macros, so there is no time axis and action is null.

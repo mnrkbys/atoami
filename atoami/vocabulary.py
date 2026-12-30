@@ -95,6 +95,8 @@ class ArtifactType(StrEnum):
     BITS_DIR = "bits_dir"
     # The Office files that run at startup (docs/design/10-normalized-schema.md 10.18), read with oletools (ADR-0302).
     OFFICE_MACRO_DIR = "office_macro_dir"
+    # The notification databases of the users (docs/design/10-normalized-schema.md 10.20), read in-house (ADR-0304).
+    WINDOWS_NOTIFICATION_DIR = "windows_notification_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
@@ -216,6 +218,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("ONEDRIVE_LOGS", "onedrive_logs"),
         ("BITS_JOBS", "bits_jobs"),
         ("OFFICE_VBA_MODULES", "office_vba_modules"),
+        ("WINDOWS_NOTIFICATIONS", "windows_notifications"),
         ("SEARCH_INDEX_ITEMS", "search_index_items"),
         ("ACTIVITY_TIMELINE", "activity_timeline"),
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),
