@@ -5756,8 +5756,9 @@ Tesseractは任意の機能で、利用者がエンジンと言語データを�
 - 実行ファイルは`config/tools.yaml`の`tools.tesseract`、言語データのディレクトリは`tools.tessdata`で指定する（5章）。どちらも省略できる
 - `tools.tesseract`が無ければ`PATH`の絶対パスの項目だけから`tesseract`を探し、カレントディレクトリは使わない。`tools.tessdata`が無ければTesseractの既定の場所を使う
 - 対象の`rdp_cache_dir`があれば、Tesseractの有無にかかわらず実行対象になる。止めるには`config/config.yaml`でこのRunnerを`enabled: false`にする
-- `run`の開始前の必須条件（5章「run時のtools必須条件」）には含めない。Tesseractが見つからなければ、行を書かずに成功とし、`W_OCR_TOOL_NOT_FOUND`でOCRを行わなかったことを示す
-- `tools.tesseract`が指すファイルが無いときは`E_TOOL_NOT_FOUND`、実行や出力の読み取りの失敗、時間切れはこのCapabilityの失敗とする。いずれも`rdp_cache_tiles`には影響しない
+- `run`の開始前の必須条件（5章「run時のtools必須条件」）には含めない。Tesseractが見つからなければ、行を書かずに成功とし、`W_OCR_TOOL_NOT_FOUND`でOCRを行わなかったことを示す。`tools.tesseract`が指すファイルが無いときも同じで（`PATH`は探さない）、警告に指定したパスを含める
+- 見つかったTesseractの実行や出力の読み取りの失敗、時間切れはこのCapabilityの失敗とする。`rdp_cache_tiles`の結果は影響を受けない
+- 完了した結果は通常の`run`では作り直さない（7章「差分実行」）。Tesseractや言語データを後から入れた、外した、更新した場合に反映するには、`reanalyze --capability rdp_cache_text`を実行する。行が無いまま完了した場合も同じである
 
 ### 入力と読み方
 
@@ -5789,6 +5790,15 @@ OCRが1行と認識した文字列を1行とする（パターンA）。
 `left`・`top`からタイルは、行が`top // 64`、列が`left // 64`のセルである。`sheet_cell`は`ltr`では`行×16＋列`、`rtl`では`行×16＋15−列`である。
 
 実行し直すと、その実行の結果で行を置き換える。OCRを行わなかった実行は行を残さない。
+
+### シートを開く
+
+OCRの行はシート名を持たない。画像は、同じホストとアーティファクトの`rdp_cache_tiles`の行から次の手順で引く。
+
+1. `source_file`が同じで、`tile_index`が`sheet_index×256`以上`sheet_index×256＋255`以下、`sheet`がnullでない行を引く
+2. その行の`sheet_<order>_sha256`がOCRの行の`sheet_sha256`と一致することを確かめ、その行の`sheet`と`order`を`read_rdp_cache_sheet`へ渡す
+
+シート単位の照合なので、行が複数のセルにまたがっていても、左上のセルに画像が無くてもよい。該当する行が無いかハッシュが違う場合（`rdp_cache_tiles`が未実行か失敗、または別の版で実行し直した）は、そのシートを示さず、両方のCapabilityを`reanalyze`で揃える。
 
 検索は`query_records`で行う。IOCの一括検索の対象にはしない。RDPキャッシュ以外の画像は読まない。
 
