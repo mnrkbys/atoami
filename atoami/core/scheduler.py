@@ -924,6 +924,8 @@ def _build_context(  # noqa: PLR0913
     capability_mapping: CapabilityMappingConfig | None = None,
     dotnet_path: Path | None = None,
     memprocfs_path: Path | None = None,
+    tesseract_path: Path | None = None,
+    tessdata_path: Path | None = None,
     host_values: dict[str, Any] | None = None,
     browser_decryption: BrowserDecryption | None = None,
 ) -> RunContext:
@@ -952,6 +954,8 @@ def _build_context(  # noqa: PLR0913
         swap_files=task.swap_files,
         dotnet_path=dotnet_path,
         memprocfs_path=memprocfs_path,
+        tesseract_path=tesseract_path,
+        tessdata_path=tessdata_path,
         host_values=runner_host_values,
         browser_decryption=browser_decryption,
     )
@@ -1402,6 +1406,8 @@ def _run_runnable_task_worker(request: WorkerRunRequest) -> WorkerRunResult:  # 
         capability_mapping=request.capability_mapping,
         dotnet_path=request.resolved_tool_paths.get(DOTNET_TOOL_KEY),
         memprocfs_path=request.resolved_tool_paths.get("memprocfs"),
+        tesseract_path=request.resolved_tool_paths.get("tesseract"),
+        tessdata_path=request.resolved_tool_paths.get("tessdata"),
         host_values=request.host_values,
         browser_decryption=request.browser_decryption,
     )

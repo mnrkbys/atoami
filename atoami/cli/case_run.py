@@ -56,6 +56,11 @@ def resolve_tool_paths(tasks: Iterable[ResolvedRunTask], tools_config_path: Path
     if any(task.capability == Capability("binary_strings") for task in tasks):
         with contextlib.suppress(OSError, TypeError, ValueError):
             tool_paths.setdefault("memprocfs", load_tool_path(tools_config_path, "memprocfs", missing_error="E_CONFIG_TOOL_MEMPROCFS_REQUIRED"))
+    # OCR uses the user's own Tesseract where it is named; without these keys it is looked for on PATH (design 10.19).
+    if any(task.capability == Capability("rdp_cache_text") for task in tasks):
+        for tool_key in ("tesseract", "tessdata"):
+            with contextlib.suppress(OSError, TypeError, ValueError):
+                tool_paths[tool_key] = load_tool_path(tools_config_path, tool_key, missing_error=tool_key)
     return tool_paths
 
 
