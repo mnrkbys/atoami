@@ -310,6 +310,7 @@
 | 0300 | [Read Host Settings, Service Account Hives and Text Records](0300-read-host-settings-service-hives-and-text-records.md) |
 | 0301 | [Read RDP Bitmap Caches With Juntei and Show Their Tiles as Sheets](0301-read-rdp-bitmap-caches-with-juntei-and-show-tile-sheets.md) |
 | 0302 | [Read Office VBA Source With oletools](0302-read-office-vba-source-with-oletools.md) |
+| 0304 | [Read Windows Notification Databases With an Own Parser](0304-read-windows-notification-databases-with-an-own-parser.md) |
 | 0305 | [Refuse Links in the Output Paths of a Case](0305-refuse-links-in-the-output-paths-of-a-case.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
