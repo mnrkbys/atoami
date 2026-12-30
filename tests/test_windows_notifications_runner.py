@@ -184,6 +184,21 @@ def test_a_database_whose_first_row_cannot_be_read_counts_as_unread(tmp_path: Pa
         _run(tmp_path)
 
 
+@pytest.mark.parametrize("code", [sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR_READ])
+def test_an_io_error_of_sqlite_on_the_copy_stays_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    _database(tmp_path / "artifact" / "alice" / "wpndatabase.db", [_TOAST])
+
+    def fail(*_: object) -> None:
+        error = sqlite3.OperationalError("copy not opened")
+        error.sqlite_errorcode = code
+        raise error
+
+    monkeypatch.setattr(wpn, "_columns", fail)
+
+    with pytest.raises(OSError, match="copy not opened"):
+        _run(tmp_path)
+
+
 @pytest.mark.parametrize("code", [errno.EIO, errno.ENOSPC])
 def test_a_failed_copy_is_not_a_database_that_cannot_be_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
     _database(tmp_path / "artifact" / "alice" / "wpndatabase.db", [_TOAST])

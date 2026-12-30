@@ -5778,7 +5778,7 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 - **大きさ:** `Payload`が1 MiBを超える行は、`payload`・`texts`をnullにし、`payload_size`だけを残して`W_WPN_PAYLOAD_NOT_PARSED`にする（試料の最大は約4 KB）。行は残す
 - UTF-8として読めないバイトは置き換え文字にし、元のバイト列を`details.payload_base64`に残す
 - **読み方:** 10.11節「SQLiteのファイルの読み方」と同じく、`-wal`・`-journal`を含む作業用のコピーを読み、証拠のファイルは開かない。`-shm`はSQLiteが作り直すので写さない。`-wal`・`-journal`の名前の探し方は10.14節と同じで、大文字小文字を区別しない
-- 対象は、名前が`wpndatabase.db`（大文字小文字を区別しない）のファイルである。無ければ0件で`completed`とする。開けない、または`Notification`表か必要な列が無いファイルは`W_WPN_DATABASE_UNREADABLE`にする。最初の行（行が無ければ表の終わり）まで読めたファイルを読めたものと数え、途中で読めなくなればそれまでの行を残す。対象があって1つも読めなければ`E_PARSE_NOTIFICATION_INVALID`とする。写しの入出力の失敗が理由のときはこのコードにせず、元の失敗を返す。容量不足は読めたファイルがあっても失敗にする
+- 対象は、名前が`wpndatabase.db`（大文字小文字を区別しない）のファイルである。無ければ0件で`completed`とする。開けない、または`Notification`表か必要な列が無いファイルは`W_WPN_DATABASE_UNREADABLE`にする。最初の行（行が無ければ表の終わり）まで読めたファイルを読めたものと数え、途中で読めなくなればそれまでの行を残す。対象があって1つも読めなければ`E_PARSE_NOTIFICATION_INVALID`とする。写しの入出力の失敗（SQLiteの`SQLITE_IOERR`・`SQLITE_CANTOPEN`・`SQLITE_NOMEM`を含む）が理由のときはこのコードにせず、元の失敗を返す。容量不足は読めたファイルがあっても失敗にする
 
 **通知の本文には個人の情報が入りうる。** 消えた通知（期限、利用者の操作、上限の超過）は表に残らず、復元しない。通知の無いアプリの登録、`WNSPushChannel`・`HandlerSettings`等のほかの表は読まない。Windows 8の`appdatabase.xml`・`appdb.dat`は対象外である。
 

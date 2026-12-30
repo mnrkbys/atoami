@@ -9,6 +9,7 @@ stored as they are, and a payload is untrusted XML.
 from __future__ import annotations
 
 import base64
+import errno
 import itertools
 import json
 import shutil
@@ -212,7 +213,17 @@ class _Outcome:
     """What came of the databases of one task."""
 
     opened: int = 0
-    io_error: OSError | None = None
+    #: A failure of this host's files or memory, which a re-run may not meet again.
+    io_error: OSError | sqlite3.Error | None = None
+
+
+def _of_this_host(error: OSError | sqlite3.Error) -> bool:
+    """Whether the failure says nothing about the database: an I/O error of ours or of SQLite on the working copy."""
+    if isinstance(error, OSError):
+        return True
+    code = getattr(error, "sqlite_errorcode", None)
+    # The primary code is the low byte of an extended one.
+    return code is not None and code & 0xFF in {sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_NOMEM}
 
 
 class WindowsNotificationsRunner(BaseRunner):
@@ -248,7 +259,11 @@ class WindowsNotificationsRunner(BaseRunner):
             notes.flush(context, self.source_name)
             if files and not outcome.opened:
                 if outcome.io_error is not None:
-                    raise outcome.io_error  # it may pass on a re-run, unlike a database that cannot be parsed
+                    # It may pass on a re-run, unlike a database that cannot be parsed. An sqlite3.Error that leaves this
+                    # generator is reported as a failed write of normalized.sqlite, so it goes out as an OSError.
+                    if isinstance(outcome.io_error, sqlite3.Error):
+                        raise OSError(errno.EIO, f"SQLite could not use the working copy: {outcome.io_error}") from outcome.io_error
+                    raise outcome.io_error
                 msg = f"{E_INVALID}: none of the {len(files)} notification databases could be read; first: {relative(files[0], artifact_path)}"
                 raise RuntimeError(msg)
 
@@ -274,7 +289,7 @@ class WindowsNotificationsRunner(BaseRunner):
         except (OSError, sqlite3.Error) as error:
             if is_disk_full(error):
                 raise
-            if isinstance(error, OSError):
+            if _of_this_host(error):
                 outcome.io_error = error
             notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
 
