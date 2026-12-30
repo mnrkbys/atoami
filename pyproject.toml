@@ -59,7 +59,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.8,<0.18",
-    "types-jsonschema>=4.26.0.20261220",
+    "types-jsonschema>=4.26.0.20261224",
     "types-pyyaml>=6.0.12.20261220",
 ]
 
