@@ -23,6 +23,7 @@ class ArtifactType(StrEnum):
     ONEDRIVE_DIR = "onedrive_dir"  # OneDriveのsettingsとlogs（3.1.16節）
     BITS_DIR = "bits_dir"  # BITSのキューとESEのログ（3.1.17節）
     OFFICE_MACRO_DIR = "office_macro_dir"  # Officeの起動時のファイル（3.1.18節）
+    WINDOWS_NOTIFICATION_DIR = "windows_notification_dir"  # Windowsの通知のデータベース（3.1.19節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
@@ -362,6 +363,10 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 
 Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
 
+### 3.1.19 `windows_notification_dir`（Windowsの通知のデータベース）
+
+利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`である。
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。
@@ -406,6 +411,7 @@ class Capability(StrEnum):
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
     WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
     RDP_CACHE_TILES = "rdp_cache_tiles"  # RDPのビットマップキャッシュのタイル
+    WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"
