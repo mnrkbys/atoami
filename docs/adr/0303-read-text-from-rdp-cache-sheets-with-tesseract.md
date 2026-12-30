@@ -12,6 +12,7 @@ Measured offline with Tesseract 5.5.0:
 
 - Real sheets (one host, 26 strings read by eye beforehand, exact matches): right to left 23 and left to right 5 with Pillow's Lanczos 2x; left to right added none. Other filters, right to left: bicubic 22, bilinear 20, nearest 18, none 17. One string on 26 from one host does not rank Lanczos over bicubic. Adaptive thresholding lost two and doubled the words below confidence 50. Tesseract took about 30 seconds per order.
 - A 2x upscale in pure Python, for 21 sheets: Lanczos 21 seconds, bicubic 16 to 17 (peak 74 MB); both matched 22 right to left. Pillow takes under 1 second.
+- With the own bicubic upscale, both orders take about a minute and a half in total (upscale about 33 seconds, Tesseract about 60; one host, one run), and right to left matched 22 of 26.
 - Self-drawn screens (English and Japanese, no real Japanese sample): English words of 3 or more letters at confidence 90 or above were correct in 70 of 72; most words below 50 were not on the screen. Whole lines read exactly: 9 of 40 English, 9 of 60 Japanese.
 
 ## Decision
