@@ -5643,3 +5643,41 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 - 同じログを二重に数えないよう、抽出プロファイルはWebのログを`file_collection`に入れない
 
 確かめた実物はHTTPERRだけである。IISのW3Cは自作の行でだけ確かめた。
+
+## 10.17 RDPのビットマップキャッシュ（`rdp_cache_tiles`）
+
+`parse-file rdp-cache`（Juntei）で、RDPクライアントに残った画面の断片（タイル）を読む。対象の型は`rdp_cache_dir`である（ADR-0301）。共通カラム、`source_file`・`problems`・`row_index`の扱いは10.13のとおりである。
+
+1タイルを1行とする（パターンA）。カラム: `user`・`tile_index`・`width`・`height`・`single_color`・`key`・`format`・`format_version`・`bits_per_pixel`・`compressed`・`flags`・`offset`・`sheet`・`sheet_cell`・`sheet_rtl_sha256`・`sheet_ltr_sha256`・`problems`・`source_file`・`row_index`・`timestamp`・`timestamp_unix_ms`。
+
+**タイルは時刻も接続先も持たない。** `timestamp`・`timestamp_unix_ms`・`action`は常にnullである。`user`はキャッシュがあったプロファイルで、接続した利用者の確認ではない。タイルの順序は画面上の位置を示さない。
+
+### 画像（シート）
+
+画像はタイルごとのファイルではなく、256枚を16列に並べたPNG（1024×1024ピクセル、以下シート）にして、Capabilityの`raw/juntei/`に置く。
+
+- シートはキャッシュファイルごとに分け、Junteiの`tile_index`で区切る（`tile_index // 256`が区切り、`tile_index % 256`が`sheet_cell`）。同じ区切りを、各行を右から左へ並べた`rtl`と、左から右へ並べた`ltr`の2枚にする。行は上から下へ並べる
+- `sheet`は区切りの識別子（Rawディレクトリからの相対パスで向きと拡張子を除いたもの）、`sheet_cell`はシート内のタイルの順番（0〜255）である。行は`sheet_cell // 16`、列は`ltr`が`sheet_cell % 16`、`rtl`が`15 - sheet_cell % 16`。ファイルは`<sheet>.rtl.png`と`<sheet>.ltr.png`、行のハッシュは`sheet_rtl_sha256`と`sheet_ltr_sha256`である
+- 64×64に満たないタイルはセルの左上に置き、残りは透明にする。64×64を超える画像は`E_TOOL_OUTPUT_INVALID`とする
+- **画像の無いタイル:** 壊れた・展開できないタイルは、Junteiが画像を書かず（`TileImage`が空）`problems`を付ける。その行は残し、`sheet`・`sheet_cell`・2つのハッシュをnullにする。セルは透明のままで詰めないので、ほかのタイルの位置は変わらない。画像が1枚も無い区切りのシートは作らない。`TileImage`が指すファイルが無いときは`E_TOOL_OUTPUT_INVALID`とする
+- シートはJunteiのBMPの画素を、拡大・縮小・色の補正をせずに写す。単色のタイルも残す
+- RunnerはJunteiが書き出したBMPからシートを作り、BMPとコラージュは消す。Junteiが小さいタイルの下に前の内容の残り（`RemnantImage`）を出した行は、`details`に`remnant: true`を入れるだけで、その画素は残さない。PNGは標準ライブラリ（`zlib`）で書く。大きさはDC-01の87 MBのキャッシュで2枚の向きの合計が約13 MB
+- 元のデータは、抽出したキャッシュファイルの`offset`から始まるタイルのレコードでたどれる。`offset`はレコードのヘッダーの先頭で、画素の先頭ではない
+- **色の限界:** 8 bppの`.bmc`は接続時のパレットを保存しないため、Junteiは既定のパレットで描く。シートの色は画面の色と違いうる（`bits_per_pixel`が8の行）。`.bmc`は実物で確かめていない
+
+### シートの公開と読み取り
+
+行が指すシートは、`binary_strings`のTSVと同じ扱いにする（8章「rawの公開」）。
+
+- ファイルは実行ごとの新しいディレクトリ`raw/juntei/sheets-<実行の印>/`に置く。同じ名前を2度使わず、公開した後は書き換えない
+- すべてのシートを作り終えてから、`normalized.sqlite`へのコミットの直前にrenameで公開する。コミットより前の失敗・中断では新しいディレクトリを消し、前回の行と前回のシートが残る
+- 前回のディレクトリはコミットの後に消す。どの行も指さないディレクトリは次の実行の初めに消し、孤立したソースの片付けでは`sheets-*`をすべて消す
+- `read_rdp_cache_sheet`は`capability=rdp_cache_tiles`の`query_records`と同じ観測の契約（`docs/mcp/02-query-contract.md`「読み取り区間の観測プロトコル」）で、コミット済みの行が指すシートだけを読む
+
+### 向き
+
+既定は`rtl`である。画面はまとめて描かれた部分が右から左の順に保存されている箇所が多く、続けて読める。入力した文字のように少しずつ描かれた部分は`ltr`の方が読める。これはDC-01の1台の観察である。並びはキャッシュに保存された順であり、画面上の位置ではない。隣り合うタイルが画面で隣り合っていたとは限らない。
+
+### 並べ直し
+
+画面の形への並べ直しは推定であり、このCapabilityでは行わない。OCRは別に扱う（ADR-0301）。

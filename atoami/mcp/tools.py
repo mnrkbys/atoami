@@ -50,6 +50,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "summarize_records",
     "list_evidence_files",
     "read_evidence_file",
+    "read_rdp_cache_sheet",
     "search_strings",
     "list_compressed_store_owners",
     "list_memory_region_coverage",
