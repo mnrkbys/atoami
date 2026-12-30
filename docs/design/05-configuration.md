@@ -357,7 +357,7 @@ capabilities:
         os: [windows]
         enabled: true
         recmd:
-          batches: [DFIRBatch.reb, wmi-persistence.reb, persistence.reb]
+          batches: [DFIRBatch.reb, wmi-persistence.reb, persistence.reb, host-config.reb]
           # include_categories と maps の全量は本章「RECmd標準マップセット」を正本とする
           include_categories: [...]
           maps: [...]
@@ -1017,6 +1017,15 @@ DFIRBatch.rebに無い、永続化に使われるレジストリの場所を維�
 
 `config/recmd_batches/persistence.reb`の全項目は、項目ごとの値を置いたハイブを実際のRECmdで読む試験で確かめる（キーの書き誤りはエラーにも行にもならないため）。
 
+### `host-config.reb`（同梱）
+
+端末が何を防ぎ、何を記録していたかを決める設定を維持するバッチ（ADR-0300）。LSAとNTLM、監査ポリシーの場所、イベントログ、クラッシュダンプ、PowerShellのログのポリシー、コード整合性、セーフモード、SIPと信頼プロバイダー、Security Centerの登録などである。場所の一覧はバッチファイルを正本とする。新しい`Category`は作らず、記録の設定は`Event Logs`（`event_log_config`）、ほかは`Threat Hunting`（`security_config`）とする。
+
+- DFIRBatch.rebと`persistence.reb`が扱う場所は重ねない
+- 値はそのまま出力し、良し悪しを判定しない。ただしRECmdのバッチ出力はバイナリの値を`(Binary data)`とするので、監査ポリシー（`PolAdtEv`）の行で分かるのはキーの場所と最終書き込み時刻までで、設定の中身は出ない。キーや値が無いことは行にならない。行が無いことは、既定の動作であることも、設定が消されたことも示し得る
+- `WINEVT\Channels`の`ChannelAccess`は読まない（IR04の2台で770行と1,135行になり、ほとんどがWindowsの既定である）。BFEの永続フィルターは読まない（バイナリの値で、RECmdの出力は`(Binary data)`だけである）。どちらもアドホックのレジストリ検索で調べる
+- `SafeBoot`・SIP・信頼プロバイダーはWindowsの部品の登録が大半で、IR04の2台で1台あたり約500行から600行になる。第三者の登録が紛れる場所なので読む
+
 ## RECmd標準マップセット
 
 `recmd.maps`は`recmd.batches`が挙げる全バッチ（`DFIRBatch.reb`および本章「リポジトリ所有のRECmdバッチ」）の全マップを対象とし、既定ですべて有効化する。本節が`config/config.yaml`の`recmd`設定の正本であり、Capabilityマッピング例の`registry_entries`ブロックは本節を参照する。
@@ -1027,6 +1036,7 @@ recmd:
     - DFIRBatch.reb
     - wmi-persistence.reb
     - persistence.reb
+    - host-config.reb
   include_categories:
     [
       system_info,

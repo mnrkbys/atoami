@@ -84,6 +84,9 @@ class ExtractTarget(BaseModel):
     #: Copy-type patterns whose absence is normal for the Windows version or role, so a
     #: miss records no ``W_EXTRACT_TARGET_MISSING`` (docs/design/15.4「版によって無い対象」).
     optional_paths: list[str] = []
+    #: ``optional_paths`` whose files are written at their volume-relative path while the rest of the target stays
+    #: flattened (docs/design/15.4「サービス用アカウントのハイブ」).
+    optional_preserved_paths: list[str] = []
     per_user_paths: list[str] = []
     #: ``per_user_paths`` whose absence is normal for a user, so a miss records no ``W_EXTRACT_TARGET_MISSING``.
     optional_per_user_paths: list[str] = []
@@ -119,7 +122,14 @@ class ExtractTarget(BaseModel):
 
     @model_validator(mode="after")
     def _check_exclusive(self) -> ExtractTarget:
-        has_copy = bool(self.paths or self.optional_paths or self.per_user_paths or self.optional_per_user_paths or self.per_user_trees)
+        has_copy = bool(
+            self.paths
+            or self.optional_paths
+            or self.optional_preserved_paths
+            or self.per_user_paths
+            or self.optional_per_user_paths
+            or self.per_user_trees
+        )
         if has_copy and self.is_generated:
             msg = f"E_EXTRACT_PROFILE_INVALID: target {self.artifact_type} sets both copy paths and generate"
             raise ValueError(msg)
@@ -128,7 +138,7 @@ class ExtractTarget(BaseModel):
             raise ValueError(msg)
         self._check_preserve_paths()
         # Reject a malformed stream name while loading, not halfway through an extract.
-        for pattern in [*self.paths, *self.optional_paths]:
+        for pattern in [*self.paths, *self.optional_paths, *self.optional_preserved_paths]:
             split_ads_pattern(pattern)
             self._check_dir_placeholder(pattern)
         for pattern in [*self.per_user_paths, *self.optional_per_user_paths]:

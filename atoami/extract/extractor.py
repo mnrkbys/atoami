@@ -425,15 +425,28 @@ def _plan_target(
     seen: set[str] = set()
     preserve = target.preserve_paths
 
+    # Searched first, so a file that a flattening pattern also reaches is written at its volume path.
+    for pattern in target.optional_preserved_paths:
+        unsupported_stream = _stream_filesystem_warning(volume_ref, pattern)
+        if unsupported_stream is not None:
+            warnings.append(unsupported_stream)
+            continue
+        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=True), seen, flatten=False, preserve=True)
+        artifact.files.extend(planned)
+        _extend_new(warnings, rejected)
+
     for pattern in target.paths:
         unsupported_stream = _stream_filesystem_warning(volume_ref, pattern)
         if unsupported_stream is not None:
             warnings.append(unsupported_stream)
             continue
-        planned, rejected = _plan_pattern(image, volume_ref, _files_below(pattern, preserve=preserve), seen, flatten=not preserve, preserve=preserve)
+        reached: list[bool] = []
+        planned, rejected = _plan_pattern(
+            image, volume_ref, _files_below(pattern, preserve=preserve), seen, flatten=not preserve, preserve=preserve, reached=reached
+        )
         artifact.files.extend(planned)
         _extend_new(warnings, rejected)
-        if not planned and not rejected and not is_stream_glob(split_ads_pattern(pattern)[1]):
+        if not reached and not is_stream_glob(split_ads_pattern(pattern)[1]):
             # A globbed stream is a search, and "no such stream" is a normal answer:
             # ADS-hosted execution is absent from almost every image, so warning here
             # would fire on the healthy case and train operators to skip warnings
@@ -532,9 +545,12 @@ def _plan_user_paths(image: ImageSource, volume_ref: VolumeRef, target: ExtractT
         matched = False
         for username, entry_pattern, home in _expand_user_patterns(image, volume_ref, pattern):
             for entry in image.iter_files(volume_ref, _files_below(entry_pattern, preserve=target.preserve_paths)):
-                if entry.is_dir or entry.path in seen:
+                if entry.is_dir:
                     continue
+                # A file an earlier pattern took is not missing.
                 matched = True
+                if entry.path in seen:
+                    continue
                 if _is_empty_short_name_file(image, volume_ref, entry):
                     _extend_new(warnings, [f"{W_EMPTY_SHORT_NAME}: {volume_ref.partition_key} {entry.path}"])
                     continue

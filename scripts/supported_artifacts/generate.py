@@ -323,7 +323,7 @@ def _profile_block(profile: str) -> str:
     rows = []
     for target in data["targets"]:
         paths: list[str] = []
-        for key in ("paths", "per_user_paths", "per_user_trees", "optional_paths", "optional_per_user_paths"):
+        for key in ("paths", "per_user_paths", "per_user_trees", "optional_paths", "optional_preserved_paths", "optional_per_user_paths"):
             suffix = " (optional)" if key.startswith("optional_") else ""
             paths += [f"`{path}`{suffix}" for path in target.get(key, []) if not _COMPANION.search(path)]
         generated = "generate" in target and not paths
