@@ -112,6 +112,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   upstream security fixes listed in the
   [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).
   CyberChef itself is unchanged.
+- CyberChef now installs `ua-parser-js` 2.0.11 instead of 2.0.10, which fixes a regular
+  expression that a crafted User-Agent string could keep busy for a long time
+  ([GHSA-xmcr-vgrj-vxj8](https://github.com/advisories/GHSA-xmcr-vgrj-vxj8)). "Parse User Agent"
+  uses it, and the string may come from the evidence.
 
 When updating, run `uv run atoami setup-tools update --tool cyberchef`.
 
