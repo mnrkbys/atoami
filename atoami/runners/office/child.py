@@ -25,10 +25,10 @@ import msoffcrypto
 import olefile
 from oletools import olevba
 
+from atoami.runners.office import EXIT_OUTPUT
+
 _MESSAGE_CHARS = 300
 _MAX_PROBLEMS = 20
-#: The exit code that says the output could not be stored, which is not a fault of the input.
-EXIT_OUTPUT = 3
 #: What olevba names the modules it makes up itself; none of them is source.
 _SYNTHETIC = frozenset({"xlm_macro", "VBA P-code"})
 
@@ -183,7 +183,9 @@ def _write_outputs(source: Path, name: str, modules: Path, report_path: Path) ->
         except (MemoryError, _OutputError):
             raise
         except Exception as exc:  # noqa: BLE001 -- the failure of one file is reported, not raised
-            message = _first_line(str(exc)).replace(str(source), name)
+            # The path is taken out before the text is cut: a cut path would no longer match. An OSError quotes it, so only the reason is kept.
+            text = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc).replace(str(source), name)
+            message = _first_line(text)
             report = {"encrypted": False, "problems": [], "error": f"{type(exc).__name__}: {message}"}
             status = 1
     report_path.write_text(json.dumps(report), encoding="utf-8")

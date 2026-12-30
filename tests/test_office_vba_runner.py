@@ -8,6 +8,8 @@ import errno
 import io
 import sqlite3
 import struct
+import subprocess
+import sys
 import zipfile
 from typing import TYPE_CHECKING
 
@@ -325,3 +327,27 @@ def test_a_single_file_is_not_an_artifact_directory(tmp_path: Path) -> None:
 
     with pytest.raises(FileNotFoundError, match="E_INPUT_NOT_FOUND"):
         OfficeVbaRunner().run(context=context, tool_path=tmp_path, artifact_path=source)
+
+
+def test_the_parent_does_not_import_the_office_parsers() -> None:
+    code = "import sys, atoami.runners.office.vba; print([m for m in ('oletools.olevba', 'msoffcrypto') if m in sys.modules])"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)  # noqa: S603
+
+    assert result.stdout.strip() == "[]"
+
+
+def test_a_long_host_path_is_not_in_the_report(tmp_path: Path) -> None:
+    source = tmp_path / ("d" * 180) / ("e" * 180) / "a.OTM"
+    report = tmp_path / "r.json"
+
+    assert child.main([str(source), "a.OTM", str(tmp_path / "m.jsonl"), str(report)]) == 1
+
+    assert "ddd" not in report.read_text(encoding="utf-8")
+
+
+def test_the_error_of_a_failed_task_names_the_files_that_failed(tmp_path: Path) -> None:
+    files = {f"{number}.docm": b"text" for number in range(6)}
+    files["z.docm"] = _zip({"a": b"x"})[:20]
+
+    with pytest.raises(RuntimeError, match="none of the 1 Office files.*W_OFFICE_UNREADABLE.*z.docm"):
+        _run(tmp_path, files)

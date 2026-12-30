@@ -18,7 +18,7 @@ from atoami.config import OfficeVbaOptions
 from atoami.core.operation_control import raise_if_canceled
 from atoami.runners.base import BaseRunner
 from atoami.runners.common import source_warning
-from atoami.runners.office.child import EXIT_OUTPUT
+from atoami.runners.office import EXIT_OUTPUT
 from atoami.runners.tool_exec import require_input_dir, run_tool_piped
 from atoami.vocabulary import ArtifactType
 
@@ -51,6 +51,14 @@ class _Warnings:
     def __init__(self) -> None:
         self.named: list[tuple[str, str, str]] = []
         self.omitted = 0
+        #: Why eligible files were not read, apart from what was found while listing: the error of a failed task gives these.
+        self.failures: list[str] = []
+
+    def fail(self, code: str, reason: str, source_file: str) -> None:
+        """Warn about an eligible file that was not read."""
+        if len(self.failures) < MAX_FILES_IN_ERROR:
+            self.failures.append(f"{code} {reason}: {source_file}")
+        self.add(code, reason, source_file)
 
     def add(self, code: str, reason: str, source_file: str) -> None:
         if len(self.named) < MAX_NAMED_FILES:
@@ -58,10 +66,10 @@ class _Warnings:
         else:
             self.omitted += 1
 
-    def summary(self) -> str:
-        """For the error of a failed task, whose warnings are not recorded."""
-        named = "; ".join(f"{code} {reason}: {source_file}" for code, reason, source_file in self.named[:MAX_FILES_IN_ERROR])
-        rest = len(self.named) - min(len(self.named), MAX_FILES_IN_ERROR) + self.omitted
+    def summary(self, files: int) -> str:
+        """For the error of a task that read none of ``files`` files; its warnings are not recorded."""
+        named = "; ".join(self.failures)
+        rest = files - len(self.failures)
         return f"{named}; and {rest} more" if rest else named
 
     def flush(self, context: RunContext, source: str) -> None:
@@ -115,7 +123,7 @@ class OfficeVbaRunner(BaseRunner):
                 yield from self._file_rows(context, path, source_file, warnings, read)
             warnings.flush(context, self.source_name)
             if files and not read:
-                msg = f"{E_TOOL}: none of the {len(files)} Office files could be read: {warnings.summary()}"
+                msg = f"{E_TOOL}: none of the {len(files)} Office files could be read: {warnings.summary(len(files))}"
                 raise RuntimeError(msg)
 
         return self._merge_and_export(context=context, incoming=rows())
@@ -140,7 +148,7 @@ class OfficeVbaRunner(BaseRunner):
             except RuntimeError as exc:
                 if not str(exc).startswith("E_TOOL_TIMEOUT:"):
                     raise
-                warnings.add(W_UNREADABLE, "the time limit was reached", source_file)
+                warnings.fail(W_UNREADABLE, "the time limit was reached", source_file)
                 return
             if run.returncode == EXIT_OUTPUT:
                 # With the errno of the child, a full disk is reported as E_DISK_FULL.
@@ -148,13 +156,13 @@ class OfficeVbaRunner(BaseRunner):
             try:
                 report = json.loads(report_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                warnings.add(W_UNREADABLE, f"the reader ended with exit code {run.returncode}, as it does at the memory limit", source_file)
+                warnings.fail(W_UNREADABLE, f"the reader ended with exit code {run.returncode}, as it does at the memory limit", source_file)
                 return
             if report["encrypted"]:
-                warnings.add(W_ENCRYPTED, "the document is encrypted", source_file)
+                warnings.fail(W_ENCRYPTED, "the document is encrypted", source_file)
                 return
             if run.returncode != 0:
-                warnings.add(W_UNREADABLE, report.get("error", f"exit code {run.returncode}"), source_file)
+                warnings.fail(W_UNREADABLE, report.get("error", f"exit code {run.returncode}"), source_file)
                 return
             read.append(source_file)
             if report["problems"]:
