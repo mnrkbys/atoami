@@ -461,6 +461,8 @@ CIMリポジトリは全名前空間を1つのデータベースに収めてお�
 | `W_OFFICE_UNREADABLE`             | Officeのファイルを読めない（例外、時間・メモリの上限）。名前を挙げる件数を超えた分の件数にも使う                              |
 | `W_OFFICE_PARTIALLY_READ`         | VBAの一部しか取り出せなかったと分かった                                                                                      |
 | `W_OFFICE_NOT_OFFICE_FILE`        | 拡張子はOfficeのものだが、先頭がOLEでもZIPでもないので読まなかった                                                           |
+| `W_WPN_DATABASE_UNREADABLE`       | 通知のデータベースを開けない、`Notification`表か必要な列が無い、またはサイドカーを読めない（10.20節） |
+| `W_WPN_PAYLOAD_NOT_PARSED`        | 通知の本文をXMLとして解析しない、または1 MiBを超えて格納しない（10.20節）                      |
 | `W_SRUM_DATABASE_UNREADABLE`      | `SRUDB.dat`の一部をESEのデータベースとして開けず、読まなかった                                                                |
 | `W_SRUM_TABLE_UNREADABLE`         | テーブルの途中で読めなくなり、それまでの行を残した                                                                            |
 | `W_SRUM_TABLE_ABSENT`             | カタログのテーブルがデータベースに無く、0件とした                                                                             |
@@ -3839,3 +3841,14 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | OFV-003 | 対象のファイルが無い／対象がすべて読めない                                                 | 前者は0行で`completed`、後者は`E_TOOL_EXEC_FAILED`                                                               |
 | OFV-004 | 同じ名前のメンバーを持つZIP／暗号化と判定した文書                                          | 行を出さず、前者は`W_OFFICE_UNREADABLE`、後者は`W_OFFICE_ENCRYPTED`                                              |
 | OFV-005 | 子プロセスの出力が書けない／入力が単一のファイル                                           | 順にタスクの失敗（`ENOSPC`は`E_DISK_FULL`）、`E_INPUT_NOT_FOUND`                                                 |
+
+## 14.106 Windowsの通知のテスト方針
+
+10.20節とADR-0304を検証する。データベースはテストの中で作り、通知の本文は架空の文字列を使う。実物の文字列は使わない。
+
+| ID      | 観点                                                             | 期待結果                                                                                                       |
+| ------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| WPN-001 | 本文、ハンドラー、FILETIME、0の時刻、利用者のフォルダー          | 列は元の値、`texts`は文書の順、0の時刻はnull、証拠のファイルは変わらない                                       |
+| WPN-002 | `-wal`にだけある行と、`-wal`で消えた行                           | `-wal`を適用した状態を読む                                                                                     |
+| WPN-003 | `DOCTYPE`、入れ子の`text`、壊れたXML、UTF-8でないバイト、1 MiB超 | 行は残り`texts`はnull、`W_WPN_PAYLOAD_NOT_PARSED`。1 MiB超は`payload`もnull                                    |
+| WPN-004 | データベースが無い／表が無い／開けない                           | 順に0行で`completed`、他のファイルは読んで`W_WPN_DATABASE_UNREADABLE`、すべてなら`E_PARSE_NOTIFICATION_INVALID` |

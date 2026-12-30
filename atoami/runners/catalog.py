@@ -132,6 +132,7 @@ RUNNER_DISPATCH_TABLE: dict[str, RunnerDispatchSpec] = {
         RunnerDispatchSpec("atoami.runners.onedrive.logs.OneDriveLogsRunner", None),
         RunnerDispatchSpec("atoami.runners.bits.bits.BitsJobsRunner", None),
         RunnerDispatchSpec("atoami.runners.office.vba.OfficeVbaRunner", None),
+        RunnerDispatchSpec("atoami.runners.notifications.wpn.WindowsNotificationsRunner", None),
         RunnerDispatchSpec("atoami.runners.registry.shellbags.ShellBagRunner", None),
         RunnerDispatchSpec("atoami.runners.srum.srum.SrumRunner", None),
         RunnerDispatchSpec("atoami.runners.srum.srum.SrumChildTableRunner", None),

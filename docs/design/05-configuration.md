@@ -551,6 +551,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  windows_notifications:
+    artifact_types: [windows_notification_dir]
+    runners:
+      - class: atoami.runners.notifications.wpn.WindowsNotificationsRunner
+        os: [windows]
+        enabled: true
+
   recycle_bin_entries:
     artifact_types: [recycle_bin_dir]
     runners:
@@ -1218,6 +1225,7 @@ capability_tags:
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
   onedrive_logs: [user_activity, file_access]
+  windows_notifications: [user_activity, detection]
   amcache_file_entries: [execution, software_inventory]
   amcache_driver_binaries: [execution, software_inventory]
   amcache_device_containers: [system_info]

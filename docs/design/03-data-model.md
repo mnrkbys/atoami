@@ -406,12 +406,12 @@ class Capability(StrEnum):
     ONEDRIVE_LOGS = "onedrive_logs"  # OneDriveの動作ログ（ODL）
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
     OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.18節）
+    WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
     WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
     RDP_CACHE_TILES = "rdp_cache_tiles"  # RDPのビットマップキャッシュのタイル
-    WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"
     MFT_ENTRIES = "mft_entries"

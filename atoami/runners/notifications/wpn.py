@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""The Windows notification databases (``wpndatabase.db``) read into ``windows_notifications`` rows (10.20, ADR-0304).
+
+The database is read from a working copy with its ``-wal`` and ``-journal``; the evidence is never opened. Values are
+stored as they are, and a payload is untrusted XML.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import shutil
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from xml.parsers import expat
+
+from atoami.core.operation_control import raise_if_canceled
+from atoami.runners.base import BaseRunner
+from atoami.runners.disk.ntfs_logfile.events import filetime_to_iso, filetime_to_unix_ms
+from atoami.runners.onedrive.files import Notes, artifact_files, is_artifact_file, relative
+from atoami.runners.tool_exec import require_input_dir
+from atoami.vocabulary import ArtifactType
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from atoami.runners.base import RunContext
+
+DATABASE_NAME = "wpndatabase.db"
+W_UNREADABLE = "W_WPN_DATABASE_UNREADABLE"
+W_NOT_PARSED = "W_WPN_PAYLOAD_NOT_PARSED"
+#: There are databases and not one of them could be read; a re-run reads the same bytes.
+E_INVALID = "E_PARSE_NOTIFICATION_INVALID"
+
+#: A larger payload is neither stored nor parsed; the samples stay below 5 KB.
+MAX_PAYLOAD_BYTES = 1024 * 1024
+
+_SIDECARS = ("-wal", "-journal")
+_REQUIRED = ("order", "handlerid", "payload")
+_NOTIFICATION_COLUMNS = (
+    "order",
+    "id",
+    "handlerid",
+    "type",
+    "payloadtype",
+    "tag",
+    "group",
+    "arrivaltime",
+    "expirytime",
+    "bootid",
+    "expiresonreboot",
+)
+_HANDLER_COLUMNS = ("recordid", "primaryid", "handlertype", "createdtime", "modifiedtime")
+
+
+def _quote(identifier: str) -> str:
+    return '"' + identifier.replace('"', '""') + '"'
+
+
+def _text(value: object) -> str | None:
+    if value is None:
+        return None
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else str(value)
+
+
+class _RefusedError(Exception):
+    """The payload is XML this reader does not take."""
+
+
+class _Texts:
+    """The expat handlers that collect the strings of the ``text`` elements."""
+
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+        self.current: list[str] | None = None
+        #: Elements open below the current ``text``.
+        self.depth = 0
+
+    def refuse(self, *_: object) -> None:
+        raise _RefusedError
+
+    def start(self, name: str, _attributes: dict[str, str]) -> None:
+        if self.current is not None:
+            if name == "text":
+                raise _RefusedError
+            self.depth += 1
+        elif name == "text":
+            self.current = []
+
+    def end(self, _name: str) -> None:
+        if self.current is None:
+            return
+        if self.depth:
+            self.depth -= 1
+            return
+        self.texts.append("".join(self.current))
+        self.current = None
+
+    def data(self, chunk: str) -> None:
+        if self.current is not None:
+            self.current.append(chunk)
+
+
+def payload_texts(payload: bytes) -> list[str]:
+    """The strings of the ``text`` elements, in document order.
+
+    Raises ``ValueError`` for XML that is malformed, declares a document type, or nests one ``text`` in another.
+    """
+    handlers = _Texts()
+    parser = expat.ParserCreate()
+    parser.buffer_text = True
+    parser.StartDoctypeDeclHandler = handlers.refuse
+    parser.StartElementHandler = handlers.start
+    parser.EndElementHandler = handlers.end
+    parser.CharacterDataHandler = handlers.data
+    try:
+        parser.Parse(payload, True)  # noqa: FBT003 -- expat's own signature
+    except (expat.ExpatError, _RefusedError, LookupError) as exc:  # LookupError: an encoding the XML names that is unknown
+        msg = "not XML this reader takes"
+        raise ValueError(msg) from exc
+    return handlers.texts
+
+
+@contextmanager
+def _open_copy(path: Path, artifact_path: Path, scratch: Path, notes: Notes) -> Iterator[sqlite3.Connection]:
+    """A connection to a working copy of the database and its sidecars."""
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as directory:
+        copy = Path(directory) / "database"
+        shutil.copyfile(path, copy)
+        for suffix in _SIDECARS:
+            sidecar = path.with_name(path.name + suffix)
+            if not sidecar.exists() and not sidecar.is_symlink():
+                continue
+            if is_artifact_file(sidecar, artifact_path):
+                shutil.copyfile(sidecar, Path(directory) / f"database{suffix}")
+            else:
+                notes.add(W_UNREADABLE, f"a {suffix} file is not a file of the artifact and was not read", relative(path, artifact_path))
+        connection = sqlite3.connect(copy)
+        try:
+            connection.text_factory = bytes
+            yield connection
+        finally:
+            connection.close()
+
+
+def _columns(connection: sqlite3.Connection, table: str) -> dict[str, str]:
+    """The columns of ``table`` by lower-case name; empty when there is no such table."""
+    rows = connection.execute(f"PRAGMA table_info({_quote(table)})").fetchall()
+    return {(_text(row[1]) or "").lower(): _text(row[1]) or "" for row in rows}
+
+
+def _select(columns: dict[str, str], wanted: tuple[str, ...]) -> str:
+    return ", ".join(_quote(columns[name]) if name in columns else "NULL" for name in wanted)
+
+
+def _handlers(connection: sqlite3.Connection) -> dict[object, dict[str, Any]]:
+    columns = _columns(connection, "NotificationHandler")
+    if "recordid" not in columns:
+        return {}
+    query = f"SELECT {_select(columns, _HANDLER_COLUMNS)} FROM NotificationHandler"  # noqa: S608 -- quoted names of the database
+    return {row[0]: dict(zip(_HANDLER_COLUMNS, row, strict=True)) for row in connection.execute(query)}
+
+
+def _notifications(connection: sqlite3.Connection, columns: dict[str, str]) -> Iterator[dict[str, Any]]:
+    """Each notification with its payload, which is fetched only when it is small enough."""
+    payload = _quote(columns["payload"])
+    size = f"length(CAST({payload} AS BLOB))"
+    query = (
+        f"SELECT {_select(columns, _NOTIFICATION_COLUMNS)}, {size}, "  # noqa: S608 -- quoted names of the database
+        f"CASE WHEN {size} <= {MAX_PAYLOAD_BYTES} THEN CAST({payload} AS BLOB) END FROM Notification"
+    )
+    for row in connection.execute(query):
+        yield dict(zip((*_NOTIFICATION_COLUMNS, "payload_size", "payload"), row, strict=True))
+
+
+def _time(value: object, name: str, mismatched: dict[str, object]) -> tuple[str | None, int | None]:
+    """A FILETIME as text and Unix milliseconds; 0 and no value are no time."""
+    if value is None or value == 0:
+        return None, None
+    if isinstance(value, int) and (text := filetime_to_iso(value)) is not None:
+        return text, filetime_to_unix_ms(value)
+    mismatched[name] = _text(value)
+    return None, None
+
+
+def _integer(value: object, name: str, mismatched: dict[str, object]) -> int | None:
+    if value is None or isinstance(value, int):
+        return value
+    mismatched[name] = _text(value)
+    return None
+
+
+class WindowsNotificationsRunner(BaseRunner):
+    """Reads the ``Notification`` table of each ``wpndatabase.db`` of a ``windows_notification_dir``."""
+
+    supported_artifact_types = (ArtifactType.WINDOWS_NOTIFICATION_DIR,)
+    merge_operation = "windows notifications merge"
+
+    def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
+        del tool_path  # read in-process
+        require_input_dir(artifact_path, "windows_notification_dir")
+        notes = Notes()
+
+        def all_rows() -> Iterator[dict[str, object]]:
+            files = artifact_files(artifact_path, lambda name: name == DATABASE_NAME)
+            scratch = context.output_dir / context.capability / "_tmp"
+            opened = 0
+            for path in files:
+                raise_if_canceled(f"reading {path.name}")
+                source_file = relative(path, artifact_path)
+                parts = source_file.split("/")
+                common = {
+                    "_source": self.source_name,
+                    "_artifact_id": context.artifact_id,
+                    "_host_id": context.host_id,
+                    "action": None,
+                    "user": parts[0] if len(parts) > 1 else None,
+                    "source_file": source_file,
+                }
+                try:
+                    with _open_copy(path, artifact_path, scratch, notes) as connection:
+                        columns = _columns(connection, "Notification")
+                        if any(name not in columns for name in _REQUIRED):
+                            notes.add(W_UNREADABLE, "it has no Notification table with the columns that are read", source_file)
+                            continue
+                        handlers = _handlers(connection)
+                        opened += 1
+                        for record in _notifications(connection, columns):
+                            yield {**common, **self._row(record, handlers, source_file, notes)}
+                except (OSError, sqlite3.Error) as error:
+                    notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
+            shutil.rmtree(scratch, ignore_errors=True)
+            notes.flush(context, self.source_name)
+            if files and not opened:
+                msg = f"{E_INVALID}: none of the {len(files)} notification databases could be read; first: {relative(files[0], artifact_path)}"
+                raise RuntimeError(msg)
+
+        return self._merge_and_export(context=context, incoming=all_rows())
+
+    @staticmethod
+    def _row(record: dict[str, Any], handlers: dict[object, dict[str, Any]], source_file: str, notes: Notes) -> dict[str, object]:
+        mismatched: dict[str, object] = {}
+        details: dict[str, object] = {}
+        handler = handlers.get(record["handlerid"], {})
+        payload: bytes | None = record["payload"]
+        size: int | None = record["payload_size"]
+        text: str | None = None
+        texts: list[str] | None = None
+        if size is not None and size > MAX_PAYLOAD_BYTES:
+            notes.add(W_NOT_PARSED, "a payload is larger than 1 MiB and was not stored", source_file)
+        elif payload is not None:
+            try:
+                text = payload.decode("utf-8")
+            except UnicodeDecodeError:
+                text = payload.decode("utf-8", errors="replace")
+                details["payload_base64"] = base64.b64encode(payload).decode("ascii")
+            if payload:
+                try:
+                    texts = payload_texts(payload)
+                except ValueError:
+                    notes.add(W_NOT_PARSED, "a payload is not XML that can be parsed", source_file)
+        arrival = _time(record["arrivaltime"], "ArrivalTime", mismatched)
+        row = {
+            "notification_order": record["order"],
+            "notification_id": _integer(record["id"], "Id", mismatched),
+            "app_id": _text(handler.get("primaryid")),
+            "handler_type": _text(handler.get("handlertype")),
+            "handler_created_time": _text(handler.get("createdtime")),
+            "handler_modified_time": _text(handler.get("modifiedtime")),
+            "notification_type": _text(record["type"]),
+            "payload_type": _text(record["payloadtype"]),
+            "tag": _text(record["tag"]),
+            "group_name": _text(record["group"]),
+            "texts": None if texts is None else json.dumps(texts, ensure_ascii=False),
+            "payload": text,
+            "payload_size": size,
+            "expires_on_reboot": _integer(record["expiresonreboot"], "ExpiresOnReboot", mismatched),
+            "expiry_time": _time(record["expirytime"], "ExpiryTime", mismatched)[0],
+            "boot_time": _time(record["bootid"], "BootId", mismatched)[0],
+            "timestamp": arrival[0],
+            "timestamp_unix_ms": arrival[1],
+        }
+        if mismatched:
+            details["mismatched_columns"] = mismatched
+        row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":")) if details else None
+        return row
