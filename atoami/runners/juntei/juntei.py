@@ -203,6 +203,8 @@ TASK_COLUMNS = (
 class ScheduledTasksRunner(_JunteiParser, ChildTableRunner):
     """``scheduled_tasks_dir`` -> scheduled_tasks: one parent per record, one child per time that states its zone."""
 
+    #: 2: ``enabled``, ``hidden`` and ``path_matches_uri`` are stored; version 1 left them null.
+    runner_version = 2
     tool_version_args = ("--version",)
     supported_artifact_types = (ArtifactType.SCHEDULED_TASKS_DIR,)
     merge_operation = "juntei scheduled tasks merge"

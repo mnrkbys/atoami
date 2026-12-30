@@ -97,6 +97,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null. Completed `scheduled_tasks` tasks run again
+  on the next `run`; `reanalyze` is not needed.
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.
 - The ad-hoc `evtx_dump.records` tool can now count the records of an exported event log
   (for example one written by `wevtutil epl`). It reported `records.reliable: false`
