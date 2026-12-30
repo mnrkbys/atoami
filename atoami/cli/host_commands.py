@@ -23,6 +23,7 @@ from atoami.cli._common import (
 )
 from atoami.core.case import CaseManifest, HostEntry, _next_host_id, require_path_within
 from atoami.core.integrity import delete_host_integrity_tables
+from atoami.core.manifest_lock import manifest_lock_path
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.output_links import require_no_links
 from atoami.core.run_lock import case_run_lock
@@ -158,7 +159,9 @@ def delete_host(args: argparse.Namespace) -> int:
             )
             require_confirm(args, operation="deletion", note=search_results_note(searches))
 
-        require_no_links(case_dir, case_dir / args.host_id)
+        # The definition is committed after the removal, under the manifest lock: refused there, it would be too late.
+        for path in (manifest_lock_path(case_dir), case_dir / args.host_id):
+            require_no_links(case_dir, path)
         refuse_unremovable_adhoc_jobs(
             case_dir,
             case_id=args.case_id,

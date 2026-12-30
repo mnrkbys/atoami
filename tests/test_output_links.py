@@ -14,7 +14,7 @@ import pytest
 
 from atoami.cli import main
 from atoami.core import operation_log
-from atoami.core.adhoc_jobs import accept_lock
+from atoami.core.adhoc_jobs import accept_lock, delete_job_dir, job_dir, job_lock_path, list_active_jobs
 from atoami.core.case import CaseManifest, canonicalize_case_request, save_case_manifest
 from atoami.core.integrity import integrity_table_path, write_integrity_table
 from atoami.core.manifest_lock import manifest_lock
@@ -257,3 +257,52 @@ def test_a_linked_investigation_record_is_not_created_or_opened(tmp_path: Path) 
         investigation_store.open_for_read(case_dir, "op-create")
 
     assert not (tmp_path / "made-by-the-record").exists()
+
+
+def test_a_linked_job_directory_is_not_expired_or_removed(tmp_path: Path) -> None:
+    case_dir, _ = _case(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "job.json").write_text("{}", encoding="utf-8")
+    (case_dir / "adhoc").mkdir()
+    _link_dir(job_dir(case_dir, "op-1"), outside)
+
+    with pytest.raises(ValueError, match="E_CASE_SCHEMA_INVALID"):
+        delete_job_dir(case_dir, case_id="IR-1", operation_id="op-1", actor_username="tester")
+    with pytest.raises(ValueError, match="E_CASE_SCHEMA_INVALID"):
+        job_lock_path(case_dir, "op-1")
+
+    assert _snapshot(outside) == {"job.json": b"{}"}
+
+
+def test_a_listing_does_not_open_a_linked_accept_lock(tmp_path: Path) -> None:
+    case_dir, _ = _case(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _link_dir(case_dir / "adhoc", outside)
+
+    listing = list_active_jobs(case_dir)
+
+    assert listing.failure is not None
+    assert "E_CASE_SCHEMA_INVALID" in listing.failure
+
+
+@needs_file_links
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["delete-host", "--host-id", "b", "--confirm"],
+        ["delete-artifact", "--host-id", "b", "--artifact-id", "evtx-001", "--confirm"],
+    ],
+)
+def test_a_linked_manifest_lock_stops_a_delete_before_it_removes_anything(tmp_path: Path, argv: list[str]) -> None:
+    case_dir, _ = _case(tmp_path)
+    result = case_dir / "b" / "evtx-001" / "result"
+    result.parent.mkdir(parents=True)
+    result.write_text("kept", encoding="utf-8")
+    (case_dir / "manifest.lock").symlink_to(tmp_path / "made-by-the-lock")
+
+    assert main([*argv, "--case-id", "IR-1", "--cases-dir", str(case_dir.parent)]) == 1
+
+    assert result.read_text(encoding="utf-8") == "kept"
+    assert not (tmp_path / "made-by-the-lock").exists()

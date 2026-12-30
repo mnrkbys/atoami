@@ -50,6 +50,7 @@ from atoami.core.integrity import (
     read_checked,
     record_integrity_table,
 )
+from atoami.core.manifest_lock import manifest_lock_path
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
 from atoami.core.output_links import require_no_links
 from atoami.core.run_lock import case_run_lock
@@ -348,7 +349,8 @@ def _drop_result_dir(case_dir: Path, host_id: str, artifact_id: str) -> None:
 
 def _refuse_linked_removal(case_dir: Path, scope: _RemovalScope) -> None:
     """Refuse a delete or replace, before it removes anything, when a link is on the way to what it removes (ADR-0305)."""
-    for path in scope.removal_paths(case_dir):
+    # The definition is committed after the removals, under this lock: refused there, it would be too late.
+    for path in (manifest_lock_path(case_dir), *scope.removal_paths(case_dir)):
         require_no_links(case_dir, path)
 
 

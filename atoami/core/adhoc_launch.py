@@ -107,6 +107,10 @@ def start_worker(  # noqa: PLR0913 -- the job, the worker's module and the limit
         log_dir.mkdir()
         with (log_dir / "stdout.log").open("wb") as out, (log_dir / "stderr.log").open("wb") as err:
             worker = subprocess.Popen(command, stdout=out, stderr=err, **DETACHED_SPAWN_KWARGS)  # noqa: S603
+    except ValueError as exc:
+        # A link in the way of the log directory: the job is expired like any other whose worker will never run.
+        _abandon_unstarted_worker(job, error_code="E_CASE_SCHEMA_INVALID", message=str(exc))
+        raise WorkerStartError(StartFailure("E_CASE_SCHEMA_INVALID", str(exc))) from exc
     except OSError as exc:
         if _job_gone(case_dir, job.operation_id):
             raise _gone_before_start() from exc
