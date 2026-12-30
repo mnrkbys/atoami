@@ -1,6 +1,6 @@
 # Read Text From RDP Cache Sheets With Tesseract
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Scope: new optional capability over RDP bitmap caches
 
@@ -25,7 +25,10 @@ Measured offline with Tesseract 5.5.0:
 - Scale 2x with a bicubic filter written with the standard library; default thresholding.
 - Use English and Japanese data when present.
 
-Open, waiting for the user: how Tesseract and its language data are installed, and whether analysis runs OCR by default.
+- The user installs Tesseract and its language data; AtoAmi finds and uses them. `tools.tesseract` and `tools.tessdata` can name their places, like other tools; without them the absolute entries of `PATH` and the engine's default data directory are used.
+- OCR runs by default when Tesseract is found, and disabling the runner stops it. Without Tesseract the run succeeds, writes no row and says so with a warning; the image capability is never affected.
+
+`setup-tools` does not install it for now because there is no official binary distribution to pin. Adding that later is to be considered; it can record the same two keys.
 
 ## Alternatives Considered
 
@@ -33,6 +36,8 @@ Open, waiting for the user: how Tesseract and its language data are installed, a
 - A row per word: a phrase or a Japanese string would not match.
 - Dropping low-confidence words: a partial address can be the only trace.
 - Adaptive thresholding: better on the self-drawn screens, worse on the real sheets.
+- `setup-tools` installing the engine, or only pinned language data: no official engine binary, and one more download source.
+- Running OCR only on request: an investigator would not know it exists.
 - Pillow for scaling: saves about 16 seconds per order, but adds a dependency for one fixed-factor filter.
 - Reading the sheets the tiles capability published: an ordering dependency between capabilities.
 
@@ -40,7 +45,8 @@ Open, waiting for the user: how Tesseract and its language data are installed, a
 
 - Rows are leads, with false strings and misses; absence of a match says nothing.
 - Japanese is weak and unverified on a real screen.
-- Engine builds differ between installs, so rows record the version.
+- Engine builds differ between installs, so results can differ and rows record the version.
+- With Tesseract installed, analysing a host takes about a minute and a half longer.
 
 ## Revisit When
 

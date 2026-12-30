@@ -5749,9 +5749,15 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 10.17のシートをTesseractで読み、行の文字列にする（ADR-0303）。対象の型は`rdp_cache_dir`である。結果は**検索の手がかり**で、推定である。値の根拠はシートの画像であり、`read_rdp_cache_sheet`で確かめる。
 
-Tesseractは任意の機能である。無くても`rdp_cache_tiles`と画像の読み取りは変わらない。
+### Tesseractの導入と場所
 
-**未定（利用者の判断待ち）:** Tesseractと言語データの導入方法、および解析で既定で動かすかどうか。
+Tesseractは任意の機能で、利用者がエンジンと言語データを入れる（Linuxはディストリビューションのパッケージ、WindowsはUB Mannheimのインストーラなど）。`setup-tools`は取得しない。
+
+- 実行ファイルは`config/tools.yaml`の`tools.tesseract`、言語データのディレクトリは`tools.tessdata`で指定する（5章）。どちらも省略できる
+- `tools.tesseract`が無ければ`PATH`の絶対パスの項目だけから`tesseract`を探し、カレントディレクトリは使わない。`tools.tessdata`が無ければTesseractの既定の場所を使う
+- 対象の`rdp_cache_dir`があれば、Tesseractの有無にかかわらず実行対象になる。止めるには`config/config.yaml`でこのRunnerを`enabled: false`にする
+- `run`の開始前の必須条件（5章「run時のtools必須条件」）には含めない。Tesseractが見つからなければ、行を書かずに成功とし、`W_OCR_TOOL_NOT_FOUND`でOCRを行わなかったことを示す
+- `tools.tesseract`が指すファイルが無いときは`E_TOOL_NOT_FOUND`、実行や出力の読み取りの失敗、時間切れはこのCapabilityの失敗とする。いずれも`rdp_cache_tiles`には影響しない
 
 ### 入力と読み方
 
@@ -5759,8 +5765,8 @@ Tesseractは任意の機能である。無くても`rdp_cache_tiles`と画像の
 - 各シートを`rtl`と`ltr`の両方で読む。まとめて描かれた画面は`rtl`、入力した文字のように少しずつ描かれた部分は`ltr`で続いて読める（10.17「向き」）
 - 前処理は、透明を白にしたグレースケールをbicubicで2倍にするだけである。標準ライブラリで行い、PGMでTesseractへ渡す
 - `--psm 11`、二値化はTesseractの既定とする
-- 言語は`eng`と`jpn`で、言語データがあるものだけを使う。無い言語は警告して続ける。どれも無ければ失敗とする
-- 1枚ずつ順に実行し、Tesseractのスレッドは1とする。1枚ごとに時間の上限を置く
+- 言語は`eng`と`jpn`で、言語データがあるものだけを使う。無い言語は`W_OCR_LANGUAGE_MISSING`を出して続ける。どれも無ければ行を書かず、同じ警告でOCRを行わなかったことを示す
+- 1枚ずつ順に実行し、Tesseractのスレッドは1とする。1枚の時間の上限は60秒とする（実測は約1.5秒）。メモリの上限は置かない（拡大は約74 MB、Tesseractは大きい画像の試用で約400 MB）
 
 ### 行
 
@@ -5774,13 +5780,15 @@ OCRが1行と認識した文字列を1行とする（パターンA）。
 | `source_file` | キャッシュファイル |
 | `sheet_index`・`order`・`sheet_sha256` | 読んだシート。`sheet_index`は`tile_index // 256`、`order`は`rtl`か`ltr`、`sheet_sha256`は`rdp_cache_tiles`の行の同じ向きのハッシュと一致する |
 | `left`・`top`・`width`・`height` | 行を囲む範囲。シート（1024×1024）のピクセル |
-| `engine_version`・`language`・`language_data_sha256` | 読んだエンジン、指定した言語と言語データ |
+| `engine_version`・`language` | 読んだエンジンの版と指定した言語（`eng+jpn`など） |
 | `line_index` | シートと向きの中の行の順番 |
 | `timestamp`・`timestamp_unix_ms`・`action` | 常にnull |
 
-`details`には`inferred: true`と、語ごとの文字列・信頼度・範囲を持つ。信頼度が低い語も捨てない。しきい値はRunnerに持たせず、利用者が`confidence_mean`・`confidence_min`で絞る。
+`details`には`inferred: true`と、語ごとの文字列・信頼度・範囲、使った言語データのSHA-256（`language_data_sha256`、言語ごと）を持つ。信頼度が低い語も捨てない。しきい値はRunnerに持たせず、利用者が`confidence_mean`・`confidence_min`で絞る。
 
 `left`・`top`からタイルは、行が`top // 64`、列が`left // 64`のセルである。`sheet_cell`は`ltr`では`行×16＋列`、`rtl`では`行×16＋15−列`である。
+
+実行し直すと、その実行の結果で行を置き換える。OCRを行わなかった実行は行を残さない。
 
 検索は`query_records`で行う。IOCの一括検索の対象にはしない。RDPキャッシュ以外の画像は読まない。
 
