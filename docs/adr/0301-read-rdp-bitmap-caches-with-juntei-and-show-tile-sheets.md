@@ -26,6 +26,8 @@ A host used as an RDP client keeps fragments of the remote screen in `Cache????.
 
 ## Consequences
 
+- Sheets are published per run and read only through committed rows, like the string tables of memory images.
+- An 8-bit `.bmc` cache has no palette, so its colours may differ from the screen.
 - The order of tiles is the order of storage, not a screen position; the reading-direction observation comes from a single host.
 - AtoAmi returns images through MCP for the first time; a client that cannot show them still has the rows.
 - A person can open the sheets or read them through the client.

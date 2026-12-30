@@ -968,7 +968,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 結果はMCPの画像コンテント（`image/png`）と、`sheet`・`order`・`source_file`・`tile_index`の最初と最後・`sha256`を持つ構造化した本文である。
 
 - `sheet`は行にある値だけを受け付ける。ファイルシステムのパスは受け付けず、返さない。行に無い値は`E_EVIDENCE_NOT_FOUND`
-- 返す前にファイルのハッシュを行の値と照合し、違えば`E_INPUT_HASH_MISMATCH`
+- 返す前にファイルのハッシュを行の値と照合する。ファイルが無い、または違えば読まず`E_QUERY_STORE_CHANGED`（`details.reason`は`raw_missing` / `raw_hash_mismatch`）。ストアの参加と`W_QUERY_SOURCE_NOT_COMPLETED`は`query_records`と同じ（10.17節「シートの公開と読み取り」）
 - 画像を読めないクライアントとモデルは、本文と`rdp_cache_tiles`の行だけを使う
 
 ### `search_strings`
