@@ -21,6 +21,8 @@ Design: `docs/design/10-normalized-schema.md` 10.23.
 
 Points 2 to 5 wait for the user's decision.
 
+Point 4 gives little in practice. On the NIST OST only 1 of the 14 `IPM.Note` items has a `BodyPreview`: the bodies are in `PidTagHtml` (0x1013, 10 items), compressed RTF (0x1009, 3) and plain text (0x1000, 1). HTML is Outlook's default today. Juntei writes the HTML as bytes with `--properties`, cut at 4,096 bytes, and does not turn it into text. A preview taken from the HTML would be AtoAmi's own conversion, and most of the 4,096 bytes of an Outlook body can be styles before any text.
+
 ## Alternatives Considered
 
 - **Our own PST/OST parser, or another library.** Not chosen: the existing tool already gives the rows the questions need.
