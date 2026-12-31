@@ -55,6 +55,7 @@ ALLOWED |= {
     "article",
     "details",
     "summary",
+    "b",
 }
 ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start", "lang", "name"}
 
@@ -356,7 +357,7 @@ def test_the_markdown_subset() -> None:
     written = markdown("# T\n\n- a\n  - **b** *c*\n\n3. d\n\n| h |\n|---|\n| `x\\|y` |\n\n---\n\n    code\n\nC:\\Users\\a &lt; [l](u)")
     assert written == (
         "<h3>T</h3><ul><li>a<ul><li><strong>b</strong> <em>c</em></li></ul></li></ul>"
-        '<ol start="3"><li>d</li></ol><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table>'
+        '<ol start="3"><li>d</li></ol><div class="scroll"><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table></div>'
         "<hr><pre><code>code\n</code></pre><p>C:\\Users\\a &amp;lt; [l](u)</p>"
     )
 
@@ -438,9 +439,11 @@ def test_the_marks_are_grey_words_and_every_link_lands(tmp_path: Path) -> None:
         assert f"Basis: {confidence}</span>" in document
     assert "<td>高</td>" in document
     style = document.split("<style>")[1].split("</style>")[0]
-    for colour in re.findall(r"#([0-9a-fA-F]{3,6})\b", style):
+    marks = [rule for rule in style.split("}") if rule.lstrip().startswith(".basis")]
+    assert len(marks) == 4
+    for colour in re.findall(r"#([0-9a-fA-F]{3,6})\b", "".join(marks)):
         digits = colour if len(colour) == 6 else "".join(c * 2 for c in colour)
-        assert digits[0:2] == digits[2:4] == digits[4:6] or digits.lower() in {"5b2d8e", "e3d5f2"}
+        assert digits[0:2] == digits[2:4] == digits[4:6]
     parsed = _Page(document)
     anchors = {attributes["id"] for _, attributes in parsed.tags if "id" in attributes}
     assert {attributes["href"][1:] for tag, attributes in parsed.tags if tag == "a"} <= anchors
@@ -457,8 +460,8 @@ def test_only_a_level_in_a_confidence_column_is_shaded() -> None:
         ("level-medium", "<strong>Medium</strong>"),
         ("level-low", "低（Low）"),
     ]
-    assert written.count("class=") == 3
-    assert "class=" not in markdown("| 信頼度 |\n|---|\n| 高 |\n\n高")
+    assert written.count('class="level ') == 3
+    assert 'class="level' not in markdown("| 信頼度 |\n|---|\n| 高 |\n\n高")
 
 
 def test_the_shade_is_explained_only_where_there_is_one(tmp_path: Path) -> None:

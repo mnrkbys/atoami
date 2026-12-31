@@ -40,7 +40,7 @@ _PARSER = MarkdownIt("zero").enable(["heading", "lheading", "table", "list", "fe
 
 #: A section's own heading is ``h2``, so the headings inside its text start two levels down.
 _HEADING_SHIFT = 2
-_PLAIN = frozenset({"paragraph", "bullet_list", "list_item", "table", "thead", "tbody", "tr", "th", "td", "em", "strong"})
+_PLAIN = frozenset({"paragraph", "bullet_list", "list_item", "thead", "tbody", "tr", "th", "td", "em", "strong"})
 
 
 def _written(character: str) -> str:
@@ -137,4 +137,6 @@ def _tag(token: Token, kind: str, slash: str) -> str:
         return f'<ol start="{int(start)}">' if start is not None and not slash else f"<{slash}ol>"
     if kind == "td" and token.meta:  # the word alone is marked, not the whole cell
         return "</span></td>" if slash else f'<td><span class="level {token.meta["class"]}">'
+    if kind == "table":  # a wide table scrolls by itself
+        return "</table></div>" if slash else '<div class="scroll"><table>'
     return f"<{slash}{token.tag}>" if kind in _PLAIN else ""
