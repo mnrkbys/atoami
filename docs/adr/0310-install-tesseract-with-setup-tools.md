@@ -15,6 +15,12 @@
 - Only the OCR program, its libraries, the licence files and the two languages are placed; the training programs are not.
 - The design says that the Linux build is not an official one and recommends 5.5.6 or later for a Tesseract the user installs.
 
+## Verification
+
+- Linux x86_64 (WSL2): the AppImage of 5.5.6 was unpacked by the handler, started (`--version`, `--list-langs`) and read a small image with each language, without a network.
+- On the RDP bitmap cache of one public image, 5.5.6 read 21 of 26 expected lines in 121 s (7,955 rows) and 5.5.0 read 22 in 128 s (7,883 rows), with mean confidence 71.0 and 71.4. One image and one cache: close enough to take the release with the fixes.
+- Windows: the GitHub workflow installed it and read the small image.
+
 ## Alternatives Considered
 
 - Running the Windows installer: it changes the host and needs privileges.
