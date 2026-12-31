@@ -323,6 +323,8 @@ targets:
   - artifact_type: office_macro_dir
     # The Office files that run at startup, also taken into file_collection above; office_vba_modules reads this copy
     # (docs/design/15-disk-image-extraction.md「永続化に使われるファイル」).
+    # NormalEmail.dotm, the template Outlook edits mail with, is taken here only: whether its VBA ever runs on its own is not
+    # confirmed, so it is not listed among the persistence files of file_collection.
     preserve_paths: true
     optional_paths:
       - "/Program Files/Microsoft Office/root/Office*/XLSTART/**"
@@ -338,6 +340,7 @@ targets:
       - "/Users/{username}/AppData/Roaming/Microsoft/Excel/XLSTART/**"
       - "/Users/{username}/AppData/Roaming/Microsoft/AddIns/**"
       - "/Users/{username}/AppData/Roaming/Microsoft/Templates/Normal.dotm"
+      - "/Users/{username}/AppData/Roaming/Microsoft/Templates/NormalEmail.dotm"
       - "/Users/{username}/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM"
 
   - artifact_type: bits_dir
