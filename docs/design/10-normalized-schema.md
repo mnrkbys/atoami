@@ -5790,7 +5790,7 @@ Windows 11 22H2以降の`%SystemRoot%\appcompat\pca`のログをJunteiの`parse-
 
 | カラム名 | 内容 |
 | --- | --- |
-| `log` | TEXT。`PcaAppLaunchDic`・`PcaGeneralDb0`・`PcaGeneralDb1` |
+| `log` | TEXT。Junteiの出力のまま。`PcaAppLaunchDic`か`PcaGeneralDb<番号>`（番号は0・1等） |
 | `event_type` | TEXT。Junteiの分類。`LastLaunch`・`InstallerFailed`・`DriverBlocked`・`AbnormalExit`・`PcaResolve`・`Other` |
 | `record_type` | TEXT。null許容。`PcaGeneralDb`の種類の番号。`PcaAppLaunchDic`の行はnull |
 | `path` | TEXT。null許容。記録のパス。`%programfiles%`・`%USERPROFILE%`等の環境変数の表記は展開しない |
