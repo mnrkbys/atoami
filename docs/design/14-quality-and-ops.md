@@ -3854,3 +3854,14 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | WPN-003 | `DOCTYPE`、入れ子の`text`、壊れたXML、UTF-8でないバイト、1 MiB超 | 行は残り`texts`はnull、`W_WPN_PAYLOAD_NOT_PARSED`。1 MiB超は`payload`もnull                                    |
 | WPN-004 | データベースが無い／表が無い／開けない                           | 順に0行で`completed`、他のファイルは読んで`W_WPN_DATABASE_UNREADABLE`、すべてなら`E_PARSE_NOTIFICATION_INVALID` |
 | WPN-005 | 最初の行から読めないデータベースだけ／写しの入出力の失敗         | 順に`E_PARSE_NOTIFICATION_INVALID`（再実行しない）、元の`OSError`のまま。容量不足はそのまま失敗にする         |
+
+## 14.108 PCAのログのテスト方針
+
+10.21節とADR-0306を検証する。試料はテストの中で作り、公開の試料はリポジトリに入れない。
+
+| ID      | 観点                                                     | 期待結果                                                                   |
+| ------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| PCA-001 | Junteiの出力（起動、異常終了、時刻の無い行、知らない項目） | 列は出力のまま、`timestamp`はUTCの行だけ、`problems`と未知の項目は警告     |
+| PCA-002 | 対象のファイルが無い／行がどこにも無い                   | 順に起動せず0行／`W_JUNTEI_NO_RECORDS`で`completed`                        |
+| PCA-003 | 実物のJuntei: CRLF・LF、UTF-16の`PcaGeneralDb`           | 行と時刻を読み、出力の項目の集合がRunnerの宣言と一致する                   |
+| PCA-004 | ディスクイメージの抽出で`pca`が無い                      | 警告せず、アーティファクトを作らない                                       |

@@ -5783,3 +5783,31 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 **通知の本文には個人の情報が入りうる。** 消えた通知（期限、利用者の操作、上限の超過）は表に残らず、復元しない。通知の無いアプリの登録、`WNSPushChannel`・`HandlerSettings`等のほかの表は読まない。Windows 8の`appdatabase.xml`・`appdb.dat`は対象外である。
 
 確かめた実物は、Windows 10と11の公開の試料（各8件、`-wal`なし）と、Windows 10の公開の演習イメージ（4利用者）である。演習イメージの1利用者では、`-wal`を適用すると8件が14件になり、本体だけにある行のうち6件は消えていた。`badge`の通知は実物で確かめていない。
+
+## 10.21 Program Compatibility Assistantのログ（`pca_entries`）
+
+Windows 11 22H2以降の`%SystemRoot%\appcompat\pca`のログをJunteiの`parse-file pca`で読む（ADR-0306）。対象の型は`pca_dir`である。値はJunteiの出力のまま格納し、判定は付けない。パターンAである。
+
+| カラム名 | 内容 |
+| --- | --- |
+| `log` | TEXT。`PcaAppLaunchDic`・`PcaGeneralDb0`・`PcaGeneralDb1` |
+| `event_type` | TEXT。Junteiの分類。`LastLaunch`・`InstallerFailed`・`DriverBlocked`・`AbnormalExit`・`PcaResolve`・`Other` |
+| `record_type` | TEXT。null許容。`PcaGeneralDb`の種類の番号。`PcaAppLaunchDic`の行はnull |
+| `path` | TEXT。null許容。記録のパス。`%programfiles%`・`%USERPROFILE%`等の環境変数の表記は展開しない |
+| `path_user` | TEXT。null許容。Junteiが`path`の`\Users\<name>\`から取った名前。実行した利用者を示すものではない |
+| `description`・`vendor`・`version`・`program_id` | TEXT。null許容。`PcaGeneralDb`の値。`program_id`はAmcacheの`ProgramId`と同じ形の値である |
+| `exit_code`・`message` | TEXT。null許容。`PcaGeneralDb`の値の文字列のまま |
+| `time`・`time_zone` | TEXT。null許容。Junteiの出力 |
+| `line` | INTEGER。ファイル内の行番号 |
+| `problems` | JSON。null許容 |
+| `source_file` | TEXT。アーティファクト内の相対パス |
+
+このほかに共通カラム、`row_index`、`details`・`timestamp`・`timestamp_unix_ms`を持つ。`action`は常にnullである。一意キーは`(_host_id, _artifact_id, _source, source_file, row_index)`とする。既定射影は`timestamp`・`event_type`・`path`・`exit_code`・`message`・`source_file`・`line`とする。
+
+- **時刻:** `timestamp`は、`time_zone`が`UTC`の行の`time`である（10.13節）。どちらのログもUTCで書かれる
+- **時刻の意味:** `LastLaunch`はそのパスの最後の起動としてPCAが記録した時刻で、前の起動は残らない。ほかの行はPCAがその事象を記録した時刻である。PCAはすべての起動を記録するわけではないので、行が無いことは実行されていないことを示さない。`DriverBlocked`はドライバの読み込みが止められた記録であり、実行の記録ではない
+- **利用者:** ログはシステム全体で1つであり、利用者ごとではない
+- **ファイルの扱い:** 対象は`PcaAppLaunchDic.txt`と`PcaGeneralDb<番号>.txt`である。改行はCRLFとLFの両方を読む。行の無いファイルは`W_JUNTEI_NO_RECORDS`にする
+- **実行の痕跡:** `capability_tags`に`execution`を付け、`program_execution`の対象にする。行は数百件程度で、時刻順のページを埋めない
+
+確かめた実物は、Windows 11の公開の試料（231行）である。試料の改行はLFで、CRLFは自作の試料で確かめた。
