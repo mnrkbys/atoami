@@ -335,7 +335,15 @@ def test_the_markdown_subset() -> None:
     )
 
 
-@pytest.mark.parametrize(("text", "tag"), [("調査の結果です", '<html lang="ja">'), ("レポート", '<html lang="ja">'), ("调查结果 report", "<html>")])
+@pytest.mark.parametrize(
+    ("text", "tag"),
+    [
+        ("調査の結果です", '<html lang="ja">'),
+        ("レポート", '<html lang="ja">'),
+        ("\uff9a\uff8e\uff9f\uff70\uff84", '<html lang="ja">'),
+        ("调查结果 report", "<html>"),
+    ],
+)
 def test_only_a_report_with_kana_is_marked_japanese(tmp_path: Path, text: str, tag: str) -> None:
     """RPH-011."""
     context, _ = _case(tmp_path, [_event(1)])
@@ -343,3 +351,10 @@ def test_only_a_report_with_kana_is_marked_japanese(tmp_path: Path, text: str, t
     investigation.start(obs("o1"))
     _publish(investigation, _section("s1", text, observation_ids=["o1"]))
     assert f"<!DOCTYPE html>\n{tag}\n" in _exported(context, tmp_path)
+
+
+def test_hidden_characters_neither_vanish_nor_pair_with_a_backslash() -> None:
+    """RPH-002: after a backslash, at the end of a line and in code, beside a private-use character of the text itself."""
+    assert markdown("name\\\x00.txt") == "<p>name\\\\u0000.txt</p>"
+    assert markdown("name\x00.txt") == "<p>name\\u0000.txt</p>"
+    assert markdown("end\x0b\n\n`a\rb` \U000f0000\x1f") == "<p>end\\u000B</p><p><code>a\\u000Db</code> \U000f0000\\u001F</p>"

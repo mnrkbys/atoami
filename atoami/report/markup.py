@@ -9,6 +9,7 @@ the parser's tokens, so an element or attribute that is not written here cannot 
 from __future__ import annotations
 
 import html
+import itertools
 import re
 from typing import TYPE_CHECKING
 
@@ -21,6 +22,9 @@ if TYPE_CHECKING:
 #: separators, and lone surrogates (which UTF-8 cannot hold).
 _HIDDEN = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
 
+#: The first code point of the supplementary private use area.
+_PRIVATE_USE = 0xF0000
+
 #: ``zero`` starts from nothing but paragraphs and text: raw HTML, images, links, autolinks and reference definitions stay off.
 _PARSER = MarkdownIt("zero").enable(["heading", "lheading", "table", "list", "fence", "code", "hr", "emphasis", "backticks", "escape", "newline"])
 
@@ -29,13 +33,13 @@ _HEADING_SHIFT = 2
 _PLAIN = frozenset({"paragraph", "bullet_list", "list_item", "table", "thead", "tbody", "tr", "th", "td", "em", "strong"})
 
 
-def _visible(found: re.Match[str]) -> str:
-    return found[0] if found[0] == "\t" else f"\\u{ord(found[0]):04X}"
+def _written(character: str) -> str:
+    return f"\\u{ord(character):04X}"
 
 
 def text(value: str) -> str:
     """``value`` as HTML text or as the value of a quoted attribute, with hidden characters written as ``\\uXXXX``."""
-    return html.escape(_HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04X}", value), quote=True)
+    return html.escape(_HIDDEN.sub(lambda found: _written(found[0]), value), quote=True)
 
 
 def code_block(value: str) -> str:
@@ -44,8 +48,16 @@ def code_block(value: str) -> str:
 
 def markdown(source: str) -> str:
     """The HTML of one section's text."""
-    # Written visibly before parsing: the parser would turn a NUL into U+FFFD and a lone CR into a line break. A tab stays for it to read.
-    return _render(_PARSER.parse(_HIDDEN.sub(_visible, source.replace("\r\n", "\n"))))
+    source = source.replace("\r\n", "\n")
+    # The parser rewrites a NUL and a lone CR and trims some other controls, so each hidden character but the tab goes through it as a
+    # private-use character the text does not hold, and is written visibly only afterwards. A visible form put in beforehand would be
+    # read as Markdown: its backslash would pair with one already there.
+    present = set(source)
+    hidden = sorted(character for character in present if character != "\t" and _HIDDEN.match(character))
+    free = (chr(code) for code in itertools.count(_PRIVATE_USE) if chr(code) not in present)
+    stand_ins = dict(zip(hidden, free, strict=False))
+    written = _render(_PARSER.parse(source.translate(str.maketrans(stand_ins))))
+    return written.translate(str.maketrans({stand_in: _written(character) for character, stand_in in stand_ins.items()}))
 
 
 def _render(tokens: list[Token]) -> str:

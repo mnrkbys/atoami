@@ -23,7 +23,7 @@ MAX_VALUE_CHARS = 4000
 MAX_ROW_BYTES = 20 * 1024 * 1024
 
 #: Hiragana and katakana: only Japanese is written with them, so their presence says the report is Japanese.
-_KANA = re.compile("[\u3041-\u3096\u30a1-\u30fa]")
+_KANA = re.compile("[\u3041-\u3096\u30a1-\u30fa\u31f0-\u31ff\uff66-\uff9f]")
 
 _STYLE = """
 body { font-family: system-ui, sans-serif; line-height: 1.6; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; }
