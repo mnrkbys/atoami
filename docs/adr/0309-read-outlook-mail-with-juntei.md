@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (draft; nothing is implemented)
+Proposed (nothing is implemented yet)
 
 ## Context
 
@@ -15,13 +15,13 @@ Design: `docs/design/10-normalized-schema.md` 10.23.
 1. Call `juntei parse-file outlook` as a separate program; copy none of its code or definitions.
 2. A new artifact type for PST and OST files, extracted from the usual Outlook folders. Thunderbird is out of scope.
 3. Every item becomes rows, whatever its class, with one row per time (submitted, delivered, created). Recipients are columns of the item; attachments are their own capability with name, size and SHA-256.
-4. Store the 256-character body preview only.
+4. Store only the `BodyPreview` Juntei writes (256 characters).
 5. Attachment content is written only when asked for, through an ad-hoc derivation into `derived_files`.
 6. Unreadable files become warnings, from Juntei's messages and the `Problems` count.
 
-Points 2 to 5 wait for the user's decision.
+The user approved points 2 to 5 as written.
 
-Point 4 gives little in practice. On the NIST OST only 1 of the 14 `IPM.Note` items has a `BodyPreview`: the bodies are in `PidTagHtml` (0x1013, 10 items), compressed RTF (0x1009, 3) and plain text (0x1000, 1). HTML is Outlook's default today. Juntei writes the HTML as bytes with `--properties`, cut at 4,096 bytes, and does not turn it into text. A preview taken from the HTML would be AtoAmi's own conversion, and most of the 4,096 bytes of an Outlook body can be styles before any text.
+With point 4 the body is mostly not available, which the design and, once implemented, the MCP guide say. Text from HTML bodies is to be asked of Juntei rather than converted in AtoAmi. On the NIST OST only 1 of the 14 `IPM.Note` items has a `BodyPreview`: the bodies are in `PidTagHtml` (0x1013, 10 items), compressed RTF (0x1009, 3) and plain text (0x1000, 1). HTML is Outlook's default today. Juntei writes the HTML as bytes with `--properties`, cut at 4,096 bytes, and does not turn it into text. A preview taken from the HTML would be AtoAmi's own conversion, and most of the 4,096 bytes of an Outlook body can be styles before any text.
 
 ## Alternatives Considered
 

@@ -5939,7 +5939,7 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 
 ## 10.23 Outlookのメール（`outlook_items`・`outlook_attachments`）
 
-設計の下書き（ADR-0309。未実装）。OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む。値は出力のまま持ち、判定は付けない。
+設計（ADR-0309。未実装）。OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む。値は出力のまま持ち、判定は付けない。
 
 ### 対象と取り出し
 
@@ -5959,7 +5959,7 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 - 宛先は`Recipients`の表を種類ごとに項目の行へまとめる
 - 種類に固有の列（予定の開始と終了、連絡先の値など）は`details`に持つ
 - 本文は`body_preview`（先頭256文字）だけを持つ。全文は格納しない
-- `body_preview`はプレーンテキストの本文がある項目にしか入らない。NISTのOSTでは、`IPM.Note`の14件のうち値があるのは1件である。本文はHTML（`PidTagHtml`、0x1013）に10件、圧縮RTF（0x1009）に3件、プレーンテキスト（0x1000）に1件ある。今のOutlookの既定はHTMLなので、ほとんど空になる見込みである。Junteiは`--properties`でHTMLをバイト列のまま出し、文字にしない（4,096バイトで切れる）
+- `body_preview`はプレーンテキストの本文がある項目にしか入らない。NISTのOSTでは、`IPM.Note`の14件のうち値があるのは1件である。本文はHTML（`PidTagHtml`、0x1013）に10件、圧縮RTF（0x1009）に3件、プレーンテキスト（0x1000）に1件ある。今のOutlookの既定はHTMLなので、**本文はほぼ得られない**。実装のときは、MCPのガイドにもこのことを書き、本文の検索や、空の`body_preview`を「本文が無い」と読まないようにする。Junteiは`--properties`でHTMLをバイト列のまま出し、文字にしない（4,096バイトで切れる）
 
 ### 添付の中身
 
