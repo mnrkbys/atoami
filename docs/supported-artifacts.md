@@ -173,6 +173,7 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 | `recentfilecache_entries` | RecentFileCache.bcf, the program list of Windows 7 | `recentfilecache_dir` | In-house | Windows |  |
 | `bits_jobs` | BITS jobs and their files, live and recovered | `bits_dir` | In-house | Windows |  |
 | `windows_notifications` | Windows notifications still stored: application, times, text and XML | `windows_notification_dir` | In-house | Windows |  |
+| `windows_notifications_removed` | Windows notifications in the main database file that its `-wal` removes (no removal time or cause) | `windows_notification_dir` | In-house | Windows |  |
 | `pca_entries` | PCA logs: last launches, abnormal exits and other compatibility events | `pca_dir` | Juntei | Windows |  |
 | `office_vba_modules` | VBA modules of the Office files that run at startup: names and source (no verdicts) | `office_macro_dir` | oletools | Windows |  |
 | `srum_app_resource_usage` | SRUM: CPU, memory and I/O use per application | `srum_dir` | In-house | Windows |  |
@@ -292,6 +293,7 @@ parser of this repository; the others drive an external tool.
 | BITS jobs | BITS: `qmgr.db`, its logs and `qmgr*.dat` | In-house | `bits_jobs` |
 | Office macros | VBA of the Office files that run at startup, or other Office documents given as `office_macro_dir` | oletools | `office_vba_modules` |
 | Windows notifications | Notification database of each user: `wpndatabase.db` | In-house | `windows_notifications` |
+| Removed Windows notifications | The same database, when it has a `-wal` file | In-house | `windows_notifications_removed` |
 | PCA logs | Program Compatibility Assistant: `appcompat\pca` of Windows 11 22H2 and later | Juntei | `pca_entries` |
 | OneDrive sync database | OneDrive: `SyncEngineDatabase.db` | In-house | `onedrive_items` |
 | OneDrive deletions | OneDrive: `SafeDelete.db` | In-house | `onedrive_deletions` |

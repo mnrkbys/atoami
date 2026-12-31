@@ -180,6 +180,7 @@ capability_tags:
   bits_jobs: [persistence, file_access]
   office_vba_modules: [persistence, execution]
   windows_notifications: [user_activity, detection]
+  windows_notifications_removed: [user_activity, detection]
   pca_entries: [execution]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
