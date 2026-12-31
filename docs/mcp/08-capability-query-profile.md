@@ -864,7 +864,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `recentfilecache_entries` | `...appcompat.recentfilecache.RecentFileCacheRunner`   | `full`               | 絞り込みなし                                         |
 | `office_vba_modules` | `...office.vba.OfficeVbaRunner` | `class_scoped` | ソースの形で残るVBAだけ。p-codeだけのマクロとXLMは入らない（10.18節） |
 | `windows_notifications` | `...notifications.wpn.WindowsNotificationsRunner` | `class_scoped` | データベースに残る通知だけ。消えた通知は入らない（10.20節） |
-| `windows_notifications_removed` | `...notifications.wpn.WindowsRemovedNotificationsRunner` | `class_scoped` | `-wal`の適用で無くなる通知。チェックポイントの後は本体にも残らない（10.20節） |
+| `windows_notifications_removed` | `...notifications.wpn.WindowsRemovedNotificationsRunner` | `class_scoped` | -walの適用で無くなる通知。チェックポイントの後は本体にも残らない（10.20節） |
 | `pca_entries` | `...juntei.juntei.PcaRunner` | `class_scoped` | PCAが記録した起動と事象だけ。行が無くても実行されていないことは示さない（10.21節） |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |
