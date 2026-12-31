@@ -20,7 +20,9 @@ format, the record or the MCP tools changes.
 The page is arranged for reading, not as a dump: the cited observations are grouped under the findings that rest on them,
 in time order, with a short place in the source taken from the locator and the declared unique key; the tool call and the
 row are folded in `<details>`. A finding's `confidence` is shown as `Basis: …` in grey shades and borders, never in
-colours that read as safe or dangerous, and is not mixed up with the High/Medium/Low written in the report text.
+colours that read as safe or dangerous, and is not mixed up with the High/Medium/Low written in the report text. That
+level is shaded in one purple, only in a table cell under a `確度`/`Confidence` heading that holds the word and nothing else
+(the user wants it visible at a glance); no other text is searched.
 
 Markdown is parsed with `markdown-it-py` (MIT, with `mdurl`, MIT) with raw HTML, images, links and autolinks off.
 
