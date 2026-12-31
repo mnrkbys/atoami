@@ -124,6 +124,7 @@ def setup_tools(args: argparse.Namespace) -> int:
                     },
                     "memprocfs": {"release_url": settings.memprocfs.release_url},
                     "sevenzip": settings.sevenzip.release_url,
+                    "tesseract": settings.tesseract.release_url,
                 },
             },
         )

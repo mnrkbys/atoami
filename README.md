@@ -492,7 +492,7 @@ the investigation workflow and report structure. We also studied
 
 Thanks to the maintainers of the tools and rules used in analysis, including
 [Hayabusa](https://github.com/Yamato-Security/hayabusa), [evtx_dump](https://github.com/omerbenamram/evtx), [EZ Tools](https://ericzimmerman.github.io/), [Volatility 3](https://github.com/volatilityfoundation/volatility3), [MemProcFS](https://github.com/ufrisk/MemProcFS), [YARA-X](https://github.com/VirusTotal/yara-x), [YARA Forge](https://github.com/YARAHQ/yara-forge),
-[capa](https://github.com/mandiant/capa), [FLOSS](https://github.com/mandiant/flare-floss), [Detect It Easy](https://github.com/horsicq/Detect-It-Easy), [CyberChef](https://github.com/gchq/CyberChef), [Speakeasy](https://github.com/mandiant/speakeasy), [7-Zip](https://www.7-zip.org/), [pstrings](https://github.com/mnrkbys/pstrings), [ripgrep](https://github.com/BurntSushi/ripgrep) and [Juntei](https://github.com/Yamato-Security/juntei).
+[capa](https://github.com/mandiant/capa), [FLOSS](https://github.com/mandiant/flare-floss), [Detect It Easy](https://github.com/horsicq/Detect-It-Easy), [CyberChef](https://github.com/gchq/CyberChef), [Speakeasy](https://github.com/mandiant/speakeasy), [7-Zip](https://www.7-zip.org/), [Tesseract](https://github.com/tesseract-ocr/tesseract) (on Linux, [AlexanderP's AppImage](https://github.com/AlexanderP/tesseract-appimage), not an official build), [pstrings](https://github.com/mnrkbys/pstrings), [ripgrep](https://github.com/BurntSushi/ripgrep) and [Juntei](https://github.com/Yamato-Security/juntei).
 See the [setup manifest](config/setup-tools.yaml) for upstream sources.
 
 Public training materials used in evaluation included:

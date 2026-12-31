@@ -137,7 +137,7 @@ def test_the_removed_pip_package_key_is_refused() -> None:
 
 
 def test_memprocfs_comes_before_sevenzip_and_is_pinned_in_the_lock() -> None:
-    assert PINNABLE_TOOLS[-2:] == ("memprocfs", "sevenzip")
+    assert PINNABLE_TOOLS[-3:] == ("memprocfs", "sevenzip", "tesseract")
     assert "memprocfs" not in REQUIREMENTS_TOOLS
 
 
@@ -481,7 +481,7 @@ def test_the_cli_pins_into_the_lock_and_lists_this_hosts_archive(
 
     assert main(["setup-tools", "list", *common]) == 0
     listed = json.loads(capsys.readouterr().out)
-    assert listed["supported_tools"][-2] == "memprocfs"
+    assert listed["supported_tools"][-3] == "memprocfs"
     assert listed["sources"]["memprocfs"] == {"release_url": "https://github.com/ufrisk/MemProcFS/releases"}
     [record] = listed["pinned"]["memprocfs"]
     assert (record["url"], len(record["sha256"])) == (_URLS[record["name"]], 64)

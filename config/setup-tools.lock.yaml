@@ -163,3 +163,20 @@ tools:
       version: '26.06'
       url: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz
       sha256: 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+  tesseract:
+    windows-x64:
+      version: 5.5.6
+      url: https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe
+      sha256: 094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8
+    linux-x86_64:
+      version: 5.5.6
+      url: https://github.com/AlexanderP/tesseract-appimage/releases/download/v5.5.6/tesseract-5.5.6_lept-1.87-x86_64.AppImage
+      sha256: dd7786856416de76c81130683bf131234a749301bc1797caec8f6800a9f62b31
+    tessdata-eng:
+      version: 4.1.0
+      url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata
+      sha256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+    tessdata-jpn:
+      version: 4.1.0
+      url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/jpn.traineddata
+      sha256: 1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d

@@ -12,6 +12,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `setup-tools` installs Tesseract 5.5.6 with English and Japanese `tessdata_fast` 4.1.0 on Windows x64 and Linux
+  x86_64, so `rdp_cache_text` needs no manual installation
+  ([ADR-0310](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0310-install-tesseract-with-setup-tools.md)).
+  Windows takes upstream's installer (unsigned); Linux takes AlexanderP's AppImage, which upstream's guide points to
+  and is not an official build. It is part of `--all` and replaces a `tools.tesseract` you wrote; `run` still works
+  without it. For a Tesseract of your own, use 5.5.6 or later.
 - `remote_access_logs` reads the logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera, and ScreenConnect's
   `user.config`, with Juntei, from the new artifact type `remote_access_dir`: connections, addresses, file transfers
   and commands, as the tools wrote them
