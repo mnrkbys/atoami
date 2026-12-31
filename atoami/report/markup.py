@@ -96,7 +96,7 @@ def _mark_levels(tokens: list[Token]) -> None:
             case "td_open":
                 level = _LEVELS.get(_plain(tokens[position + 1]) or "") if column in columns else None
                 if level is not None:
-                    token.meta = {"class": level}
+                    token.meta = tokens[position + 2].meta = {"class": level}  # the cell's opening and closing token
                 column += 1
             case "th_open":
                 column += 1
@@ -135,6 +135,6 @@ def _tag(token: Token, kind: str, slash: str) -> str:
     if kind == "ordered_list":
         start = token.attrGet("start")
         return f'<ol start="{int(start)}">' if start is not None and not slash else f"<{slash}ol>"
-    if kind == "td" and not slash and token.meta:
-        return f'<td class="{token.meta["class"]}">'
+    if kind == "td" and token.meta:  # the word alone is marked, not the whole cell
+        return "</span></td>" if slash else f'<td><span class="level {token.meta["class"]}">'
     return f"<{slash}{token.tag}>" if kind in _PLAIN else ""

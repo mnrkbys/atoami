@@ -38,9 +38,10 @@ nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: 
 nav ul { list-style: none; padding: 0; margin: 0; }
 nav ul ul { padding-left: 1rem; }
 main { padding: 1.5rem 2rem; min-width: 0; border-left: 1px solid #ccc; }
+nav, main { overflow-wrap: anywhere; }
 h2 { border-bottom: 2px solid #222; margin-top: 2.5rem; }
 table { border-collapse: collapse; display: block; overflow-x: auto; margin: 0.5rem 0; }
-th, td { border: 1px solid #bbb; padding: 0.25rem 0.6rem; text-align: left; vertical-align: top; }
+th, td { border: 1px solid #bbb; padding: 0.25rem 0.6rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
 th { background: #f2f2f2; }
 code, pre { font-family: ui-monospace, monospace; background: #f2f2f2; }
 code { overflow-wrap: anywhere; }
@@ -54,9 +55,10 @@ pre code { background: none; }
 .basis-supported { background: #ddd; }
 .basis-hypothesis { border-style: dashed; }
 .observation, .reference { border-left: 3px solid #ccc; padding-left: 0.8rem; margin: 0.8rem 0; }
-td.level-high { background: #5b2d8e; color: #fff; }
-td.level-medium { background: #e3d5f2; }
-td.level-low { border: 2px dashed #5b2d8e; }
+.level { display: inline-block; border: 1px solid #5b2d8e; border-radius: 4px; padding: 0 0.4rem; white-space: nowrap; }
+.level-high { background: #5b2d8e; color: #fff; }
+.level-medium { background: #e3d5f2; }
+.level-low { border-style: dashed; }
 .fact { font-weight: 600; margin: 0.1rem 0; }
 .when, .place, .muted, .cut { color: #555; font-size: 0.9rem; margin: 0.1rem 0; }
 summary { cursor: pointer; font-size: 0.9rem; }
@@ -110,7 +112,7 @@ def _row_html(row: Row) -> str:
         return f"<p>Row not written: {text(row.reason or '')}.</p>"
     held = [(name, _value(value)) for name, value in row.values.items() if value is not None]
     left = len(row.values) - len(held)
-    note = f'<p class="muted">{left} column{"" if left == 1 else "s"} with no value left out.</p>' if left else ""
+    note = f'<p class="muted">Not shown: {left} column{"" if left == 1 else "s"} without a value.</p>' if left else ""
     return f"<p>Row:</p>{_pairs(held)}{note}"
 
 
@@ -141,6 +143,11 @@ def _place(body: dict[str, Any]) -> str:
     return " · ".join(parts) if parts else _value(body["locator"])
 
 
+def _time(utc: str) -> str:
+    """``utc`` without the zeros a fraction of a second ends in; the stored text is shown with the source."""
+    return re.sub(r"\.(\d*?)0+Z$", lambda found: f".{found[1]}Z" if found[1] else "Z", utc)
+
+
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
@@ -166,7 +173,10 @@ class _Page:
     def line(self, observation_id: str) -> str:
         body = self.report.observations[observation_id].body
         link = f'<a href="#observation-{self.numbers[observation_id]}">{text(observation_id)}</a>'
-        return f"{link}: {text(body['utc'] or 'no time')} — {_value(body['fact'])}"
+        observation = self.report.observations[observation_id]
+        withdrawn = " (withdrawn)" if observation.withdrawn else ""
+        when = "no time" if body["utc"] is None else _time(body["utc"])
+        return f"{link}{withdrawn}: {text(when)} — {_value(body['fact'])}"
 
     def observation(self, observation_id: str) -> str:
         if observation_id in self.written:
@@ -177,13 +187,14 @@ class _Page:
         folded = [
             ("Observation", f"{_value(observation_id)} version {observation.version}"),
             ("Artifact", _value(body["artifact_id"])),
+            ("Time (stored)", _value(body["utc"]) if body["utc"] is not None else "none"),
             ("Tool", _value(body["tool"])),
             ("Arguments", _value(body["arguments"])),
             ("Locator", _value(body["locator"])),
         ]
         row = None if self.row_of is None else self.row_of(observation)
         written = "" if row is None else self.rows.add(row)
-        when = f"{text(body['utc'])} (UTC)" if body["utc"] is not None else "No time"
+        when = f"{text(_time(body['utc']))} (UTC)" if body["utc"] is not None else "No time"
         withdrawn = '<p class="muted">This observation was withdrawn.</p>' if observation.withdrawn else ""
         return (
             f'<div class="observation" id="observation-{self.numbers[observation_id]}">'
@@ -269,7 +280,7 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
         f'<section id="section-{number}">\n<h2>{text(section.heading)}</h2>\n{page.index(number - 1)}\n{markdown(section.text)}\n</section>\n'
         for number, section in enumerate(report.sections, start=1)
     ]
-    legend = f'<p class="muted">{_LEVEL_NOTE}</p>\n' if any('<td class="level-' in section for section in sections) else ""
+    legend = f'<p class="muted">{_LEVEL_NOTE}</p>\n' if any('<span class="level ' in section for section in sections) else ""
     sources, groups = page.sources()
     contents = "".join(f'<li><a href="#section-{number}">{text(section.heading)}</a></li>' for number, section in enumerate(report.sections, 1))
     inner = "".join(f'<li><a href="#{anchor}">{title}</a></li>' for anchor, title in groups)

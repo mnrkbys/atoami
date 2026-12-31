@@ -194,7 +194,7 @@ def test_row_citations_carry_the_row_and_others_the_call(tmp_path: Path, monkeyp
     assert "needle" in blocks[2]
     assert "<p>Row" not in blocks[2] + blocks[3]
     assert re.findall(r'<a href="#observation-(\d)">', document) == ["1", "2", "3", "4"]
-    assert "with no value left out" in blocks[0]
+    assert re.search(r"Not shown: \d+ columns without a value\.", blocks[0])
     assert "<th>src_ip</th>" not in blocks[0]
 
 
@@ -410,7 +410,7 @@ def test_observations_are_in_time_order_with_their_place(tmp_path: Path) -> None
 
     assert [re.search("Source of (\\w)", block)[1] for block in blocks] == ["c", "b", "d", "a"]
     first = blocks[0]
-    assert first.index("2026-01-02") < first.index("event time") < first.index("fact of c") < first.index(HOST) < first.index("a.bin")
+    assert first.index("2026-01-02T00:00:00Z") < first.index("event time") < first.index("fact of c") < first.index(HOST) < first.index("a.bin")
     assert "<code>a.bin</code> · offset <code>16</code>" in first
     assert "record_id <code>7</code>" in blocks[1].split("<details>")[0]
     assert "<code>dir/x</code>" in blocks[2].split("<details>")[0]
@@ -452,7 +452,7 @@ def test_only_a_level_in_a_confidence_column_is_shaded() -> None:
         "| 確度 | Confidence | 内容 |\n|---|---|---|\n| 高 | **Medium** | 高 |\n| 低（Low） | 侵入前の利用のみ高 | Low |\n| `高` | <b>高</b> | x |"
     )
     written = markdown(table)
-    assert re.findall(r'<td class="([^"]+)">(.*?)</td>', written) == [
+    assert re.findall(r'<td><span class="level (level-\w+)">(.*?)</span></td>', written) == [
         ("level-high", "高"),
         ("level-medium", "<strong>Medium</strong>"),
         ("level-low", "低（Low）"),
@@ -469,3 +469,17 @@ def test_the_shade_is_explained_only_where_there_is_one(tmp_path: Path) -> None:
     assert page._LEVEL_NOTE not in _exported(context, tmp_path)
     _publish(investigation, _section("s1", "| Confidence |\n|---|\n| High |", observation_ids=["o1"]))
     assert page._LEVEL_NOTE in _exported(context, tmp_path, name="shaded.html")
+
+
+def test_a_withdrawn_observation_says_so_where_it_is_only_named(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    stored = "2026-01-01T00:00:00.120000000Z"
+    findings = [finding("F1", observation_ids=["o1"]), finding("F2", observation_ids=["o1"])]
+    investigation.start({**obs("o1"), "utc": stored}, *findings)
+    investigation.write("correction", [{"op": "withdraw_observation", "id": "o1", "reason": "r", "change": {"reason": "r"}}])
+    _publish(investigation, _section("s1", finding_refs=[{"id": f"F{n}", "version": 1, "role": "assert"} for n in (1, 2)], observation_ids=["o1"]))
+    document = _exported(context, tmp_path)
+
+    assert document.count(">o1</a> (withdrawn): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
+    assert stored in document.split("<details>")[1]
