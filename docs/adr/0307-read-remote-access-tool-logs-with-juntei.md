@@ -27,6 +27,7 @@ Remote access tools are used for hands-on access and file transfer, and write lo
 
 - Real samples exist for AnyDesk and TeamViewer only; Splashtop is an excerpt and the other three are self-made, so their rows are less certain.
 - Events whose wording Juntei does not know are not rows; the files remain searchable.
+- Only the default locations listed in 10.22 are collected; a portable copy elsewhere needs `extract --path`.
 - ScreenConnect sessions are in the Application event log, not here.
 - Commands in Atera and AnyDesk rows can carry secrets.
 

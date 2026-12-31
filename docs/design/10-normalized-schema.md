@@ -5799,7 +5799,20 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 | Atera         | `Packages/AgentPackage*/log.txt`                                              |
 | ScreenConnect | `ScreenConnect Client (<id>)/user.config`                                     |
 
-Junteiは名前と親フォルダーでツールを見分けるため、取り出しはボリューム上の配置を保つ（`preserve_paths`）。取り出すのは上のログと設定だけで、AnyDeskの`*.conf`（パスワードのハッシュ等を持つ）は取り出さない。どのツールも無いのが普通なので、アーティファクトが無いことは警告しない。インストール先や利用者のフォルダー以外に置かれたポータブル版のログは自動では取り出さない。
+Junteiは名前と親フォルダーでツールを見分けるため、取り出しはボリューム上の配置を保つ（`preserve_paths`）。`Connections.txt`と`Connections_incoming.txt`は`TeamViewer`、`*.log`は`RustDesk`、`log.txt`は`Packages/AgentPackage*`、`user.config`は`ScreenConnect Client (<id>)`のフォルダーの中のものだけを入力とする。
+
+既定の取り出しは次の場所だけを起点とする（下位のフォルダーを含む）。どれも無いのが普通なので、アーティファクトが無いことは警告しない。
+
+| ツール        | 端末全体の場所                                                                                                           | 利用者ごと（`/Users/{username}/`）   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| AnyDesk       | `/ProgramData/AnyDesk`                                                                                                   | `AppData/Roaming/AnyDesk`            |
+| TeamViewer    | `/Program Files/TeamViewer`、`/Program Files (x86)/TeamViewer`                                                           | `AppData/Roaming/TeamViewer`         |
+| Splashtop     | `/Program Files/Splashtop/Splashtop Remote/Server/log`、同`(x86)`                                                        |                                      |
+| RustDesk      | `/Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log`                                                     | `AppData/Roaming/RustDesk/log`       |
+| Atera         | `/Program Files/ATERA Networks/AteraAgent/Packages/AgentPackage*`、同`(x86)`（`log.txt`だけ）                            |                                      |
+| ScreenConnect | `/ProgramData/ScreenConnect Client (*)`、`/Windows/System32/config/systemprofile/AppData/Local/ScreenConnect Client (*)`、同`SysWOW64`（`user.config`だけ） | `AppData/Local/ScreenConnect Client (*)` |
+
+取り出すのは上の表のログと設定だけで、AnyDeskの`*.conf`（パスワードのハッシュ等を持つ）は取り出さない。表に無い場所（インストール先を変えたもの、任意のフォルダーのポータブル版、RustDeskのサービス版以外のシステムのプロファイル等）は自動では取り出さない。`extract --path`で`remote_access_dir`として取り出せる。
 
 ScreenConnectのクライアントは、接続・コマンド・ファイル転送をファイルではなくApplicationのイベントログに書く。それらは`event_timeline`で読む。
 
@@ -5807,7 +5820,7 @@ ScreenConnectのクライアントは、接続・コマンド・ファイル転�
 
 1件の出来事を親の1行とする（パターンB）。親のカラム: `tool`・`log`・`event_type`・`direction`・`remote_id`・`remote_name`・`remote_address`・`local_id`・`local_address`・`local_user`・`profile_user`・`authentication`・`connection_type`・`connection_id`・`file`・`file_action`・`time`・`end_time`・`time_written`・`time_zone`・`detail`・`message`・`line`・`problems`・`source_file`・`row_index`。
 
-- **時刻:** 子の行（`time_kind`は`time`・`end_time`）にするのは、値がUTCの形（末尾`Z`）のときだけである。Junteiは、ツールがUTCで書くか時差を書くログの時刻をUTCにする（`time_zone`は`UTC`か`+09:00`等）。`time_zone`が`Local`の時刻は端末の現地時刻で、時差が分からないので変換せず、`time`の列にだけ残す。`Local (no year)`（Splashtopの`SPLog.txt`）は年が無く`time`は空で、`time_written`に書かれた文字列が残る。ScreenConnectの`user.config`に時刻は無い
+- **時刻:** 親の`time`・`end_time`はJunteiの文字列をそのまま持つ。現地時刻の値は子にできないため親に残す（共通のパターンBと違い、親にも時刻の文字列がある）。期間の絞り込みと時系列は子の行を使う。子の行（`time_kind`は`time`・`end_time`）にするのは、値がUTCの形（末尾`Z`）のときだけである。Junteiは、ツールがUTCで書くか時差を書くログの時刻をUTCにする（`time_zone`は`UTC`か`+09:00`等）。`time_zone`が`Local`の時刻は端末の現地時刻で、時差が分からないので変換せず、`time`の列にだけ残す。`Local (no year)`（Splashtopの`SPLog.txt`）は年が無く`time`は空で、`time_written`に書かれた文字列が残る。ScreenConnectの`user.config`に時刻は無い
 - 時刻の無い行は子を持たない。期間で絞ると現れないので、期間を指定せずにも引く
 - TeamViewerのログの時差は直前の`Start:`の行のもので、実行中に夏時間が切り替わると次の`Start:`まで1時間ずれる。Ateraの日付は端末の地域の形式で、日と月の順が決まらないファイルでは`time`が空になる（`problems`）
 - **期間:** `end_time`を持つのはTeamViewerの接続の一覧だけである。ほかは`SessionEnd`の行が別にあり、Runnerは組にしない
@@ -5830,4 +5843,4 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 
 ### 確かめた範囲
 
-実物の試料があるのはAnyDesk（9.8.3と抜粋）とTeamViewer（15.50.5）である。Splashtopは公開の抜粋、RustDesk・Atera・ScreenConnectは自作の試料だけで確かめた。ツールの版が変わると文言が変わり、行が出なくなりうる。行が無いことは、接続が無かったことを示さない。全部の行は`search_evidence`で元のファイルを調べる。
+実物の試料があるのはAnyDesk（9.8.3と抜粋）とTeamViewer（15.50.5）である。Splashtopは公開の抜粋、RustDesk・Atera・ScreenConnectは自作の試料だけで確かめた。ツールの版が変わると文言が変わり、行が出なくなりうる。行が無いことは、接続が無かったことを示さない。行にならなかった内容は、元のファイルを`search_strings`で一致を探すか、`read_evidence_file`で読む。
