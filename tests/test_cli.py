@@ -38,6 +38,7 @@ from atoami.tool_setup.handlers.pstrings import PstringsSetupHandler
 from atoami.tool_setup.handlers.rg import RgSetupHandler
 from atoami.tool_setup.handlers.sevenzip import SevenZipSetupHandler
 from atoami.tool_setup.handlers.speakeasy import SpeakeasySetupHandler
+from atoami.tool_setup.handlers.tesseract import TesseractSetupHandler
 from atoami.tool_setup.handlers.volatility3 import Volatility3SetupHandler
 from atoami.tool_setup.handlers.yara_forge import YaraForgeSetupHandler
 from atoami.tool_setup.handlers.yara_x import YaraXSetupHandler
@@ -531,6 +532,7 @@ def test_cli_setup_tools_list_uses_default_sources(capsys: object) -> None:
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     ]
     assert payload["sources"]["hayabusa"].startswith("https://github.com/Yamato-Security/")
     assert payload["sources"]["evtx_dump"].startswith("https://github.com/omerbenamram/")
@@ -571,6 +573,7 @@ def test_cli_setup_tools_install_dry_run_all(capsys: object) -> None:
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     ]
     assert all(step["action"] == "install" for step in payload["steps"])
 
@@ -599,6 +602,7 @@ def test_cli_setup_tools_update_dry_run_all(capsys: object) -> None:
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     ]
     assert all(step["action"] == "update" for step in payload["steps"])
 
@@ -1004,6 +1008,12 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
         _fake_update("memprocfs", "memprocfs", "memprocfs/venv/bin/python", "version=5.19.5", {"uv": "uv-fake"}),
     )
 
+    monkeypatch.setattr(
+        TesseractSetupHandler,
+        "update",
+        _fake_update("tesseract", "tesseract", "tesseract/5.5.6/AppRun", "version=5.5.6", {"download_url": "https://example.invalid/t.AppImage"}),
+    )
+
     # No handler of the orchestrator is left real: one that is would fetch from the network and start what it fetched.
     handlers = ToolSetupOrchestrator(SetupToolsSettings())._handlers.values()  # noqa: SLF001
     assert all(type(handler).update.__name__ == "_update" for handler in handlers)
@@ -1040,6 +1050,7 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     ]
     assert all(result["action"] == "update" for result in payload["results"])
     assert payload["results"][0]["sources"]["download_url"] == "https://example.invalid/hayabusa.zip"
@@ -1073,6 +1084,7 @@ def test_cli_setup_tools_update_all_applies_in_fixed_order(
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     ]
     assert payload["results"][14]["sources"] == {"uv": "uv-fake"}
 

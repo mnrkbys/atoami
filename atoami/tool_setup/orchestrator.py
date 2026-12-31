@@ -22,6 +22,7 @@ from atoami.tool_setup.handlers import (
     RgSetupHandler,
     SevenZipSetupHandler,
     SpeakeasySetupHandler,
+    TesseractSetupHandler,
     Volatility3SetupHandler,
     YaraForgeSetupHandler,
     YaraXSetupHandler,
@@ -67,6 +68,7 @@ class ToolSetupOrchestrator:
             "speakeasy": SpeakeasySetupHandler(settings, speakeasy_source),
             "memprocfs": MemProcFSSetupHandler(settings, lock_source),
             "sevenzip": SevenZipSetupHandler(settings, lock_source),
+            "tesseract": TesseractSetupHandler(settings, lock_source),
         }
 
     def supported_tools(self) -> list[ToolName]:

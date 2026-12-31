@@ -5753,7 +5753,7 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 ### Tesseractの導入と場所
 
-Tesseractは任意の機能で、利用者がエンジンと言語データを入れる（Linuxはディストリビューションのパッケージ、WindowsはUB Mannheimのインストーラなど）。`setup-tools`は取得しない。
+Tesseractは任意の機能である。`setup-tools`で導入する（Windows x64とLinux x86_64。11章「Tesseractの導入」、ADR-0310）か、利用者がエンジンと言語データを入れる（ディストリビューションのパッケージなど。細工した画像の脆弱性の修正が続いているため、5.5.6以降を勧める）。
 
 - 実行ファイルは`config/tools.yaml`の`tools.tesseract`、言語データのディレクトリは`tools.tessdata`で指定する（5章）。どちらも省略できる
 - `tools.tesseract`が無ければ`PATH`の絶対パスの項目だけから`tesseract`を探し、カレントディレクトリは使わない。`tools.tessdata`が無ければTesseractの既定の場所を使う

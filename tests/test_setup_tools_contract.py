@@ -107,6 +107,7 @@ def test_the_supported_tool_set_and_order_match_the_contract() -> None:
         "speakeasy",
         "memprocfs",
         "sevenzip",
+        "tesseract",
     )
     assert ToolSetupOrchestrator(SetupToolsSettings()).supported_tools() == list(SUPPORTED_TOOLS)
 
@@ -945,16 +946,45 @@ def test_list_names_the_tools_this_host_cannot_install(
         (
             "darwin",
             "arm64",
-            {"eztools", "evtx_dump", "hayabusa", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"},
+            {
+                "eztools",
+                "evtx_dump",
+                "hayabusa",
+                "pstrings",
+                "rg",
+                "juntei",
+                "yara_x",
+                "capa",
+                "floss",
+                "die",
+                "cyberchef",
+                "memprocfs",
+                "sevenzip",
+                "tesseract",
+            },
         ),
         # eztools, hayabusa, evtx_dump, pstrings, rg, yara_x and capa are installed for x86_64 and aarch64 alike.
         (
             "linux",
             "riscv64",
-            {"eztools", "evtx_dump", "hayabusa", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "cyberchef", "memprocfs", "sevenzip"},
+            {
+                "eztools",
+                "evtx_dump",
+                "hayabusa",
+                "pstrings",
+                "rg",
+                "juntei",
+                "yara_x",
+                "capa",
+                "floss",
+                "cyberchef",
+                "memprocfs",
+                "sevenzip",
+                "tesseract",
+            },
         ),
         # FTL-013: upstream publishes no FLOSS for Linux aarch64. MPF-011: nor does `memprocfs` publish a wheel for it. SZP-014: 7-Zip is set up on x64 only.
-        ("linux", "aarch64", {"floss", "memprocfs", "sevenzip"}),
+        ("linux", "aarch64", {"floss", "memprocfs", "sevenzip", "tesseract"}),
     ],
 )
 def test_list_names_every_tool_this_host_cannot_install(

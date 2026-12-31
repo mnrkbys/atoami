@@ -118,7 +118,7 @@ Active ad-hoc jobs (2)
 
 外部解析ツール（`config/tools.yaml`の`tools.*`が指す実行ファイル）を取得・更新し、配置先を`config/tools.yaml`へ記録するコマンド。導入する版・URL・SHA-256は`config/setup-tools.lock.yaml`が固定し、`pin`だけがそれを動かす（規則のデータのYARA Forgeは固定せず、最新のリリースを導入する。本節「YARA Forgeの導入」）。ケースを対象としないため`--case-id`を持たず、ケースディレクトリにも`operations_log.sqlite`にも書き込まない。
 
-対象ツールと配布元設定の正本は`config/setup-tools.yaml`、導入する取得物の正本は`config/setup-tools.lock.yaml`（いずれも5章）とする。対象は`hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`yara_forge`・`capa`・`floss`・`die`・`cyberchef`・`eztools`・`volatility3`・`speakeasy`・`memprocfs`・`sevenzip`の16で、この列挙順を固定実行順とする。`yara_x`はYARA-Xの`yr`で、MCPの`yara_x.scan`と`yara_x.pe_*`が使う（`docs/mcp/06-evidence-access.md`「YARA-X」「PEの情報」）。配置と固定の仕方は`pstrings`・`rg`と同じである。`yara_forge`はYARA Forgeの規則のパッケージで、`yara_x.scan`の`rule_set`が使う（本節「YARA Forgeの導入」）。`capa`・`floss`・`die`は、MCPのファイルを対象にする解析が使う（同「capa」「FLOSS」「Detect It Easy」）。どのRunnerも要求せず、導入しなくても`run`には影響しない。`capa`・`floss`の配置と固定の仕方は`yara_x`と同じで、`die`は本節「Detect It Easyの導入」による。`cyberchef`はNode.jsとCyberChefで、MCPの`cyberchef.bake`が使う（本節「CyberChefの導入」）。`speakeasy`はWindowsのエミュレーターで、MCPの`speakeasy.emulate`が使う（本節「speakeasyの導入」）。`memprocfs`はMemProcFSで、`MemProcFSRunner`とMCPの`memprocfs.yara`が使う（本節「MemProcFSの導入」）。`sevenzip`は7-Zipのコマンドライン版で、MCPの`sevenzip.list`・`sevenzip.extract`が使う（本節「7-Zipの導入」）。
+対象ツールと配布元設定の正本は`config/setup-tools.yaml`、導入する取得物の正本は`config/setup-tools.lock.yaml`（いずれも5章）とする。対象は`hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`yara_forge`・`capa`・`floss`・`die`・`cyberchef`・`eztools`・`volatility3`・`speakeasy`・`memprocfs`・`sevenzip`・`tesseract`の17で、この列挙順を固定実行順とする。`yara_x`はYARA-Xの`yr`で、MCPの`yara_x.scan`と`yara_x.pe_*`が使う（`docs/mcp/06-evidence-access.md`「YARA-X」「PEの情報」）。配置と固定の仕方は`pstrings`・`rg`と同じである。`yara_forge`はYARA Forgeの規則のパッケージで、`yara_x.scan`の`rule_set`が使う（本節「YARA Forgeの導入」）。`capa`・`floss`・`die`は、MCPのファイルを対象にする解析が使う（同「capa」「FLOSS」「Detect It Easy」）。どのRunnerも要求せず、導入しなくても`run`には影響しない。`capa`・`floss`の配置と固定の仕方は`yara_x`と同じで、`die`は本節「Detect It Easyの導入」による。`cyberchef`はNode.jsとCyberChefで、MCPの`cyberchef.bake`が使う（本節「CyberChefの導入」）。`speakeasy`はWindowsのエミュレーターで、MCPの`speakeasy.emulate`が使う（本節「speakeasyの導入」）。`memprocfs`はMemProcFSで、`MemProcFSRunner`とMCPの`memprocfs.yara`が使う（本節「MemProcFSの導入」）。`sevenzip`は7-Zipのコマンドライン版で、MCPの`sevenzip.list`・`sevenzip.extract`が使う（本節「7-Zipの導入」）。
 
 | サブコマンド | 引数                                                                                                                                                                 | 動作                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -132,7 +132,7 @@ Active ad-hoc jobs (2)
 - `--tool`に未対応のツール名を与えた場合は`E_INPUT_INVALID`とし、対応ツール名を併記する。argparseの`choices`による汎用エラー（終了コード`2`）では上記のコード契約を満たさないため、受理可能な値の検証はハンドラ側で行う。内部で解決できないツール名は`E_SETUP_TOOL_UNSUPPORTED`とする。`pin`も同じ名前を受理する（`yara_forge`を除く。下記「`setup-tools pin`」）
 - `--all`は上記の固定順で実行する。`--tool`を複数指定した場合は指定順で実行する
 - `--tools-config`（既定`config/tools.yaml`）の`tools.<key>`へ配置後の実行ファイルパスを記録する。ファイルが無ければ作る。`config/tools.yaml`は環境ごとのファイルで、リポジトリでは管理しない（5章「ツール実行パス」）。`--setup-lock`（既定`config/setup-tools.lock.yaml`）はlockのパス、`--volatility3-requirements`（既定`config/volatility3-requirements.txt`）は`volatility3`の要件ファイル（5章）のパスである
-- **lockの対象は`hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`capa`・`floss`・`die`・`cyberchef`・`eztools`・`memprocfs`・`sevenzip`の13である。** `yara_forge`はlockを持たず、`pin`の対象でもない（下記「YARA Forgeの導入」）。 lockの`cyberchef`は、実行環境のキー（`windows-x64`・`linux-x86_64`・`linux-aarch64`）ごとにNode.jsの取得物を持ち、CyberChefとその依存のnpmのパッケージは本リポジトリの`config/cyberchef/package-lock.json`が固定する（本節「CyberChefの導入」）。 `volatility3`・`speakeasy`はlockを持たず、別の要件ファイル（5章「`volatility3-requirements.txt`」「`speakeasy-requirements.txt`」）で固定する。以下のlockに関する規則（lockの版の導入、SHA-256の照合）は`volatility3`に適用せず、`volatility3`の導入は下記「Volatility 3の導入」に定める。`die`のlockはWindowsの取得物だけを持つ。Linuxでの`die`の`install`・`update`にも以下のlockに関する規則を適用せず、lockを読まない（lockが無くても、`die`の欄が無くても止まらない）。下記「Detect It Easyの導入」に定める
+- **lockの対象は`hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`capa`・`floss`・`die`・`cyberchef`・`eztools`・`memprocfs`・`sevenzip`・`tesseract`の14である。** `yara_forge`はlockを持たず、`pin`の対象でもない（下記「YARA Forgeの導入」）。 lockの`cyberchef`は、実行環境のキー（`windows-x64`・`linux-x86_64`・`linux-aarch64`）ごとにNode.jsの取得物を持ち、CyberChefとその依存のnpmのパッケージは本リポジトリの`config/cyberchef/package-lock.json`が固定する（本節「CyberChefの導入」）。 `volatility3`・`speakeasy`はlockを持たず、別の要件ファイル（5章「`volatility3-requirements.txt`」「`speakeasy-requirements.txt`」）で固定する。以下のlockに関する規則（lockの版の導入、SHA-256の照合）は`volatility3`に適用せず、`volatility3`の導入は下記「Volatility 3の導入」に定める。`die`のlockはWindowsの取得物だけを持つ。Linuxでの`die`の`install`・`update`にも以下のlockに関する規則を適用せず、lockを読まない（lockが無くても、`die`の欄が無くても止まらない）。下記「Detect It Easyの導入」に定める
 - **lockの対象のツールの`install`と`update`は、lockが定める版だけを導入する。** 最新版を探さず、`setup-tools.yaml`の取得元も読まない。両者を分けるのは利用者の意図を出力へ残すためであり、取得対象がlockの版であることは共通である。導入に成功すると古い版のディレクトリを削除する（下記「古い版の削除」。`yara_forge`は異なる。下記「YARA Forgeの導入」）
 - **取得物は、展開・実行・公開の前にlockのSHA-256と照合する。** ただしEZ Toolsの`<Tool>.zip`はSHA-256を持たず、展開後の署名で検証する（下記「EZ Toolsの導入」、5章「EZ Toolsの署名検証」）。また`memprocfs`の固定した配布物がHTTP 404で代わりのファイルを使うときは、lockの値ではなくGitHubのAPIの`digest`と、同じく展開の前に照合する（下記「MemProcFSの導入」の「差し替えられた配布物」）。1回の実行で取得する全取得物を照合し終えてから、最初の展開を行う。照合は取得したファイルそのものに対して行い、そのファイルを展開する（照合のあとで取り直さない）。一致しなければ`E_SETUP_DIGEST_MISMATCH`とし、メッセージに期待値・実際の値・URLと、`setup-tools pin --tool <name>`で固定し直せることを含める。lockが無い、またはこの実行環境で必要な取得物が欠けている場合は、取得の前に`E_SETUP_NOT_PINNED`で止まる（5章「`setup-tools.lock.yaml`」）。どちらも下記「冪等性と安全性」のコミット境界の内側で起こり、既存の配置と`config/tools.yaml`は変化しない
 - 版はlockで固定されるが、Runnerが前提とする版の下限は変わらない。`HayabusaRunner`はHayabusa 4.6以上を前提とする（8章「Hayabusaの起動（HayabusaRunner）」）。`tools.hayabusa`に4.6より前の版を記録した環境は、lockが4.6以上を指していれば`update --tool hayabusa`で更新できる
@@ -165,7 +165,7 @@ Active ad-hoc jobs (2)
 
 版付き配置のツールは、導入に成功すると古い版のディレクトリを削除し、今回の版だけを残す（ADR-0258）。
 
-- **対象は版のディレクトリを作るツールである。** `hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`capa`・`floss`・`sevenzip`とWindowsの`die`の`<tool>/`、`cyberchef`の`node/`と`cyberchef/`。`eztools`・`volatility3`・`speakeasy`・`memprocfs`は同じパスのまま更新し、版のディレクトリが増えないため対象外とする。Linuxの`die`は何も置かない。`yara_forge`は2つ残す別の規則に従う（下記「YARA Forgeの導入」）
+- **対象は版のディレクトリを作るツールである。** `hayabusa`・`evtx_dump`・`pstrings`・`rg`・`juntei`・`yara_x`・`capa`・`floss`・`sevenzip`・`tesseract`とWindowsの`die`の`<tool>/`、`cyberchef`の`node/`と`cyberchef/`。`eztools`・`volatility3`・`speakeasy`・`memprocfs`は同じパスのまま更新し、版のディレクトリが増えないため対象外とする。Linuxの`die`は何も置かない。`yara_forge`は2つ残す別の規則に従う（下記「YARA Forgeの導入」）
 - **公開と記録が済んだ後で、`<tools_root>/<tool>/`の直下の版のディレクトリのうち、今回置いたもの以外を削除する。** 版のディレクトリとみなすのは、名前が数字を`.`で区切った並び（`4.5.2`・`26.06`・`2026.11.1`）の実体のディレクトリだけである。シンボリックリンク、ジャンクション、ファイル、ほかの名前のものには触れない。作った者は調べないため、直下に手で置いた同じ形の名前のディレクトリも削除する
 - **削除するのは、直前の記録が同じ`<tools_root>/<tool>/`の版のディレクトリの中（またはそのディレクトリ自体）を指していた場合だけである。** この判定は公開の前に行う。記録は、書かれたパスだけでなく、リンクや`..`をたどった解決先もその版のディレクトリの中になければならない。記録が通る版のディレクトリが、その時点で上の条件を満たす実体として存在しなければならない（存在しない版を指す記録や、版の名前のリンク・ジャンクションを通る記録では、今回の公開でそのパスができても削除しない）。版は今回と同じでもよい。初回の導入、別の`--tools-root`への導入、`tools.<key>`に手で外のパスを書いていた場合は、何も削除しない。`node/`は`tools.node`、`cyberchef/`は`tools.cyberchef`の直前の記録でそれぞれ判定する
 - そのツールの取得・照合・確認・公開・記録のいずれかが失敗した場合は、何も削除しない。削除は公開と記録に続けて行い、`--all`で後のツールが失敗しても取り消さない（本節「部分失敗」のツールごとのコミット）。削除できないディレクトリ（Windowsで実行中のファイルがある等）は警告を標準エラー出力へ書いて残し、成功は変えない。削除が途中で失敗したディレクトリは一部のファイルが欠けて残り、次に条件を満たす`install`・`update`が削除する
@@ -351,6 +351,28 @@ CyberChefはJavaScriptで書かれ、Node.jsから使うAPIを持つ（npmのパ
 - 起動の確認は、`7zz i`（Windowsは`7z.exe i`）が終了コード0で終わり、形式の一覧に`Rar5`があることで行う。確かめられなければ`E_SETUP_INSTALL_FAILED`とし、既存の配置と記録は変えない
 - 7-ZipはGNU LGPLで、RARの展開のコードにはunRARの制限がある（`License.txt`）。本パッケージは7-Zipを同梱せず、リンクもせず、別のプロセスとして起動する
 
+#### Tesseractの導入
+
+`tesseract`は、OCR（10章10.19）に使うTesseractと、英語・日本語の言語データ（`tessdata_fast`のタグ4.1.0、Apache-2.0）を、lockの版とSHA-256で固定して導入する（ADR-0310）。任意のツールで、無くても`run`は止まらない。
+
+| 実行環境      | 取得物                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| Windows x64   | 開発元（`tesseract-ocr/tesseract`）のGitHubリリースのインストーラー（署名は無い）                |
+| Linux x86_64  | `AlexanderP/tesseract-appimage`のAppImage。**開発元の配布ではなく、開発元の導入の文書が案内する個人の配布**である。glibcとローダーを同梱し、配布元にライセンスの表示は無い |
+
+- **インストールもマウントもせず、取得物を実行せずに展開する。** AppImageは、ELFのセクションヘッダーの表の直後から始まるSquashFSを、依存にある`dissect.squashfs`で読む。Windowsのインストーラー（NSIS）は、lockの`sevenzip`のMSIを一時ディレクトリーへ取得して「7-Zipの導入」と同じ手順で展開した`7z.exe`で展開する。`tools.sevenzip`は使わず、ほかのツールの導入の順番に依存しない
+- 置くものは`tesseract/<版>/`の次のものだけとする。学習用のプログラムは置かない
+  - Linux: `AppRun`・`ld-linux-x86-64.so.2`・`usr/bin/tesseract`・`usr/lib/`（同じディレクトリー内を指すシンボリックリンクを含む）・`usr/share/doc/tesseract-ocr/`のライセンスと著者
+  - Windows: `tesseract.exe`・`*.dll`・`doc/`のライセンス・著者・SBOM
+  - `tessdata/`: 取得した`eng.traineddata`と`jpn.traineddata`。配布物に入っている言語データは置かない
+- AppImageの中の名前は、1つの普通のパス要素の連なりだけを受け付ける。上の一覧の外を指すリンク、特殊ファイル、展開後の合計が512 MiBを超える内容は`E_SETUP_INSTALL_FAILED`とする。Windowsのインストーラーは7-Zipで展開し、展開後の大きさは調べない（内容はlockのSHA-256で固定する）。取得物はそれぞれ別の一時ディレクトリーに保存する
+- Windowsは、lockの`sevenzip`の取得物も何かを取得する前に確かめる（無ければ`E_SETUP_NOT_PINNED`）。`list`・`--dry-run`・`results[].artifacts`には`sevenzip-windows-x64`として示す
+- `tools.tesseract`にはLinuxは`AppRun`（同梱のローダーで本体を起動する`/bin/sh`のスクリプト）、Windowsは`tesseract.exe`を記録し、`tools.tessdata`には`tessdata/`を記録する。2つは1回の置き換えで記録する。利用者が書いた値は、ほかのツールと同じく置き換える
+- 起動の確認は、`--version`がlockの版を示し、`--list-langs --tessdata-dir <tessdata>`に`eng`と`jpn`があることで行う。確かめられなければ`E_SETUP_INSTALL_FAILED`とし、既存の配置と記録は変えない
+- 配置は版のディレクトリーで、`update`と古い版の削除はほかの版付きのツールと同じである。言語データだけを差し替える`pin`の後の`update`も、同じ版のディレクトリーを作り直す
+- 5.5.4以前には、細工した画像などによるメモリーの不正な読み書きや終わらない処理の勧告があり、5.5.6でも同種の修正が続いた。利用者が自分で入れるTesseractは5.5.6以降を勧める
+- `pin`は両OSの最新のリリースと`setup-tools.yaml`の`tesseract.tessdata_ref`の言語データを解決し、GitHubが取得物のダイジェストを示すものは照合する
+
 #### 実行環境による制約
 
 ツールによって、導入できる実行環境が決まっている。実行環境（`sys.platform`）とLinuxのアーキテクチャ（`platform.machine()`）が次に当たる場合、`install`・`update`は、lockを読む前、何も取得する前に`E_SETUP_NOT_IMPLEMENTED`で失敗する。`pin`は導入先を判定しないため、この制約を受けない（Linuxの上でWindows用の固定値を作れる）。既存の配置と`tools.*`の記録は変化しない。取得してから失敗させないのは、動かない実行ファイルを配置して記録すると、誤りが`run`の時点まで先送りされるためである。
@@ -368,6 +390,7 @@ CyberChefはJavaScriptで書かれ、Node.jsから使うAPIを持つ（npmのパ
 | `eztools`          | 同上（本節「EZ Toolsの導入」）                                                                                    |
 | `cyberchef`        | 本プロジェクトが対象とする組（`windows-x64`・`linux-x86_64`・`linux-aarch64`）以外                               |
 | `sevenzip`         | Windows x64とLinux x86_64以外                                                                                     |
+| `tesseract`        | 同上                                                                                                              |
 
 OSのパッケージを要るツールとその欠け方は、5章「ホストのOSパッケージ」の表を正本とする。Windowsで、導入の途中の起動確認（`run_setup_step`で起動するすべてのツール）が、「必要なDLLが見つからない」終了コード`0xC0000135`で、出力なしに終わったときは、`E_SETUP_INSTALL_FAILED`のメッセージに、必要なDLLが見つからなかったことと、`vcruntime140.dll`が見つからないのであればMicrosoft Visual C++ 再頒布可能パッケージ（x64）を入れることを示す（ADR-0210）。終了コードはどのDLLかを示さないため、再頒布可能パッケージは条件付きの案内にとどめる。出力があるときは、その出力を示す従来のままにする。CyberChefの`node`は別の起動経路を持ち、この案内の対象に含めない（`node`はCRTに依存しない）。
 判定は各ツールのハンドラの`unavailable_reason()`が行い、`install`・`update`・`list`・`--dry-run`は同じ判定と同じメッセージを用いる。`list`と`--dry-run`は、導入できないことを取得を行わずに示す（本節「出力」）。`eztools`のLinuxのアーキテクチャの判定は、`hayabusa`・`evtx_dump`と同じとする（本節「実行環境に応じた取得物（`hayabusa`・`evtx_dump`・`pstrings`・`rg`）」）。EZ Toolsの`net`の配布物はCPUを問わないマネージドコードであり、CPUの制約は.NETランタイムの側にある。例外はAmcacheParserが同梱するSQLiteのネイティブライブラリで、Linux用はx64だけである（aarch64への影響は12章）。Microsoftが配布するLinux用の.NET 10ランタイムはx64・arm64・arm（32ビット）の3つで、それ以外のアーキテクチャのランタイムは無い。armはランタイムとしては存在するが、他のツールにそろえて対象としない。
