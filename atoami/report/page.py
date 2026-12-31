@@ -111,16 +111,46 @@ NOTICE_WITHOUT_ROWS = (
     "This file holds the report and the facts, tool arguments and locators (including the values a row was cited by) of its observations, "
     "without the stored rows. They can still contain sensitive values. Check the contents before you pass the file on."
 )
+NOTICE_TEXT_ONLY = "This file holds the report text alone. It can contain sensitive values. Check the contents before you pass the file on."
+_NOTHING_CITED = "This report cites no recorded finding or observation: its only sources are those its text names."
 
 
-def _value(value: Any) -> str:  # noqa: ANN401 -- any stored value
-    """One value of evidence as a code span, cut at :data:`MAX_VALUE_CHARS`."""
+def cites(report: Report) -> bool:
+    """Whether any section of ``report`` cites a finding, a candidate or an observation."""
+    return any(section.judgments or section.observation_ids for section in report.sections)
+
+
+def notice(report: Report, *, rows: bool) -> str:
+    """What the file holds, said at its top and on standard error."""
+    if not cites(report):
+        return NOTICE_TEXT_ONLY
+    return NOTICE_WITH_ROWS if rows else NOTICE_WITHOUT_ROWS
+
+
+def _cut(value: Any) -> tuple[str, str]:  # noqa: ANN401 -- any stored value
+    """``value`` as escaped text of at most :data:`MAX_VALUE_CHARS`, and the note saying it was cut."""
     shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     note = ""
     if len(shown) > MAX_VALUE_CHARS:
         note = f' <span class="cut">(cut: {MAX_VALUE_CHARS:,} of {len(shown):,} characters)</span>'
         shown = shown[:MAX_VALUE_CHARS]
-    return f"<code>{text(shown)}</code>{note}"
+    return text(shown), note
+
+
+def _value(value: Any) -> str:  # noqa: ANN401 -- any stored value
+    """One value of evidence as a code span."""
+    shown, note = _cut(value)
+    return f"<code>{shown}</code>{note}"
+
+
+def _prose(value: Any) -> str:  # noqa: ANN401 -- any stored value
+    """What the investigator wrote, in the page's own type."""
+    return "".join(_cut(value))
+
+
+def _revised(version: int) -> str:
+    """Said only of a record that was corrected; the folded part always has the version."""
+    return f" (revised, version {version})" if version > 1 else ""
 
 
 def _pairs(pairs: list[tuple[str, str]]) -> str:
@@ -170,6 +200,10 @@ def _time(utc: str) -> str:
     return re.sub(r"\.(\d*?)0+Z$", lambda found: f".{found[1]}Z" if found[1] else "Z", utc)
 
 
+#: The fields of a judgment shown in the line under its heading rather than in its table.
+_ABOVE = ("target", "period")
+
+
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
@@ -182,7 +216,8 @@ class _Page:
         self.written: set[str] = set()
 
     def name(self, judgment: Judgment) -> str:
-        return f"{judgment.kind} {judgment.entity_id} version {judgment.version}"
+        state = f" (not current, version {judgment.version})" if judgment.role == "note" else _revised(judgment.version)
+        return f"{judgment.kind} {judgment.entity_id}{state}"
 
     def title(self, judgment: Judgment) -> str:
         key = "statement" if judgment.kind == "finding" else "counterpart"
@@ -196,11 +231,16 @@ class _Page:
         body = self.report.observations[observation_id].body
         link = f'<a href="#observation-{self.numbers[observation_id]}">{text(observation_id)}</a>'
         observation = self.report.observations[observation_id]
-        withdrawn = " (withdrawn)" if observation.withdrawn else ""
+        state = f" (withdrawn, version {observation.version})" if observation.withdrawn else _revised(observation.version)
         when = "no time" if body["utc"] is None else _time(body["utc"])
-        return f"{link}{withdrawn}: {text(when)} — {_value(body['fact'])}"
+        return f"{link}{state}: {text(when)} — {_prose(body['fact'])}"
 
-    def observation(self, observation_id: str) -> str:
+    def cited(self, sections: list[int]) -> str:
+        links = ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in sections)
+        return f"Cited in {links}"
+
+    def observation(self, observation_id: str, sections: list[int] | None = None) -> str:
+        """``sections`` names the ones that cite it directly, for an observation no finding holds."""
         if observation_id in self.written:
             return f'<div class="reference">{self.line(observation_id)}</div>'
         self.written.add(observation_id)
@@ -218,10 +258,16 @@ class _Page:
         written = "" if row is None else self.rows.add(row)
         when = f"{text(_time(body['utc']))} (UTC)" if body["utc"] is not None else "No time"
         withdrawn = '<p class="muted">This observation was withdrawn.</p>' if observation.withdrawn else ""
+        back = "" if sections is None else f'<p class="muted">{text(observation_id)} · {self.cited(sections)}</p>'
+        revised = (
+            ""
+            if observation.withdrawn or observation.version == 1
+            else f'<p class="muted">{_revised(observation.version).strip(" ()").capitalize()}.</p>'
+        )
         return (
-            f'<div class="observation" id="observation-{self.numbers[observation_id]}">'
-            f'<p class="when">{when} · {text(body["time_meaning"])}</p><p class="fact">{_value(body["fact"])}</p>'
-            f'<p class="place">{_value(body["host_id"])} · {_place(body)}</p>{withdrawn}'
+            f'<div class="observation" id="observation-{self.numbers[observation_id]}">{back}'
+            f'<p class="when">{when} · {text(body["time_meaning"])}</p><p class="fact">{_prose(body["fact"])}</p>'
+            f'<p class="place">{_value(body["host_id"])} · {_place(body)}</p>{withdrawn}{revised}'
             f"<details><summary>Source of {text(observation_id)}</summary>{_pairs(folded)}{written}</details></div>"
         )
 
@@ -230,31 +276,32 @@ class _Page:
         fields = [("Question", "question"), ("Target", "target"), ("Period", "period"), ("Another explanation", "alternative")]
         if judgment.kind == "candidate":
             fields = [("Why a candidate", "reason"), ("Next check", "next_check")]
-        pairs = [(label, _value(body[key])) for label, key in fields if body.get(key)]
+        above = [f"{label} {_prose(body[key])}" for label, key in fields if key in _ABOVE and body.get(key)]
+        pairs = [(label, _prose(body[key])) for label, key in fields if key not in _ABOVE and body.get(key)]
         if body.get("hosts"):
-            pairs.append(("Hosts", ", ".join(_value(host) for host in body["hosts"])))
-        cited = ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in judgment.sections)
-        pairs.append(("Cited in", cited))
+            pairs.append(("Hosts", ", ".join(_prose(host) for host in body["hosts"])))
+        meta = " · ".join([text(self.name(judgment)), *above, self.cited(judgment.sections)])
+        record = f"<details><summary>Record of {text(judgment.entity_id)}</summary>{_pairs([('Version', str(judgment.version))])}</details>"
         note = judgment.role == "note"
         state = '<p class="muted">Not a current judgment: this version had been replaced or withdrawn.</p>' if note else ""
         rested = "Observations this version rested on (not the grounds for replacing or withdrawing it)" if note else "Observations"
         observations = "".join(self.observation(item) for item in judgment.observation_ids) or '<p class="muted">None.</p>'
         return (
-            f'<article class="judgment" id="{self.anchors[id(judgment)]}"><h4>{_value(self.title(judgment))}{self.mark(judgment)}</h4>'
-            f'<p class="muted">{text(self.name(judgment))}</p>{state}{_pairs(pairs)}<p>{rested}:</p>{observations}</article>'
+            f'<article class="judgment" id="{self.anchors[id(judgment)]}"><h4>{_prose(self.title(judgment))}{self.mark(judgment)}</h4>'
+            f'<p class="muted">{meta}</p>{state}{_pairs(pairs) if pairs else ""}{record}<p>{rested}:</p>{observations}</article>'
         )
 
     def index(self, section_number: int) -> str:
         """What a section rests on, before its text."""
         section = self.report.sections[section_number]
+        if not section.judgments and not section.observation_ids:
+            return ""
         items = [
-            f'<li><a href="#{self.anchors[id(judgment)]}">{text(self.name(judgment))}</a>: {_value(self.title(judgment))}'
-            f"{self.mark(judgment)}{' (not current)' if judgment.role == 'note' else ''}</li>"
+            f'<li><a href="#{self.anchors[id(judgment)]}">{text(self.name(judgment))}</a>: {_prose(self.title(judgment))}{self.mark(judgment)}</li>'
             for judgment in section.judgments
         ]
         items.extend(f"<li>{self.line(item)}</li>" for item in section.observation_ids)
-        listed = f"<ul>{''.join(items)}</ul>" if items else "<p>None.</p>"
-        return f'<aside class="index"><p>Findings and evidence of this section</p>{listed}</aside>'
+        return f'<aside class="index"><p>Findings and evidence of this section</p><ul>{"".join(items)}</ul></aside>'
 
     def sources(self) -> tuple[str, list[tuple[str, str]]]:
         """The closing part, and the ``(anchor, title)`` of each of its groups."""
@@ -277,7 +324,13 @@ class _Page:
                 dict.fromkeys(direct),
                 key=lambda item: (self.report.observations[item].body["utc"] is None, self.report.observations[item].body["utc"] or "", item),
             )
-            parts.append('<h3 id="sources-direct">Observations cited directly</h3>' + "".join(self.observation(item) for item in ordered))
+            parts.append(
+                '<h3 id="sources-direct">Observations cited directly</h3>'
+                + "".join(
+                    self.observation(item, [n for n, section in enumerate(self.report.sections) if item in section.observation_ids])
+                    for item in ordered
+                )
+            )
         legend = "".join(f'<li><span class="basis basis-{name}">Basis: {name}</span> {meaning}</li>' for name, meaning in _BASIS.items())
         head = f'<h2 id="sources">Findings and evidence</h2><p>{_BASIS_NOTE}</p><ul>{legend}</ul>'
         return head + "".join(parts), headings
@@ -285,7 +338,6 @@ class _Page:
 
 def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[Observation], Row | None] | None) -> str:
     """The whole document. ``row_of`` reads a citation's row; ``None`` leaves the rows out."""
-    notice = NOTICE_WITHOUT_ROWS if row_of is None else NOTICE_WITH_ROWS
     style_hash = base64.b64encode(hashlib.sha256(_STYLE.encode("utf-8")).digest()).decode("ascii")
     header = [
         ("Case", report.case_id),
@@ -304,17 +356,19 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
         for number, section in enumerate(report.sections, start=1)
     ]
     legend = f'<p class="muted">{_LEVEL_NOTE}</p>\n' if any('<span class="level ' in section for section in sections) else ""
-    sources, groups = page.sources()
+    cited = cites(report)
+    sources, groups = page.sources() if cited else ("", [])
     contents = "".join(f'<li><a href="#section-{number}">{text(section.heading)}</a></li>' for number, section in enumerate(report.sections, 1))
     inner = "".join(f'<li><a href="#{anchor}">{title}</a></li>' for anchor, title in groups)
-    contents += f'<li><a href="#sources">Findings and evidence</a><ul>{inner}</ul></li>'
+    if cited:
+        contents += f'<li><a href="#sources">Findings and evidence</a><ul>{inner}</ul></li>'
     return "".join(
         [
             f'<!DOCTYPE html>\n<html{language}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n',
             f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'sha256-{style_hash}'\">\n",
             f'<title>{text(report.title)}</title>\n<style>{_STYLE}</style>\n</head>\n<body>\n<div class="layout">\n',
             f"<nav><ul>{contents}</ul></nav>\n<main>\n",
-            f'<h1>{text(report.title)}</h1>\n<p class="notice">{text(notice)}</p>\n<div class="facts">{facts}</div>\n<p class="muted">{_PRINT_NOTE}</p>\n{legend}',
+            f'<h1>{text(report.title)}</h1>\n<p class="notice">{text(notice(report, rows=row_of is not None))}</p>\n<div class="facts">{facts}</div>\n<p class="muted">{_PRINT_NOTE if cited else _NOTHING_CITED}</p>\n{legend}',
             *sections,
             sources,
             "\n</main>\n</div>\n</body>\n</html>\n",

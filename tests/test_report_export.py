@@ -311,10 +311,9 @@ def test_sources_come_from_the_named_versions_and_appear_once(tmp_path: Path) ->
     document = _exported(context, tmp_path)
     old, new, direct = document.split("<section ")[1:4]
 
-    assert "finding F1 version 1</a>" in old
-    assert "(not current)" in old
-    assert "finding F1 version 2</a>" in new
-    assert "(not current)" not in new
+    assert "finding F1 (not current, version 1)</a>" in old
+    assert "finding F1 (revised, version 2)</a>" in new
+    assert "not current" not in new
     assert ">o1</a>" in direct
     assert document.count('<div class="observation"') == 2
     appendix = document.split('<h2 id="sources">')[1]
@@ -484,5 +483,36 @@ def test_a_withdrawn_observation_says_so_where_it_is_only_named(tmp_path: Path) 
     _publish(investigation, _section("s1", finding_refs=[{"id": f"F{n}", "version": 1, "role": "assert"} for n in (1, 2)], observation_ids=["o1"]))
     document = _exported(context, tmp_path)
 
-    assert document.count(">o1</a> (withdrawn): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
-    assert stored in document.split("<details>")[1]
+    assert document.count(">o1</a> (withdrawn, version 2): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
+    assert stored in document.split("<summary>Source of o1</summary>")[1]
+
+
+def test_a_first_version_is_not_numbered_and_the_text_links_back(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), obs("o2"), finding("F1", observation_ids=["o1"], target="host-a", period="03:00"))
+    _publish(investigation, _section("s1", finding_refs=[{"id": "F1", "version": 1, "role": "assert"}], observation_ids=["o2"]))
+    document = _exported(context, tmp_path)
+    shown = re.sub(r"<details>.*?</details>", "", document.split("</style>")[1], flags=re.DOTALL)
+
+    assert "version" not in shown.split('<div class="facts">')[1].split("</div>", 1)[1]
+    assert "<tr><th>Version</th><td>1</td></tr>" in document
+    assert 'finding F1 · Target host-a · Period 03:00 · Cited in <a href="#section-1">' in shown
+    assert 'o2 · Cited in <a href="#section-1">' in shown
+    assert '<p class="fact">fact of o1</p>' in shown
+
+
+def test_a_report_that_cites_nothing_has_no_sources_part(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", "text alone"))
+    capsys.readouterr()
+    document = _exported(context, tmp_path)
+    body = document.split("</style>")[1]
+
+    for absent in ('class="index"', "#sources", "Findings and evidence", "Basis:", "observations", "<details>"):
+        assert absent not in body.replace("no recorded finding or observation", "")
+    assert "cites no recorded finding or observation" in body
+    assert "the report text alone" in body
+    assert "the report text alone" in capsys.readouterr().err
