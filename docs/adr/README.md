@@ -333,3 +333,4 @@
 | `Deprecated`             | 前提が消滅し、置き換えるADRもない（当該機能の廃止など） |
 
 新しいADRを起こす側は、置き換える対象を`## Context`で明示し、`## References`に旧ADRへのリンクを置く。番号は連番で、欠番も再利用もしない。
+| 0312 | [Serve Ad-hoc Tool Notes With the Calls That Need Them](0312-serve-ad-hoc-tool-notes-with-the-calls-that-need-them.md) |

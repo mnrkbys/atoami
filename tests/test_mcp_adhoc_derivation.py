@@ -20,6 +20,7 @@ from atoami.core import adhoc_jobs
 from atoami.core.operation_control import cancel_request_path
 from atoami.core.operation_log import append_operation_accepted, has_operation_entry, record_case_operation
 from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operation_status, operations
+from atoami.mcp.adhoc_catalog import DERIVATION, declaration
 from atoami.mcp.errors import ToolFailure
 from atoami.runners.memory.adhoc import DUMP_PLUGINS, AdhocParamError, build_dump_command, validate_dump_args
 from atoami.runners.memory.inputs import MemoryInputs
@@ -466,6 +467,24 @@ def test_a_dump_that_wrote_no_file_completes_without_an_artifact(tmp_path: Path,
 
     done = _status(context, operation_id)
     assert (done.state, done.derived_artifact_ids, done.dump_failures) == ("completed", [], None)
+
+
+@pytest.mark.parametrize(("plugin", "args"), [(VADINFO, {"pid": 4, "address": 4096}), (MEMMAP, {"pid": 4})])
+def test_a_completed_derivation_carries_its_tools_notes_with_no_file_written_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plugin: str, args: dict[str, Any]
+) -> None:
+    """TDN-012 (derivation side): there are no result pages, so the status carries them."""
+    context, case_dir = _memory_case(tmp_path)
+    _spawn_with(monkeypatch, "idle")
+    monkeypatch.setattr(adhoc_jobs, "job_lock_held", lambda *_address: False)
+    operation_id = _start(context, _arguments(plugin, args)).operation_id
+    assert _status(context, operation_id).result_notes is None
+
+    _finish(context, case_dir, operation_id, result_status="success", error_code=None, details={"dump_artifact_id": None, "file_count": 0})
+
+    tool = declaration(DERIVATION, plugin)
+    assert tool is not None
+    assert _status(context, operation_id).model_dump()["result_notes"] == tool.result_notes
 
 
 @pytest.mark.parametrize(

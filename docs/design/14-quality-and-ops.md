@@ -2244,13 +2244,19 @@ Volatilityによるファイルのダンプ（`docs/mcp/06-evidence-access.md`�
 | MLK-004 | ロックの順序: ケース実行ロックを持つ操作と昇格が同時に書き込みロックを求める | デッドロックせずに両方が終わる。書き込みロックを持ったままケース実行ロックを取る経路が無い |
 | MDP-020 | 実データ（リポジトリ外）: 参照イメージ（Snapshot38）で解析の後、`dumpfiles`（`pid`と`filter`）・`pedump`（`kernel_module`と`ntoskrnl.exe`の`base`）・`memmap`（`pid`）を1本ずつ実行し、うち1本は`run`・`reanalyze`の実行中に行う。加えて、ヘッダーのページがプロセスのページテーブルからたどれない`pedump`（PID 848のWUDFHost.exeの`base`） | 3本とも登録され、`read_evidence_file`で読める。`dumpfiles`の`items[].dump.file_name`がメモリ上の名前の末尾の成分、`pedump`のPEのヘッダーが`MZ`。最後の1本は`failed`と`E_ADHOC_DUMP_NOTHING_WRITTEN`で、`dump_failures`に`PE.….848.….dmp`と`Page Fault`を含む`tool_messages`が入る。PID 848の`pid`だけの`dumpfiles`は`W_ADHOC_DUMP_PARTIAL`付きで完了し、`tool_messages`にntdll.dllの`Unable to dump file at …`が入る。所要時間と書き出した大きさを記録する |
 | TDN-001 | `get_case_status`の説明: 状態は最も重い結末であり、失敗1件でも`failed`になること、`status_counts`と各タスクの状態で判断することを言う | 説明に「最も重い結末」「1つのタスクの失敗でも付き」「`status_counts`」を含む |
-| TDN-002 | `windows.vadregexscan.VadRegExScan`の引数の説明: UTF-16LEのうちASCIIは文字の間の`\x00`か`VadYaraScan`の`wide`、ASCII以外はバイトを`\xNN`で並べる、ヒット0件は読めたバイト（ページファイルから解決できたページを含む）に一致が無いことで、読めなかったバイト・走査されない領域は不在の証明にならない | 説明の該当行に`\x00`・`VadYaraScan`・`wide`・`ASCII`・`\xNN`・「証明ではない」を含む |
-| TDN-003 | `start_adhoc_derivation`の説明: `input_ref`の`record`・`adhoc`・`registry`の形を`start_adhoc_analysis`と同じ1つの文章で示す | 両ツールの説明が同じ文章を含み、3つの形が入っている |
+| TDN-002 | `windows.vadregexscan.VadRegExScan`の`usage`・`result_notes`: UTF-16LEのうちASCIIは文字の間の`\x00`か`VadYaraScan`の`wide`、ASCII以外はバイトを`\xNN`で並べる、ヒット0件は読めたバイト（ページファイルから解決できたページを含む）に一致が無いことで、読めなかったバイト・走査されない領域は不在の証明にならない | 説明の該当行に`\x00`・`VadYaraScan`・`wide`・`ASCII`・`\xNN`・「証明ではない」を含む |
+| TDN-003 | `input_ref`の説明: `start_adhoc_derivation`と`start_adhoc_analysis`が`record`・`adhoc`・`registry`の形を同じ1つの文章で示す | 両ツールの`input_ref`の説明が同じ文章を含み、3つの形が入っている |
 | TDN-004 | `query_records`・`get_adhoc_result`の`where`の説明: 1カラムの複数の演算子はAND結合で、範囲の例を示す | 両方の説明に「複数の演算子を書くとAND結合」と`gte`・`lt`の例を含む |
 | TDN-005 | `windows.pedump.PEDump`の`pid`は1つのプロセスでも配列: 説明が`{"pid": [4]}`を示し、整数を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに配列の形と呼び出し側の値（`[1234]`）を示す。配列が受け付けない範囲外の整数では、その値の例を示さず要素の範囲を示す | 説明に`{"pid": [4]}`を含み、整数の`pid`の拒否は`field`が`pid`、メッセージに`array of integers`と`[1234]`を含み、`-1`・`4294967296`では`[値]`を含まず`between 0 and 4294967295`を含む |
-| TDN-006 | メモリのプラグインの引数の説明: プラグインごとの項目が実際の改行で区切られ、`windows.vadyarascan.VadYaraScan`の項目に`max_size`が無い | 各項目が行頭から始まり、文字どおりの`\n`を含まず、`VadYaraScan`の引数に`max_size`が無い |
+| TDN-006 | メモリのプラグインの`usage`: `windows.vadyarascan.VadYaraScan`に`max_size`が無い | 文字どおりの`\n`を含まず、`max_size`を挙げない |
 | TDN-007 | `windows.vadinfo.VadInfo`・`memprocfs.vad_dump`の`pid`は整数1つ: 説明が配列でないことと領域ごとに1回の依頼を示し、ガイドが`memprocfs.pe_headers`（配列）との違いを示す。配列を渡すと`E_ADHOC_PARAM_INVALID`がメッセージに整数1つの形を示す。整数1つを含む配列ではその値（`1234`）を示し、要素が2つ以上か範囲外のときは値の例を示さない | 説明の2つの項目に`整数1つ`と`1回依頼`を含み、拒否は`field`が`pid`、メッセージに`one integer, not an array`を含み、`[1234]`では`give 1234, not [1234]`を含み、`[1, 2]`・`[-1]`では`give`を含まない |
-| TDN-008 | メモリのプラグインの引数の説明: `VadRegExScan`の値は16進の文字列で、位置から読み直した128バイトの中の一致か128バイト全体、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
+| TDN-008 | メモリのプラグインの`result_notes`: `VadRegExScan`の値は16進の文字列で、位置から読み直した128バイトの中の一致か128バイト全体、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
+| TDN-009 | クライアントが長い説明を切る・落とす: 全ツールの`description`と入力スキーマ（`query_records`を含む） | `description`は4,096文字（UTF-16のコード単位）以下、入力スキーマは詰めたJSONのUTF-8で5,000バイト以下 |
+| TDN-010 | `list_adhoc_tools`: `tool`を指定する・しない | 指定すると全宣言が`usage`を、注意のあるものが`result_notes`を持つ。指定しないと項目は従来のまま。1ツールの`usage`と`result_notes`は合わせて4,000文字以下 |
+| TDN-011 | `args`の違反と、`path`・`basis`の誤り | 前者は`details.usage`がカタログの`usage`と同じ。後者と`input_ref`の中の項目（`input_ref.registry.path`等）の誤りは持たない |
+| TDN-012 | `get_adhoc_result`の1ページ目・2ページ目・0件、書き出し0件を含む完了した派生の`get_operation_status` | 注意のあるツールはすべてで同じ`result_notes`を持つ。無いツールは、`get_adhoc_result`では応答にキーが無く、`get_operation_status`ではキーがあって`null` |
+| TDN-013 | `list_adhoc_tools`を`windows.vadregexscan.VadRegExScan`・`windows.vadyarascan.VadYaraScan`・`yara_x.pe_imports`の1つずつに指定する | それぞれ単独で、128バイトの読み直し・1 GiBを超えるVADは走査しないことと読めない部分を0で埋めて走査すること・`layout`が`image`の行は`pedump`の書き出しに当て0行は根拠にならないことを持つ |
+| TDN-014 | `list_adhoc_tools`を`memprocfs.string_owner`・`sevenzip.extract`の1つずつに指定する | ほかのツールの`usage`を読まずに、キー・件数・選択肢が分かる。`*`を使う`usage`は、`*`が必須であることを持つ |
 
 MDP-020とMDP-022(h)以外はCIで実行する。
 

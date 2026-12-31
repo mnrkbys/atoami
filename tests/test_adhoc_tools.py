@@ -325,3 +325,18 @@ def test_it_starts_no_program_writes_no_record_and_is_read_only(tmp_path: Path, 
     )
     assert len(TOOLS) == 30
     assert "case_id" not in LIST_ADHOC_TOOLS_TOOL.properties
+
+
+def test_usage_and_result_notes_come_only_when_a_tool_is_named(tmp_path: Path) -> None:
+    """TDN-010: all the tools' texts together are too long for one response."""
+    context = _server(tmp_path)
+
+    everything = _list(context)["items"]
+    (yara,) = _list(context, tool="windows.vadyarascan.VadYaraScan")["items"]
+    (die,) = _list(context, tool="die.scan")["items"]
+
+    assert not any("usage" in item or "result_notes" in item for item in everything)
+    assert "yara_string" in yara["usage"]
+    assert "1 GiB" in yara["result_notes"]
+    assert die["usage"]
+    assert "result_notes" not in die

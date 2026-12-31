@@ -614,10 +614,10 @@ def test_the_job_keeps_the_bounds_it_runs_under_and_the_log_names_the_tool(tmp_p
 
 
 def test_the_catalog_text_of_the_start_tools_names_the_tool() -> None:
-    from atoami.mcp import adhoc_derivation  # noqa: PLC0415
+    from atoami.mcp import adhoc_derivation, adhoc_notes  # noqa: PLC0415
 
     assert "`speakeasy.emulate`" in adhoc_memory.START_MEMORY_PLUGIN_TOOL.description
-    assert "speakeasy.emulate" in adhoc_memory._plugin_arguments_note()  # noqa: SLF001
+    assert "speakeasy.emulate" in adhoc_notes.ANALYSIS_USAGE["speakeasy.emulate"]
     assert "`speakeasy.emulate`" in adhoc_derivation.START_ADHOC_DERIVATION_TOOL.description
     assert yaml.safe_load("a: 1") == {"a": 1}
 

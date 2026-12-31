@@ -151,6 +151,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- Claude Code cuts a tool description after 4,096 characters, and Codex removes every description from an input schema
+  larger than 5,000 bytes, so cautions about the ad-hoc tools did not reach the model. What each tool takes and how its
+  result is read now come from `list_adhoc_tools` with `tool` (`usage`, `result_notes`), from a refusal of `args`
+  (`details.usage`), from every page of `get_adhoc_result` and, for a derivation, from `get_operation_status`
+  (`result_notes`).
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null. Completed `scheduled_tasks` tasks run again
   on the next `run`; `reanalyze` is not needed.
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.

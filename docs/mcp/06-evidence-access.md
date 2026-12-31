@@ -983,9 +983,9 @@ RECmdをキー指定または検索モードで起動し、レジストリの任
 - booleanは`true`のときオプションだけを置き、`false`のとき置かない。VolatilityのCLIはbooleanの引数を値を取らないフラグとして登録するためである
 - 配列の値は`--<option>`の後に要素ごとに並べる。要素は上記の検証で`-`で始まらない
 - `vadregexscan`の`pattern`はPythonの正規表現としてVolatilityの中で評価される。病的なパターンへの対策はジョブのタイムアウト（`mcp.adhoc.memory.timeout_seconds`）であり、超えたらプロセスごと止める
-- `vadregexscan`の`pattern`はバイト列の正規表現で、Volatilityが文字列をUTF-8のバイト列にして照合する（Volatility 3 2.28.2は`bytes(pattern, "UTF-8")`）。UTF-16LEのうちASCIIの文字列は、文字の間に`\x00`を入れて書くか（`h\x00t\x00t\x00p\x00`。引数はNUL文字を受け付けないので、バックスラッシュ・`x`・`0`・`0`の4文字で書く）、`vadyarascan`の`wide`（`true`）とテキストの`yara_string`で探す（`wide`も文字の間にNULを入れるだけで、ASCII以外の文字は変換されない）。ASCII以外のUTF-16LEの文字列は、そのバイトを`\xNN`で並べて書くか、16進文字列の`yara_string`で探す。ヒット0件は、走査できたバイトに一致が無かったことを表す。走査はVADの範囲のうち読めるページだけを対象とし（ページファイルを渡していれば、解決できたページも読む）、メモリにも解決できるページファイルにも無いページは走査されない。`vadyarascan`は1 GiBを超えるVADを走査せず（Volatility 3 2.28.2は固定値で、引数では変えられない。`max_size`は受け付けない）、読めないバイトは0として扱われる。読めなかったバイトや走査されなかった領域は、一致が存在しないことの証明にはならない
+- `vadregexscan`の`pattern`はバイト列の正規表現で、Volatilityが文字列をUTF-8のバイト列にして照合する（Volatility 3 2.28.2は`bytes(pattern, "UTF-8")`）。UTF-16LEのうちASCIIの文字列は、文字の間に`\x00`を入れて書くか（`h\x00t\x00t\x00p\x00`。引数はNUL文字を受け付けないので、バックスラッシュ・`x`・`0`・`0`の4文字で書く）、`vadyarascan`の`wide`（`true`）とテキストの`yara_string`で探す（`wide`も文字の間にNULを入れるだけで、ASCII以外の文字は変換されない）。ASCII以外のUTF-16LEの文字列は、そのバイトを`\xNN`で並べて書くか、16進文字列の`yara_string`で探す。ヒット0件は、走査できたバイトに一致が無かったことを表す。`vadregexscan`はVADの範囲のうち読めるページだけを走査し（ページファイルを渡していれば、解決できたページも読む）、メモリにも解決できるページファイルにも無いページは走査されない。`vadyarascan`は1 GiBを超えるVADを走査せず（Volatility 3 2.28.2は固定値で、引数では変えられない。`max_size`は受け付けない）。上限内のVADは、読めないバイトを0で埋めた全体を走査する。読めなかったバイトや走査されなかった領域は、一致が存在しないことの証明にはならない
 - `vadregexscan`は`maxsize`を受け付けない。Volatility 3 2.28.2は`maxsize`を宣言するが使わず、値は一致した位置から読み直した128バイトでパターンが一致すればその一致した部分、一致しなければ（128バイトを超える一致、後読み等）128バイト全体である（ADR-0287）
-- `vadregexscan`・`vadyarascan`の一致の値は16進の文字列である。値が検索語に合わない一致は、Volatility 3 2.28.2の層の不具合で無関係な場所を読んだ可能性がある（`docs/design/12-open-issues.md`）。行は出力のまま返し、引数の説明で根拠にしないよう示す
+- `vadregexscan`・`vadyarascan`の一致の値は16進の文字列である。値が検索語に合わない一致は、Volatility 3 2.28.2の層の不具合で無関係な場所を読んだ可能性がある（`docs/design/12-open-issues.md`）。行は出力のまま返し、そのツールの`result_notes`（`docs/mcp/07-tool-catalog.md`）で根拠にしないよう示す
 
 起動の形は解析時と同じとする（`docs/design/08-runner-contract.md`「MEMORY_DIRの処理方針（Volatility Runner）」）。
 
@@ -1519,7 +1519,7 @@ PEのヘッダー・セクション・インポート等を、YARA-Xのモジュ
 | `yara_x.pe_countersignatures` | 署名の副署名1つ                   |
 
 - PEでないファイルでは、`yara_x.pe_header`は`is_pe`が`false`で他の列が欠けた値の1行を返し、他の`tool`は0行で完了する。失敗にはしない
-- `yr`はファイルの配置（セクションが`raw_data_offset`にある形）のPEを前提に読む。メモリ上の配置のまま書き出したもの（`windows.vadinfo.VadInfo`で書き出した領域）では、インポート・エクスポート・リソースが0行になりうる。0行は「無い」ことの根拠にならない。サーバは配置を判定しない。`start_adhoc_analysis`の`args`の説明に、`pe_headers.PEHeaders`の`layout`が`image`の行は`windows.pedump.PEDump`で書き出したものに当てることを書く
+- `yr`はファイルの配置（セクションが`raw_data_offset`にある形）のPEを前提に読む。メモリ上の配置のまま書き出したもの（`windows.vadinfo.VadInfo`で書き出した領域）では、インポート・エクスポート・リソースが0行になりうる。0行は「無い」ことの根拠にならない。サーバは配置を判定しない。`yara_x.pe_*`の各ツールの`usage`と`result_notes`（`docs/mcp/07-tool-catalog.md`）に、`pe_headers.PEHeaders`の`layout`が`image`の行は`windows.pedump.PEDump`で書き出したものに当てることと、0行が「無い」ことの根拠にならないことを書く
 - `yr`がbase64で出す値（セクションの名前等。UTF-8として読めないバイト列でありうる）は、復号してUTF-8として読み、読めないバイトは`\xNN`と書く。リソースの`type_string`・`name_string`だけは、PEの仕様でUTF-16LEであるため、UTF-16LEとして読む（読めない部分は同じく`\xNN`と書く）。`yr`が時刻として出す値は`datetime`にする
 - 列は次のとおり。名前は`yr`の出力のキーに合わせる
 
@@ -1861,7 +1861,7 @@ PEのヘッダー・セクション・インポート等を、YARA-Xのモジュ
 | 入力 | 指し方 | 来歴 |
 | --- | --- | --- |
 | 証拠のファイルの範囲 | `artifact_id`・`path`と、`args`の`offset`（0以上、省略時0）・`length`（1以上、省略時はファイルの終わりまで） | 読む前にファイルの完全性を検証し、そのファイルのsha256を`input.sha256`として記録する（「ファイルを対象にする解析」の「ジョブの実行」の手順2） |
-| 依頼に含めた値 | `args`の`input`（文字列）と`input_encoding`（`utf8`（既定）・`hex`・`base64`）。`path`は渡さない。文字列をそのまま渡すのは`utf8`で、`text`という値は無い。引数の説明と、列挙に無い値を拒否するメッセージにそう書く（ADR-0220） | 調べる人が行の値（イベントの`details`、レジストリの値、`search_strings`の文字列等）を写したもの。値そのものは`job.json`にだけ残す。受理記録・終了記録・参照ログ・結果（`get_adhoc_result`の`args`）・登録する定義（`derived_from.args`）には、値に代えて`input_encoding`・直したバイト数・sha256を残す。結果の`input.source`を`request`とする |
+| 依頼に含めた値 | `args`の`input`（文字列）と`input_encoding`（`utf8`（既定）・`hex`・`base64`）。`path`は渡さない。文字列をそのまま渡すのは`utf8`で、`text`という値は無い。`cyberchef.bake`の`usage`と、列挙に無い値を拒否するメッセージにそう書く（ADR-0220） | 調べる人が行の値（イベントの`details`、レジストリの値、`search_strings`の文字列等）を写したもの。値そのものは`job.json`にだけ残す。受理記録・終了記録・参照ログ・結果（`get_adhoc_result`の`args`）・登録する定義（`derived_from.args`）には、値に代えて`input_encoding`・直したバイト数・sha256を残す。結果の`input.source`を`request`とする |
 
 - ジョブを削除すると`job.json`とともに値も消え、記録とログにはバイト数とsha256だけが残る。値には鍵や証拠の文字列が入りうるため、消せない記録に写さない
 - 依頼に含めた値でも`artifact_id`は必須で、値をどのアーティファクトから得たかを示す。渡すのは値を得たアーティファクトのID（`query_records`・`query_by_intent`の行なら行の`_artifact_id`、`query_registry_adhoc`の値なら応答の`input.artifact_id`、`search_strings`の文字列なら一致した行の`artifact_id`。例: 4104のスクリプトブロックなら`evtx_dir-001`）である。この値は入力スキーマの説明に書く。サーバはその値がそのアーティファクトにあることを確かめない。派生のジョブでは、登録する`derived_files`をこのアーティファクトのホストに置く

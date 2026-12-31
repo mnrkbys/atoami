@@ -34,6 +34,7 @@ from atoami.core.operation_control import cancel_request_path, is_cancel_request
 from atoami.core.operation_log import has_operation_entry, record_case_operation
 from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result, operations, server
 from atoami.mcp.access_log import access_log_path
+from atoami.mcp.adhoc_catalog import ANALYSIS, declaration
 from atoami.mcp.errors import ToolFailure
 from atoami.mcp.operation_status import _read_entries
 from atoami.mcp.tools import check_input_schema
@@ -913,14 +914,18 @@ def test_a_cursor_that_does_not_decode_is_refused(tmp_path: Path, monkeypatch: p
     assert (failure.error_object.error_code, failure.error_object.details) == ("E_QUERY_CURSOR_INVALID", {"reason": "other_tool"})
 
 
-def test_args_description_states_the_per_plugin_input_contract() -> None:
-    """07章「各プラグインの引数は args の description に列挙する」: the consumer must be able to build the shapes."""
-    description = adhoc_memory.START_MEMORY_PLUGIN_TOOL.properties["args"]["description"]
-    assert description == adhoc_memory._plugin_arguments_note()
+def test_the_usage_of_each_plugin_states_its_input_contract() -> None:
+    """07章「ツールごとの`usage`と`result_notes`」: the consumer must be able to build the shapes."""
+    assert "list_adhoc_tools" in adhoc_memory.START_MEMORY_PLUGIN_TOOL.properties["args"]["description"]
+    usages = []
     for plugin in adhoc_memory.PLUGINS:
-        assert plugin in description
+        tool = declaration(ANALYSIS, plugin)
+        assert tool is not None
+        usages.append(tool.usage)
+        assert plugin in tool.usage
+    text = "".join(usages)
     for token in ("{file, file_offset}", "ちょうど一方", "integer", "boolean", "1024", "4096", "非負", "E_ADHOC_PARAM_INVALID"):
-        assert token in description
+        assert token in text
 
 
 def test_a_paged_read_decodes_only_its_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1975,3 +1980,26 @@ def test_an_extra_key_passes_the_schema_and_is_refused_by_the_tool_with_an_examp
 
     assert failure.error_object.error_code == "E_ADHOC_PARAM_INVALID"
     assert 'e.g. {"operation_id": "<operation_id of an ad-hoc analysis job>", "row": 6}' in failure.error_object.message
+
+
+@pytest.mark.parametrize(("plugin", "args"), [("windows.vadyarascan.VadYaraScan", {"yara_string": "x"}), (PLUGIN, {"pid": 4})])
+def test_every_page_of_a_result_carries_the_tools_notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plugin: str, args: dict[str, Any]) -> None:
+    """TDN-012: the first page, a later one and one with no rows; a tool with nothing to add has no such key."""
+    context, case_dir = _memory_case(tmp_path)
+    _spawn_with(monkeypatch, "idle")
+    operation_id = _start(context, _arguments(tool=plugin, args=args)).operation_id
+    _finish(context, case_dir, operation_id, rows=[{"pid": n} for n in range(3)])
+    call = {"case_id": CASE_ID, "operation_id": operation_id, "limit": 2}
+
+    first = _result(context, call)
+    later = _result(context, {**call, "cursor": first.page.next_cursor})
+    empty_id = _start(context, _arguments(tool=plugin, args=args)).operation_id
+    _finish(context, case_dir, empty_id, rows=[])
+    nothing = _result(context, {**call, "operation_id": empty_id})
+
+    tool = declaration(ANALYSIS, plugin)
+    assert tool is not None
+    assert nothing.items == []
+    for page in (first, later, nothing):
+        assert page.model_dump().get("result_notes") == tool.result_notes
+        assert ("result_notes" in page.model_dump()) is (tool.result_notes is not None)
