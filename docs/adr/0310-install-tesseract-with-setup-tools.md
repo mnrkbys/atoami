@@ -6,14 +6,14 @@
 
 ## Context
 
-[ADR-0303](0303-read-rdp-bitmap-cache-text-with-tesseract.md) left Tesseract and its language data to the user, partly because there was no official binary to pin. That is no longer true for Windows: upstream publishes an x64 installer (unsigned, with a SHA-256) on its GitHub releases. Linux still has no official binary; upstream's installation guide points to AlexanderP/tesseract-appimage, a distribution by one person that carries its own glibc and loader and shows no licence of its own. Releases up to 5.5.4 have advisories for memory errors on crafted input, and OCR reads images made from evidence.
+[ADR-0303](0303-read-text-from-rdp-cache-sheets-with-tesseract.md) left Tesseract and its language data to the user, partly because there was no official binary to pin. That is no longer true for Windows: upstream publishes an x64 installer (unsigned, with a SHA-256) on its GitHub releases. Linux still has no official binary; upstream's installation guide points to AlexanderP/tesseract-appimage, a distribution by one person that carries its own glibc and loader and shows no licence of its own. Releases up to 5.5.4 have advisories for memory errors on crafted input, 5.5.6 fixed more of them, and OCR reads images made from evidence.
 
 ## Decision
 
 - `setup-tools` installs `tesseract` on Windows x64 (upstream's installer) and Linux x86_64 (the AppImage), with English and Japanese `tessdata_fast` 4.1.0, all pinned in the lock by SHA-256. It is part of `--all`, like every other tool. Tesseract stays optional for `run`.
 - Nothing is installed or mounted: the Linux image is read with `dissect.squashfs`, already a dependency; the Windows installer is unpacked with the 7-Zip the lock pins, fetched into a temporary directory, so the tool needs no other tool installed first.
 - Only the OCR program, its libraries, the licence files and the two languages are placed; the training programs are not.
-- The design says that the Linux build is not an official one and recommends 5.5.5 or later for a Tesseract the user installs.
+- The design says that the Linux build is not an official one and recommends 5.5.6 or later for a Tesseract the user installs.
 
 ## Alternatives Considered
 

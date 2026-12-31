@@ -3892,6 +3892,6 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | TES-003 | Windowsの展開: 固定した7-ZipのMSIとインストーラー                      | `tools.sevenzip`を読まず、インストーラーを起動せず、学習用のプログラムを置かない |
 | TES-004 | 版が違う、言語が足りない、起動しない                                   | `E_SETUP_INSTALL_FAILED`。公開しない                                          |
 | TES-005 | `pin`・`pin --check`・`list`・`--dry-run`、対象外の実行環境            | lockに4つの取得物。ダイジェストの不一致は失敗し、対象外は取得せず示す        |
-| TES-006 | 実物（CIのWindows）: `install --tool tesseract`                        | 取得・照合・展開と起動の確認が通る                                           |
+| TES-006 | 実物（CIのWindows）: `install --tool tesseract`の後、記録した2つのパスで小さいPGMを`eng+jpn`で読む（Runnerと同じ引数） | 導入が通り、言語のモデルを読み込んでTSVが出る |
 
 Linuxの実物は、開発の環境で導入し、RDPのキャッシュの標本を読んで確かめる。
