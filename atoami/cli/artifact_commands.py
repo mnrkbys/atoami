@@ -50,7 +50,9 @@ from atoami.core.integrity import (
     read_checked,
     record_integrity_table,
 )
+from atoami.core.manifest_lock import manifest_lock_path
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
+from atoami.core.output_links import require_no_links
 from atoami.core.run_lock import case_run_lock
 from atoami.core.spawn import new_operation_id
 from atoami.core.store import remove_artifact_status
@@ -345,6 +347,13 @@ def _drop_result_dir(case_dir: Path, host_id: str, artifact_id: str) -> None:
         _remove_directory_with_retry(result_dir)
 
 
+def _refuse_linked_removal(case_dir: Path, scope: _RemovalScope) -> None:
+    """Refuse a delete or replace, before it removes anything, when a link is on the way to what it removes (ADR-0305)."""
+    # The definition is committed after the removals, under this lock: refused there, it would be too late.
+    for path in (manifest_lock_path(case_dir), *scope.removal_paths(case_dir)):
+        require_no_links(case_dir, path)
+
+
 @dataclass(frozen=True)
 class _ExtractEntry:
     """One derived artifact's record inside its source image's ``extract_manifest.json``."""
@@ -622,7 +631,7 @@ def delete_artifact(args: argparse.Namespace) -> int:
     ):
         _, manifest = _load_manifest_or_raise(args.cases_dir, args.case_id)
 
-        _require_artifact(manifest, args.host_id, args.artifact_id)
+        delete_host_entry, delete_entry = _require_artifact(manifest, args.host_id, args.artifact_id)
 
         # 7章「削除する操作との排他」step 2: an active job refuses the request before the preview,
         # but nothing of a job is removed or abandoned until the confirmation requirement is passed.
@@ -642,6 +651,7 @@ def delete_artifact(args: argparse.Namespace) -> int:
             _, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
             require_confirm(args, operation="deletion", note=search_results_note(searches))
 
+        _refuse_linked_removal(case_dir, _RemovalScope.resolve(case_dir=case_dir, host=delete_host_entry, artifact=delete_entry))
         scope, _ = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
 
         # 4.6節: 解析結果の実削除が成功してから case.yaml を書き換える。定義だけ消して
@@ -762,6 +772,7 @@ def replace_artifact(args: argparse.Namespace) -> int:
             _, searches = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=True)
             require_confirm(args, operation="replacement", note=search_results_note(searches))
 
+        _refuse_linked_removal(case_dir, _RemovalScope.resolve(case_dir=case_dir, host=target_host, artifact=target_artifact))
         scope, _ = _resolve_scope_refusing_jobs(args, case_dir=case_dir, actor_username=actor_username, dry_run=False)
 
         # Update artifact entry with new path and sha256

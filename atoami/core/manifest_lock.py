@@ -13,6 +13,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
+from atoami.core.output_links import require_no_links
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
@@ -34,5 +35,6 @@ def manifest_lock(case_dir: Path) -> Iterator[None]:
     A writer that holds ``run.lock`` takes this one second and only around its final read-modify-write.
     Nothing inside the block may take ``run.lock``: the order is fixed so the two never deadlock.
     """
+    require_no_links(case_dir, manifest_lock_path(case_dir))
     with file_lock.exclusive(manifest_lock_path(case_dir)):
         yield

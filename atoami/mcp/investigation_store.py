@@ -25,6 +25,7 @@ from contextlib import closing, suppress
 from typing import TYPE_CHECKING, Any
 
 from atoami.core.failure import is_disk_full
+from atoami.core.output_links import require_no_linked_database
 from atoami.mcp.catalog import case_creation_operation_id
 from atoami.mcp.errors import ToolFailure
 
@@ -200,6 +201,7 @@ def publish_store(case_dir: Path, creation_operation_id: str) -> Path:
     loses the race drops its temporary file and uses the published one.
     """
     path = store_path(case_dir, creation_operation_id)
+    require_no_linked_database(case_dir, path)
     if path.exists():
         return path
     temporary = case_dir / f".{path.name}.{uuid.uuid4().hex}.tmp"
@@ -238,6 +240,7 @@ def _verify(conn: sqlite3.Connection, creation_operation_id: str) -> None:
 
 def _open_existing(path: Path, creation_operation_id: str, *, writer: bool) -> sqlite3.Connection | None:
     """Open a file that must already exist, never creating one; ``None`` when it is gone, and the connection closed on any failure."""
+    require_no_linked_database(path.parent, path)
     try:
         conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True, isolation_level=None)
     except sqlite3.OperationalError:
@@ -257,6 +260,7 @@ def _open_existing(path: Path, creation_operation_id: str, *, writer: bool) -> s
 def open_for_read(case_dir: Path, creation_operation_id: str) -> sqlite3.Connection | None:
     """Open the current generation's file for reading; ``None`` when no investigation has been recorded yet."""
     path = store_path(case_dir, creation_operation_id)
+    require_no_linked_database(case_dir, path)
     if not path.exists():
         return None
     try:

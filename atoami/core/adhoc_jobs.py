@@ -37,6 +37,7 @@ from atoami.core.operation_log import (
     has_operation_entry,
     record_operation_aborted,
 )
+from atoami.core.output_links import require_no_links
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
@@ -132,7 +133,10 @@ def job_json_path(case_dir: Path, operation_id: str) -> Path:
 
 
 def job_lock_path(case_dir: Path, operation_id: str) -> Path:
-    return job_dir(case_dir, operation_id) / JOB_LOCK_FILENAME
+    """The job's lock, to be opened: a link on the way to it raises (ADR-0305)."""
+    path = job_dir(case_dir, operation_id) / JOB_LOCK_FILENAME
+    require_no_links(case_dir, path)
+    return path
 
 
 def result_jsonl_path(case_dir: Path, operation_id: str) -> Path:
@@ -150,6 +154,7 @@ def accept_lock(case_dir: Path) -> Iterator[None]:
     first check whether the file exists at all: a case that never accepted a job has no lock file
     and must not grow one just to be asked (docs/mcp/07-tool-catalog.md「状態の導出」).
     """
+    require_no_links(case_dir, accept_lock_path(case_dir))
     adhoc_dir(case_dir).mkdir(exist_ok=True)
     with file_lock.exclusive(accept_lock_path(case_dir)):
         yield
@@ -236,6 +241,7 @@ def create_job(  # noqa: PLR0913 -- the fields acceptance publishes, stored verb
     }
     job.update({name: value for name, value in optional.items() if value is not None})
     job.update(extra or {})
+    require_no_links(case_dir, job_dir(case_dir, operation_id))
     job_dir(case_dir, operation_id).mkdir()
     atomic_write_json(job_json_path(case_dir, operation_id), job)
     return job
@@ -379,6 +385,7 @@ def list_active_jobs(case_dir: Path, *, now: datetime | None = None) -> ActiveJo
     found: list[tuple[datetime, ActiveJob]] = []
     unchecked: dict[str, str] = {}
     try:
+        require_no_links(case_dir, accept_lock_path(case_dir))
         with file_lock.exclusive(accept_lock_path(case_dir), create=False):
             now = utc_now() if now is None else now
             for name in _job_directories(case_dir):
@@ -391,7 +398,7 @@ def list_active_jobs(case_dir: Path, *, now: datetime | None = None) -> ActiveJo
                     found.append(active)
     except FileNotFoundError:
         return ActiveJobListing()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         return ActiveJobListing(failure=str(exc))
     found.sort(key=lambda item: (item[0], item[1].operation_id))
     return ActiveJobListing(jobs=[job for _, job in found], unchecked=unchecked)
@@ -559,6 +566,7 @@ def delete_job_dir(case_dir: Path, *, case_id: str, operation_id: str, actor_use
     to try again at the next occasion.
     """
     now = utc_now() if now is None else now
+    require_no_links(case_dir, job_dir(case_dir, operation_id), tree=True)
     job = read_job(case_dir, operation_id)
     if job is not None and job_state(case_dir, operation_id, job, now=now) in ACTIVE_STATES:
         return False
@@ -622,6 +630,8 @@ def purge_target_jobs(  # noqa: PLR0913 -- the scope and dry-run switch the dele
             searches.append(name)
     if active or dry_run:
         return JobPurgeResult(active=active, searches=[] if active else searches)
+    for name in removable:
+        require_no_links(case_dir, job_dir(case_dir, name), tree=True)
     undeleted = [
         name for name in removable if not delete_job_dir(case_dir, case_id=case_id, operation_id=name, actor_username=actor_username, now=now)
     ]
@@ -664,6 +674,8 @@ def delete_jobs(  # noqa: PLR0913 -- the case, the ids, the actor and the dry-ru
     and stays for the next occasion. Each deletion is recorded as ``adhoc_job_delete`` under the job's own
     ``operation_id`` and host and artifact, best-effort like every record of a job; ``case.yaml`` is not written.
     """
+    for name in operation_ids:
+        require_no_links(case_dir, job_dir(case_dir, name), tree=True)
     missing = [name for name in operation_ids if not job_dir(case_dir, name).is_dir()]
     jobs = {name: read_job(case_dir, name) for name in operation_ids if name not in missing}
     active = [name for name, job in jobs.items() if job is not None and job_state(case_dir, name, job, now=now) in ACTIVE_STATES]
@@ -745,9 +757,11 @@ def purge_expired_jobs(case_dir: Path, *, case_id: str, actor_username: str, now
         with accept_lock(case_dir):
             now = utc_now() if now is None else now
             for name in _job_directories(case_dir):
-                job = read_job(case_dir, name)
-                if job is not None and job_state(case_dir, name, job, now=now) is not JobState.EXPIRED:
-                    continue
-                delete_job_dir(case_dir, case_id=case_id, operation_id=name, actor_username=actor_username, now=now)
+                # A job behind a link stays for the operator; the sweep goes on with the others.
+                with contextlib.suppress(ValueError):
+                    job = read_job(case_dir, name)
+                    if job is not None and job_state(case_dir, name, job, now=now) is not JobState.EXPIRED:
+                        continue
+                    delete_job_dir(case_dir, case_id=case_id, operation_id=name, actor_username=actor_username, now=now)
     except OSError:
         return
