@@ -484,7 +484,7 @@ def test_a_completed_derivation_carries_its_tools_notes_with_no_file_written_too
 
     tool = declaration(DERIVATION, plugin)
     assert tool is not None
-    assert _status(context, operation_id).result_notes == tool.result_notes
+    assert _status(context, operation_id).model_dump()["result_notes"] == tool.result_notes
 
 
 @pytest.mark.parametrize(

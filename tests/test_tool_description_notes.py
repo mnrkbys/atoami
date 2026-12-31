@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -123,3 +124,16 @@ def test_no_tool_description_or_input_schema_is_large_enough_for_a_client_to_cut
     }
     assert "query_records" in schemas
     assert not {name: size for name, size in schemas.items() if size > 5000}
+
+
+def test_a_usage_read_alone_names_its_keys_choices_and_what_the_asterisk_means() -> None:
+    """TDN-014: no usage sends the reader to another tool's text."""
+    owner = _analysis("memprocfs.string_owner").usage
+    for token in ("{file, file_offset}", "10000", "path を file に", "`*` の付く引数は必須"):
+        assert token in owner
+    extract = _derivation("sevenzip.extract").usage
+    assert "cp932" in extract
+    assert "iso-8859-1" in extract
+    for tool in CATALOG:
+        assert not re.search(r"と同じ(形|）|サーバ|（)", tool.usage), tool.name
+        assert ("`*` の付く引数は必須" in tool.usage) is ("*（" in tool.usage)

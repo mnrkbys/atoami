@@ -75,7 +75,8 @@ class AdhocTool:
     @property
     def usage(self) -> str:
         """What the tool takes: its ``args`` and how its input is given (07章, ADR-0312)."""
-        return (adhoc_notes.ANALYSIS_USAGE if self.kind == ANALYSIS else adhoc_notes.DERIVATION_USAGE)[self.name]
+        text = (adhoc_notes.ANALYSIS_USAGE if self.kind == ANALYSIS else adhoc_notes.DERIVATION_USAGE)[self.name]
+        return f"{text}（`*` の付く引数は必須）" if "*（" in text else text  # noqa: RUF001
 
     @property
     def result_notes(self) -> str | None:

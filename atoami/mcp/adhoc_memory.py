@@ -596,7 +596,7 @@ def _with_usage(failure: ToolFailure, operation: str, name: object) -> ToolFailu
     """A refusal of the ``args`` with the tool's usage and where the rest is read; any other refusal as it is (ADR-0312)."""
     error = failure.error_object
     tool = declaration(operation, name)
-    if tool is None or error.error_code != "E_ADHOC_PARAM_INVALID" or error.details.get("field") in _NOT_ARGS_FIELDS:
+    if tool is None or error.error_code != "E_ADHOC_PARAM_INVALID" or str(error.details.get("field")).split(".")[0] in _NOT_ARGS_FIELDS:
         return failure
     return ToolFailure(
         error_code=error.error_code,

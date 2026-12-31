@@ -9,6 +9,10 @@ declarations (:mod:`atoami.mcp.adhoc_catalog`) hand these out; nothing else read
 
 from __future__ import annotations
 
+#: Argument texts two tools share.
+_STRINGS = "strings*（1〜10000件のオブジェクト配列。各要素は {file, file_offset} で、`search_strings` の結果の項目の path を file に、offset を file_offset に入れる。file は当該 memory_dir の主イメージかページファイルの相対パス、file_offset は非負の整数（0〜9223372036854775807）。文字列そのものは渡さない）"
+_NAME_ENCODING = "name_encoding（string、UTF-8でない名前を読む文字コード。cp437 / cp850 / cp852 / cp866 / cp874 / cp932 / cp936 / cp949 / cp950 / cp1250〜cp1258 / euc_jp / gb18030 / iso-8859-1）"
+
 #: ``args`` and the input of each analysis tool.
 ANALYSIS_USAGE: dict[str, str] = {
     "windows.memmap.Memmap": (
@@ -18,7 +22,7 @@ ANALYSIS_USAGE: dict[str, str] = {
         "windows.pe_symbols.PESymbols: source*（string、`kernel` または `processes`）、module*（string、空でなく256バイト以下）、symbols（string[]、1〜64件、要素は空でなく256バイト以下で `-` 始まり不可）と addresses（integer[]、1〜256件、0〜18446744073709551615）のちょうど一方を必須。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
     ),
     "string_mappings.StringMappings": (
-        "string_mappings.StringMappings: strings*（1〜10000件のオブジェクト配列。各要素は {file, file_offset} で、`search_strings` の結果の項目の path を file に、offset を file_offset に入れる。file は当該 memory_dir の主イメージかページファイルの相対パス、file_offset は非負の整数（0〜9223372036854775807）。文字列そのものは渡さない）、pid（integer[]、1〜256件、0〜4294967295）。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
+        f"string_mappings.StringMappings: {_STRINGS}、pid（integer[]、1〜256件、0〜4294967295）。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
     ),
     "windows.vadregexscan.VadRegExScan": (
         "windows.vadregexscan.VadRegExScan: pattern*（string、1024バイト以下）、pid（integer[]、1〜256件、0〜4294967295）。pattern はバイト列の正規表現で、文字列をUTF-8のバイト列にして照合する。UTF-16LEのうちASCIIの文字列は、文字の間に `\\x00` を入れる（`h\\x00t\\x00t\\x00p\\x00`。NUL文字そのものは渡せないので、バックスラッシュ・x・0・0の4文字で書く）か、windows.vadyarascan.VadYaraScan の wide（true）とテキストの yara_string を使う（wide もASCII以外の文字は変換しない）。ASCII以外のUTF-16LEの文字列は、そのバイトを `\\xNN` で並べるか、16進文字列の yara_string で探す。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
@@ -42,13 +46,11 @@ ANALYSIS_USAGE: dict[str, str] = {
         "windows.registry.printkey.PrintKey: key（string、ハイブの根からの `\\` 区切りのパス、1〜1024バイト、改行不可）、offset（integer、`vol_windows_registry_hivelist` の `offset`）、recurse（boolean、省略時 false）。recurse が true のときは key か offset が必要。省略した offset は全ハイブを読む。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
     ),
     "memprocfs.yara": (
-        "memprocfs.yara（メモリイメージをMemProcFSでYARAの規則により走査する）: rules（string、YARAの規則のソース、1〜262144バイト。`include` という文字列を含められない）とrule_set（string、`yara_x.scan` と同じサーバの規則の集まりの名前。`include` を含む規則のファイルを持つ集まりは使えない）のちょうど一方、pid（integer、0〜4294967295。そのプロセスの仮想メモリを走査する。省略時は物理メモリ全体）、address_min・address_max（integer、`pid` があれば仮想・無ければ物理のアドレスの範囲。`address_min` ≤ `address_max`。両端を含み、それを持つページ（0x1000）全体を走査する）"
+        "memprocfs.yara（メモリイメージをMemProcFSでYARAの規則により走査する）: rules（string、YARAの規則のソース、1〜262144バイト。`include` という文字列を含められない）とrule_set（string、サーバに置かれた規則の集まりの名前（使える名前は `list_adhoc_tools` で `tool` に `yara_x.scan` を指定すると `rule_sets` に返る）。`include` を含む規則のファイルを持つ集まりは使えない）のちょうど一方、pid（integer、0〜4294967295。そのプロセスの仮想メモリを走査する。省略時は物理メモリ全体）、address_min・address_max（integer、`pid` があれば仮想・無ければ物理のアドレスの範囲。`address_min` ≤ `address_max`。両端を含み、それを持つページ（0x1000）全体を走査する）"
     ),
-    "memprocfs.string_owner": (
-        "memprocfs.string_owner（文字列の物理ページの持ち主をPFNデータベースで引く）: strings*（string_mappings.StringMappings と同じ形と範囲。pid は取らない）。`search_strings` の結果の文字列（`path`・`offset`）を渡す"
-    ),
+    "memprocfs.string_owner": (f"memprocfs.string_owner（文字列の物理ページの持ち主をPFNデータベースで引く）: {_STRINGS}。pid は取らない"),
     "memprocfs.pe_headers": (
-        "memprocfs.pe_headers（プロセスのメモリにあるPEのヘッダーをMemProcFSで探す）: pid*（integer[]、1〜16件、0〜4294967295。pe_headers.PEHeaders と同じ）。全プロセスの走査は受け付けない"
+        "memprocfs.pe_headers（プロセスのメモリにあるPEのヘッダーをMemProcFSで探す）: pid*（integer[]、1〜16件、0〜4294967295）。全プロセスの走査は受け付けない"
     ),
     "yara_x.scan": (
         "yara_x.scan（`path` で指す1つのファイルを走査する。`path` にディレクトリを指定するか省略すると、配下のファイルをすべて走査する）: rules（string、YARAの規則のソース、1〜262144バイト。`include` という文字列を含められない）とrule_set（string、サーバに置かれた規則の集まりの名前。YARA Forgeの `forge-core` / `forge-extended` / `forge-full` と運用者が設定した名前。使える名前は誤った名前への応答の `list_adhoc_tools` の `rule_sets` と `details.available_rule_sets` にある）のちょうど一方、relaxed_re_syntax（boolean、古い規則の正規表現をYARA-Xで通すとき true）"
@@ -108,7 +110,7 @@ ANALYSIS_USAGE: dict[str, str] = {
         "prefetch.directories: 引数なし（args は省略する）。`path` にディレクトリを指定するか省略すると、配下の `.pf`（`dumpfiles` が付ける `.dat` / `.img` / `.vacb` を含む名前）をすべて読み、各行に `source_file` を付ける"
     ),
     "sevenzip.list": (
-        "sevenzip.list（`path` で指すアーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで一覧する）: password（string、1〜1024文字、改行とNULを含まない。要るときだけ渡す。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。cp437 / cp850 / cp852 / cp866 / cp874 / cp932 / cp936 / cp949 / cp950 / cp1250〜cp1258 / euc_jp / gb18030 / iso-8859-1）"
+        f"sevenzip.list（`path` で指すアーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで一覧する）: password（string、1〜1024文字、改行とNULを含まない。要るときだけ渡す。記録には渡したことだけが残る）、{_NAME_ENCODING}"
     ),
     "speakeasy.emulate": (
         "speakeasy.emulate（`path` で指す1つのファイルをエミュレーターで動かす）: format（string、`pe` / `shellcode`。省略時 `pe`）、arch（string、`x86` / `x64`。`shellcode` では必須、`pe` では渡せない）、offset（integer、0以上でファイルの大きさ未満。`shellcode` で、シェルコードが始まるファイルの中の位置。省略時0）、entry_point（integer、0以上。`pe` で、エントリーポイントの代わりに実行を始めるRVA。省略時はPEのエントリーポイント）"
@@ -138,10 +140,10 @@ DERIVATION_USAGE: dict[str, str] = {
         "windows.vadinfo.VadInfo: pid*（integer、0〜4294967295。配列でなく整数1つ）、address*（integer、0〜18446744073709551615）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
     ),
     "memprocfs.vad_dump": (
-        "memprocfs.vad_dump: pid*（integer、0〜4294967295）、address*（integer、0〜18446744073709551615）。windows.vadinfo.VadInfo と同じ（pid は配列でなく整数1つ。memprocfs.pe_headers の pid の配列とは違う）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）"
+        "memprocfs.vad_dump: pid*（integer、0〜4294967295）、address*（integer、0〜18446744073709551615）。pid は配列でなく整数1つ（memprocfs.pe_headers の pid の配列とは違う）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）"
     ),
     "sevenzip.extract": (
-        "sevenzip.extract（`path` で指すアーカイブを7-Zipで展開する）: password（string、1〜1024文字、改行とNULを含まない。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。値は sevenzip.list と同じ）、paths（string[]、1〜100件、合計16 KiBまで。sevenzip.list の path と完全一致。区切りは /。省略時は全項目）。項目の数か合計の大きさが上限（max_bytes）を超えるジョブは何も登録せずに失敗する"
+        f"sevenzip.extract（`path` で指すアーカイブを7-Zipで展開する）: password（string、1〜1024文字、改行とNULを含まない。記録には渡したことだけが残る）、{_NAME_ENCODING}、paths（string[]、1〜100件、合計16 KiBまで。sevenzip.list の path と完全一致。区切りは /。省略時は全項目）。項目の数か合計の大きさが上限（max_bytes）を超えるジョブは何も登録せずに失敗する"
     ),
     "speakeasy.emulate": (
         "speakeasy.emulate（`path` で指す1つのファイルをエミュレーターで動かし、標本が動的に作って実行したコードの領域と、書いたファイルを書き出す）: format（string、`pe` / `shellcode`。省略時 `pe`）、arch（string、`x86` / `x64`。`shellcode` では必須、`pe` では渡せない）、offset（integer、0以上でファイルの大きさ未満。`shellcode` で、シェルコードが始まる位置。省略時0）、entry_point（integer、0以上。`pe` で、エントリーポイントの代わりに実行を始めるRVA）。読んで展開する大きさの合計が max_bytes を超えるジョブは何も登録せずに失敗する"

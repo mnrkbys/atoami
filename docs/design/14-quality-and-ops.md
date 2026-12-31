@@ -2253,9 +2253,10 @@ Volatilityによるファイルのダンプ（`docs/mcp/06-evidence-access.md`�
 | TDN-008 | メモリのプラグインの`result_notes`: `VadRegExScan`の値は16進の文字列で、位置から読み直した128バイトの中の一致か128バイト全体、`VadYaraScan`の値は16進の文字列、検索語に合わない一致は根拠にしない。`VadRegExScan`の引数に`maxsize`が無く、渡すと`E_ADHOC_PARAM_INVALID` | 説明の該当行にそれぞれの語がある。拒否の`field`は`maxsize` |
 | TDN-009 | クライアントが長い説明を切る・落とす: 全ツールの`description`と入力スキーマ（`query_records`を含む） | `description`は4,096文字（UTF-16のコード単位）以下、入力スキーマは詰めたJSONのUTF-8で5,000バイト以下 |
 | TDN-010 | `list_adhoc_tools`: `tool`を指定する・しない | 指定すると全宣言が`usage`を、注意のあるものが`result_notes`を持つ。指定しないと項目は従来のまま。1ツールの`usage`と`result_notes`は合わせて4,000文字以下 |
-| TDN-011 | `args`の違反と、`path`・`basis`の誤り | 前者は`details.usage`がカタログの`usage`と同じ。後者は持たない |
-| TDN-012 | `get_adhoc_result`の1ページ目・2ページ目・0件、書き出し0件を含む完了した派生の`get_operation_status` | 注意のあるツールはすべてで同じ`result_notes`を持ち、無いツールは項目を省く |
+| TDN-011 | `args`の違反と、`path`・`basis`の誤り | 前者は`details.usage`がカタログの`usage`と同じ。後者と`input_ref`の中の項目（`input_ref.registry.path`等）の誤りは持たない |
+| TDN-012 | `get_adhoc_result`の1ページ目・2ページ目・0件、書き出し0件を含む完了した派生の`get_operation_status` | 注意のあるツールはすべてで同じ`result_notes`を持つ。無いツールは、`get_adhoc_result`では応答にキーが無く、`get_operation_status`ではキーがあって`null` |
 | TDN-013 | `list_adhoc_tools`を`windows.vadregexscan.VadRegExScan`・`windows.vadyarascan.VadYaraScan`・`yara_x.pe_imports`の1つずつに指定する | それぞれ単独で、128バイトの読み直し・1 GiBを超えるVADは走査しないことと読めない部分を0で埋めて走査すること・`layout`が`image`の行は`pedump`の書き出しに当て0行は根拠にならないことを持つ |
+| TDN-014 | `list_adhoc_tools`を`memprocfs.string_owner`・`sevenzip.extract`の1つずつに指定する | ほかのツールの`usage`を読まずに、キー・件数・選択肢が分かる。`*`を使う`usage`は、`*`が必須であることを持つ |
 
 MDP-020とMDP-022(h)以外はCIで実行する。
 

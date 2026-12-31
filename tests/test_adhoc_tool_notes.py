@@ -36,7 +36,7 @@ def test_a_refusal_of_the_args_carries_the_usage(field: str) -> None:
     assert error.message.startswith("refused; list_adhoc_tools with tool=")
 
 
-@pytest.mark.parametrize("field", ["path", "basis", "artifact_id", "input_ref"])
+@pytest.mark.parametrize("field", ["path", "basis", "artifact_id", "input_ref", "input_ref.registry.path"])
 def test_a_refusal_of_another_field_stays_as_it_was(field: str) -> None:
     """TDN-011."""
     failure = _refusal(field)
