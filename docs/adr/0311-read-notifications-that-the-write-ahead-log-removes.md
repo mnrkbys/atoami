@@ -12,7 +12,7 @@
 
 - Add the capability `windows_notifications_removed`: the `Notification` rows of the main database file that are not in the database with its `-wal` applied. Same input, extraction and columns as `windows_notifications`.
 - A separate capability, so that the rows, counts and timeline of `windows_notifications` stay the current state.
-- Read the working copy of the main file alone with `mode=ro&immutable=1`. No log frame is parsed.
+- Read the working copy of the main file alone with `mode=ro&immutable=1`. No log frame is parsed. The result is the difference between what the collected main file shows and what it shows with the log applied; a checkpoint copies pages one by one and can stop halfway, so the main file alone is not necessarily any committed past state, and this is not a history of removals.
 - A row is the same notification when `Order`, `HandlerId` and `Id` are equal. An older content of a notification that is still there is not reported.
 - Report no removal time and no cause. Expiry, the user, the application and the system cannot be told apart.
 - Without a `-wal`, report nothing. A rollback `-journal` is not used: what it would undo was never committed.

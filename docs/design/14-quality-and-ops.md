@@ -3856,6 +3856,7 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | WPN-005 | 最初の行から読めないデータベースだけ／写しの入出力の失敗         | 順に`E_PARSE_NOTIFICATION_INVALID`（再実行しない）、元の`OSError`のまま。容量不足はそのまま失敗にする         |
 | WPN-006 | `-wal`で消えた行、書き換えた行、同じ`Order`を別の通知が使った行、追加だけの行 | `windows_notifications_removed`は消えた行と使い回される前の行だけ。`windows_notifications`は変わらない。証拠のファイルは変わらない |
 | WPN-007 | `-wal`が無い／`-journal`だけ／本体だけでは読めない | 順に0行、0行、`W_WPN_DATABASE_UNREADABLE`（ほかに比べられる対象が無ければ`E_PARSE_NOTIFICATION_INVALID`） |
+| WPN-008 | `-wal`を含む状態が途中で読めない／`Id`の列が無い／`-wal`と`-journal`の両方がある | 順に0行と`W_WPN_DATABASE_UNREADABLE`、同じ、`-journal`を使わずに比べる |
 
 ## 14.107 出力先の検査のテスト方針
 
