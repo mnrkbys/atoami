@@ -12,8 +12,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
-- `export-report` writes a saved report of the investigation record as one self-contained HTML file with an appendix of
-  the observations it cites and the stored rows they name. It runs no script and loads nothing from outside. Rows can
+- `export-report` writes a saved report of the investigation record as one self-contained HTML file. It ends with the
+  cited observations grouped under the findings that rest on them, in time order, with the tool call and stored row of
+  each folded. It runs no script and loads nothing from outside. Rows can
   contain secrets; `--without-records` leaves them out, and the facts, tool arguments and locators remain
   ([ADR-0313](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0313-export-a-saved-report-as-one-inert-html-file.md)).
   It adds the dependency `markdown-it-py`; run `uv sync` after updating.

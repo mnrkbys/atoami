@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+# ruff: noqa: RUF001 -- the confidence levels as the report format writes them, with full-width parentheses
 """``export-report``: a saved report as one inert HTML file (14.110 RPH-001 to RPH-010; ADR-0313). All data is synthetic."""
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
 from atoami.mcp import row_value
 from atoami.report import collect, page
+from atoami.report.location import location
 from atoami.report.markup import markdown
 from tests.mcp_harness import host_entry, make_context, ok, write_case, write_store
 from tests.test_mcp_investigation_record import Investigation, finding, obs
@@ -33,8 +35,28 @@ EVTX = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
 TIME = {"timestamp": "2024-01-15T09:00:00.000000Z", "timestamp_unix_ms": 1705309200000}
 HOSTILE = "<script>alert(1)</script><img src=x onerror=alert(2)> [x](javascript:alert(3)) \"'><iframe>"
 ALLOWED = {"html", "head", "meta", "title", "style", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td"}
-ALLOWED |= {"code", "pre", "section", "div", "ul", "ol", "li", "a", "span", "em", "strong", "br", "hr"}
-ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start", "lang"}
+ALLOWED |= {
+    "code",
+    "pre",
+    "section",
+    "div",
+    "ul",
+    "ol",
+    "li",
+    "a",
+    "span",
+    "em",
+    "strong",
+    "br",
+    "hr",
+    "nav",
+    "main",
+    "aside",
+    "article",
+    "details",
+    "summary",
+}
+ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start", "lang", "name"}
 
 
 class _Page(HTMLParser):
@@ -172,6 +194,8 @@ def test_row_citations_carry_the_row_and_others_the_call(tmp_path: Path, monkeyp
     assert "needle" in blocks[2]
     assert "<p>Row" not in blocks[2] + blocks[3]
     assert re.findall(r'<a href="#observation-(\d)">', document) == ["1", "2", "3", "4"]
+    assert "with no value left out" in blocks[0]
+    assert "<th>src_ip</th>" not in blocks[0]
 
 
 def test_a_row_that_cannot_be_read_says_why(tmp_path: Path) -> None:
@@ -286,14 +310,16 @@ def test_sources_come_from_the_named_versions_and_appear_once(tmp_path: Path) ->
     document = _exported(context, tmp_path)
     old, new, direct = document.split("<section ")[1:4]
 
-    assert ">o1</a>" in old
-    assert ">o2</a>" not in old
-    assert ">o2</a>" in new
-    assert ">o1</a>" not in new
+    assert "finding F1 version 1</a>" in old
+    assert "(not current)" in old
+    assert "finding F1 version 2</a>" in new
+    assert "(not current)" not in new
     assert ">o1</a>" in direct
     assert document.count('<div class="observation"') == 2
-    assert "through finding F1 version 1 (note)" in document
-    assert "through finding F1 version 2 (assert)" in document
+    appendix = document.split('<h2 id="sources">')[1]
+    assert appendix.index("sources-findings") < appendix.index("sources-earlier")
+    assert "sources-direct" not in appendix  # o1 is already under the earlier version
+    assert "Observations this version rested on (not the grounds for replacing or withdrawing it)" in appendix.split('id="sources-earlier"')[1]
 
 
 def test_only_the_row_the_reference_names_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -358,3 +384,88 @@ def test_hidden_characters_neither_vanish_nor_pair_with_a_backslash() -> None:
     assert markdown("name\\\x00.txt") == "<p>name\\\\u0000.txt</p>"
     assert markdown("name\x00.txt") == "<p>name\\u0000.txt</p>"
     assert markdown("end\x0b\n\n`a\rb` \U000f0000\x1f") == "<p>end\\u000B</p><p><code>a\\u000Db</code> \U000f0000\\u001F</p>"
+
+
+def test_observations_are_in_time_order_with_their_place(tmp_path: Path) -> None:
+    """RPH-012, RPH-013: time and meaning, fact, host and place; the earliest first and the one without a time last."""
+    context, _ = _case(tmp_path, [_event(7)])
+    investigation = Investigation(context)
+    hit = _cite(
+        "c",
+        "search_strings",
+        {"case_id": CASE, "host_id": HOST, "artifact_id": ARTIFACT, "pattern": "needle"},
+        {"kind": "hit", "path": "a.bin", "offset": 16, "encoding": "text"},
+    )
+    call = _cite("d", "list_evidence_files", {"case_id": CASE, "host_id": HOST, "artifact_id": ARTIFACT}, {"kind": "evidence_entry", "path": "dir/x"})
+    investigation.start(
+        {**obs("a"), "utc": None},
+        {**_row_observation(context, "b", 7), "utc": "2026-01-03T00:00:00.000000000Z"},
+        {**hit, "utc": "2026-01-02T00:00:00.000000000Z"},
+        {**call, "utc": "2026-01-04T00:00:00.000000000Z"},
+        finding("F1", observation_ids=["a", "b", "c", "d"]),
+    )
+    _publish(investigation, _section("s1", finding_refs=[{"id": "F1", "version": 1, "role": "assert"}]))
+    appendix = _exported(context, tmp_path).split('<h2 id="sources">')[1]
+    blocks = appendix.split('<div class="observation"')[1:]
+
+    assert [re.search("Source of (\\w)", block)[1] for block in blocks] == ["c", "b", "d", "a"]
+    first = blocks[0]
+    assert first.index("2026-01-02") < first.index("event time") < first.index("fact of c") < first.index(HOST) < first.index("a.bin")
+    assert "<code>a.bin</code> · offset <code>16</code>" in first
+    assert "record_id <code>7</code>" in blocks[1].split("<details>")[0]
+    assert "<code>dir/x</code>" in blocks[2].split("<details>")[0]
+    assert location("query_registry_adhoc", {"kind": "call"}, {}) == []  # no path to name: the page writes the locator
+    assert "<code>file/a</code>" in blocks[3].split("<details>")[0]
+
+
+def test_a_pattern_b_row_is_placed_by_what_it_was_cited_by() -> None:
+    """RPH-013: no declared unique key, so the equalities of ``where``."""
+    locator = {"kind": "row", "capability": "amcache_file_entries", "where": {"full_path": {"eq": "C:/a.exe"}, "name": {"contains": "a"}}}
+    assert location("query_records", locator, {}) == [("full_path", "C:/a.exe")]
+
+
+def test_the_marks_are_grey_words_and_every_link_lands(tmp_path: Path) -> None:
+    """RPH-014."""
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    findings = [finding(f"F{n}", confidence=c, observation_ids=["o1"]) for n, c in enumerate(("observed", "supported", "hypothesis"), 1)]
+    investigation.start(obs("o1"), *findings)
+    refs = [{"id": f"F{n}", "version": 1, "role": "assert"} for n in (1, 2, 3)]
+    _publish(investigation, _section("s1", "| 内容 |\n|---|\n| 高 |", finding_refs=refs))
+    document = _exported(context, tmp_path)
+
+    for confidence in ("observed", "supported", "hypothesis"):
+        assert f"Basis: {confidence}</span>" in document
+    assert "<td>高</td>" in document
+    style = document.split("<style>")[1].split("</style>")[0]
+    for colour in re.findall(r"#([0-9a-fA-F]{3,6})\b", style):
+        digits = colour if len(colour) == 6 else "".join(c * 2 for c in colour)
+        assert digits[0:2] == digits[2:4] == digits[4:6] or digits.lower() in {"5b2d8e", "e3d5f2"}
+    parsed = _Page(document)
+    anchors = {attributes["id"] for _, attributes in parsed.tags if "id" in attributes}
+    assert {attributes["href"][1:] for tag, attributes in parsed.tags if tag == "a"} <= anchors
+
+
+def test_only_a_level_in_a_confidence_column_is_shaded() -> None:
+    """RPH-016."""
+    table = (
+        "| 確度 | Confidence | 内容 |\n|---|---|---|\n| 高 | **Medium** | 高 |\n| 低（Low） | 侵入前の利用のみ高 | Low |\n| `高` | <b>高</b> | x |"
+    )
+    written = markdown(table)
+    assert re.findall(r'<td class="([^"]+)">(.*?)</td>', written) == [
+        ("level-high", "高"),
+        ("level-medium", "<strong>Medium</strong>"),
+        ("level-low", "低（Low）"),
+    ]
+    assert written.count("class=") == 3
+    assert "class=" not in markdown("| 信頼度 |\n|---|\n| 高 |\n\n高")
+
+
+def test_the_shade_is_explained_only_where_there_is_one(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", "高", observation_ids=["o1"]))
+    assert page._LEVEL_NOTE not in _exported(context, tmp_path)
+    _publish(investigation, _section("s1", "| Confidence |\n|---|\n| High |", observation_ids=["o1"]))
+    assert page._LEVEL_NOTE in _exported(context, tmp_path, name="shaded.html")

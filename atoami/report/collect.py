@@ -22,22 +22,37 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
-class Section:
-    section_id: str
-    heading: str
-    text: str
-    #: The observations the section cites, directly or through a finding or candidate, each once, in the order first met.
-    observation_ids: list[str]
-
-
-@dataclass(slots=True)
 class Observation:
     observation_id: str
     version: int
     withdrawn: bool
     body: dict[str, Any]
-    #: ``(section index, "finding F1 version 2")`` for each version through which a section cites it; ``None`` for a direct citation.
-    cited_by: list[tuple[int, str | None]] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class Judgment:
+    """A finding or candidate version the report names."""
+
+    kind: str
+    entity_id: str
+    version: int
+    #: ``assert`` (a current judgment when the report was saved) or ``note`` (a replaced or withdrawn version).
+    role: str
+    body: dict[str, Any]
+    #: The observations the version rests on, in time order; those without a time come last.
+    observation_ids: list[str]
+    #: The indexes of the sections that cite it.
+    sections: list[int] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Section:
+    heading: str
+    text: str
+    #: The findings and candidates the section cites.
+    judgments: list[Judgment]
+    #: The observations the section cites itself.
+    observation_ids: list[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,8 +64,9 @@ class Report:
     label: str | None
     saved_at: str
     sections: list[Section]
-    #: In the order the sections first cite them.
-    observations: list[Observation]
+    #: Findings before candidates, in the order the sections first cite them.
+    judgments: list[Judgment]
+    observations: dict[str, Observation]
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,47 +110,62 @@ def load_report(cases_dir: Path, case_id: str, investigation_id: str, report_no:
         saved = conn.execute(
             "SELECT recorded_at FROM updates WHERE investigation_id=? AND update_no=?", (investigation_id, report["update_no"])
         ).fetchone()
-        sections, observations = _sections(conn, investigation_id, report)
-        return Report(case_id, investigation_id, found["title"], report["report_no"], report["label"], saved["recorded_at"], sections, observations)
+        sections, judgments, observations = _sections(conn, investigation_id, report)
+        return Report(
+            case_id, investigation_id, found["title"], report["report_no"], report["label"], saved["recorded_at"], sections, judgments, observations
+        )
 
 
-def _sections(conn: sqlite3.Connection, inv: str, report: sqlite3.Row) -> tuple[list[Section], list[Observation]]:
+def _sections(conn: sqlite3.Connection, inv: str, report: sqlite3.Row) -> tuple[list[Section], list[Judgment], dict[str, Observation]]:
     number, update_no = report["report_no"], report["update_no"]
     observations: dict[str, Observation] = {}
+    judgments: dict[tuple[str, str, int], Judgment] = {}
     sections: list[Section] = []
+
+    def recorded(ids: list[str]) -> list[str]:
+        """``ids`` without repeats and without those no observation was recorded for, each loaded as of the report."""
+        kept = []
+        for observation_id in dict.fromkeys(ids):
+            if observation_id not in observations:
+                stored = entity_row(conn, inv, "observation", observation_id, update_no)
+                if stored is None:  # a finding may name an observation that was never recorded
+                    continue
+                observations[observation_id] = Observation(observation_id, stored["version"], bool(stored["withdrawn"]), json.loads(stored["body"]))
+            kept.append(observation_id)
+        return kept
+
+    def by_time(observation_id: str) -> tuple[bool, str, str]:
+        utc = observations[observation_id].body["utc"]
+        return utc is None, utc or "", observation_id
+
     rows = conn.execute("SELECT * FROM report_section WHERE investigation_id=? AND report_no=? ORDER BY position", (inv, number)).fetchall()
     for index, row in enumerate(rows):
         key = (inv, number, row["section_id"])
-        cites: list[tuple[str, str | None]] = [
-            (cite["observation_id"], None)
+        cited: list[Judgment] = []
+        for ref in conn.execute(
+            "SELECT * FROM report_ref WHERE investigation_id=? AND report_no=? AND section_id=? ORDER BY entity_kind DESC, entity_id, version", key
+        ).fetchall():
+            identity = (ref["entity_kind"], ref["entity_id"], ref["version"])
+            judgment = judgments.get(identity)
+            if judgment is None:
+                # The version the report names, not the latest one: a ``note`` may cite a replaced or withdrawn version.
+                entity = version_row(conn, inv, *identity)
+                assert entity is not None  # noqa: S101 -- publish_report refuses a version that does not exist
+                body = json.loads(entity["body"])
+                ids = sorted(recorded(body.get("observation_ids", [])), key=by_time)
+                judgment = judgments[identity] = Judgment(*identity, ref["role"], body, ids)
+            if index not in judgment.sections:
+                judgment.sections.append(index)
+                cited.append(judgment)
+        direct = [
+            cite["observation_id"]
             for cite in conn.execute(
                 "SELECT observation_id FROM report_cite WHERE investigation_id=? AND report_no=? AND section_id=? ORDER BY observation_id", key
             )
         ]
-        for ref in conn.execute(
-            "SELECT * FROM report_ref WHERE investigation_id=? AND report_no=? AND section_id=? ORDER BY entity_kind DESC, entity_id, version", key
-        ).fetchall():
-            # The version the report names, not the latest one: a ``note`` may cite a replaced or withdrawn version.
-            entity = version_row(conn, inv, ref["entity_kind"], ref["entity_id"], ref["version"])
-            assert entity is not None  # noqa: S101 -- publish_report refuses a version that does not exist
-            through = f"{ref['entity_kind']} {ref['entity_id']} version {ref['version']} ({ref['role']})"
-            cites.extend((observation_id, through) for observation_id in json.loads(entity["body"]).get("observation_ids", []))
-        ids: list[str] = []
-        for observation_id, source in cites:
-            observation = observations.get(observation_id)
-            if observation is None:
-                stored = entity_row(conn, inv, "observation", observation_id, update_no)
-                if stored is None:  # a finding may name an observation that was never recorded
-                    continue
-                observation = observations[observation_id] = Observation(
-                    observation_id, stored["version"], bool(stored["withdrawn"]), json.loads(stored["body"])
-                )
-            if observation_id not in ids:
-                ids.append(observation_id)
-            if (index, source) not in observation.cited_by:
-                observation.cited_by.append((index, source))
-        sections.append(Section(row["section_id"], row["heading"], row["text"], ids))
-    return sections, list(observations.values())
+        sections.append(Section(row["heading"], row["text"], cited, sorted(recorded(direct), key=by_time)))
+    ordered = sorted(judgments.values(), key=lambda judgment: judgment.kind != "finding")  # stable: the citing order within a kind
+    return sections, ordered, observations
 
 
 def cited_row(cases_dir: Path, case_id: str, body: dict[str, Any]) -> Row | None:

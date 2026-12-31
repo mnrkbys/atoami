@@ -25,6 +25,16 @@ _HIDDEN = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202
 #: The first code point of the supplementary private use area.
 _PRIVATE_USE = 0xF0000
 
+#: The headings that make a table column one of confidence levels, and the class each level is shaded by. A cell is shaded only when it
+#: holds one of these words and nothing else; the text of a report picks a class from this table and never becomes one.
+_CONFIDENCE_HEADINGS = frozenset({"確度", "Confidence"})
+_LEVELS = {
+    word: f"level-{level}"
+    for level, words in (("high", ("高", "High", "高（High）")), ("medium", ("中", "Medium", "中（Medium）")), ("low", ("低", "Low", "低（Low）")))  # noqa: RUF001 -- the report format's own words
+    for word in words
+}
+_EMPHASIS = frozenset({"strong_open", "strong_close", "em_open", "em_close"})
+
 #: ``zero`` starts from nothing but paragraphs and text: raw HTML, images, links, autolinks and reference definitions stay off.
 _PARSER = MarkdownIt("zero").enable(["heading", "lheading", "table", "list", "fence", "code", "hr", "emphasis", "backticks", "escape", "newline"])
 
@@ -56,8 +66,40 @@ def markdown(source: str) -> str:
     hidden = sorted(character for character in present if character != "\t" and _HIDDEN.match(character))
     free = (chr(code) for code in itertools.count(_PRIVATE_USE) if chr(code) not in present)
     stand_ins = dict(zip(hidden, free, strict=False))
-    written = _render(_PARSER.parse(source.translate(str.maketrans(stand_ins))))
+    tokens = _PARSER.parse(source.translate(str.maketrans(stand_ins)))
+    _mark_levels(tokens)
+    written = _render(tokens)
     return written.translate(str.maketrans({stand_in: _written(character) for character, stand_in in stand_ins.items()}))
+
+
+def _plain(cell: Token) -> str | None:
+    """The text of a table cell that holds nothing but text, bold and italic aside."""
+    children = cell.children or []
+    if any(child.type != "text" and child.type not in _EMPHASIS for child in children):
+        return None
+    return "".join(child.content for child in children).strip()
+
+
+def _mark_levels(tokens: list[Token]) -> None:
+    """Note on the cells of a confidence column the class of the level each one states."""
+    columns: set[int] = set()
+    column = 0
+    for position, token in enumerate(tokens):
+        match token.type:
+            case "table_open":
+                columns = set()
+            case "tr_open":
+                column = 0
+            case "th_open" if _plain(tokens[position + 1]) in _CONFIDENCE_HEADINGS:
+                columns.add(column)
+                column += 1
+            case "td_open":
+                level = _LEVELS.get(_plain(tokens[position + 1]) or "") if column in columns else None
+                if level is not None:
+                    token.meta = {"class": level}
+                column += 1
+            case "th_open":
+                column += 1
 
 
 def _render(tokens: list[Token]) -> str:
@@ -93,4 +135,6 @@ def _tag(token: Token, kind: str, slash: str) -> str:
     if kind == "ordered_list":
         start = token.attrGet("start")
         return f'<ol start="{int(start)}">' if start is not None and not slash else f"<{slash}ol>"
+    if kind == "td" and not slash and token.meta:
+        return f'<td class="{token.meta["class"]}">'
     return f"<{slash}{token.tag}>" if kind in _PLAIN else ""
