@@ -48,7 +48,7 @@ def _run(tmp_path: Path, runner_class: type[wpn.WindowsNotificationsRunner] = wp
         host_id="h1",
         artifact_id="a1",
         artifact_type=ArtifactType.WINDOWS_NOTIFICATION_DIR,
-        capability="windows_notifications",
+        capability="windows_notifications_removed" if runner_class is wpn.WindowsRemovedNotificationsRunner else "windows_notifications",
         output_dir=tmp_path / "out",
     )
     database = runner.run(context=context, tool_path=tmp_path, artifact_path=tmp_path / "artifact")
@@ -247,6 +247,11 @@ def test_removed_rows_are_those_the_wal_takes_away(tmp_path: Path) -> None:
     assert [(row["notification_order"], json.loads(row["texts"])) for row in rows] == [(1, ["1"]), (3, ["3"])]
     assert rows[0]["app_id"] == "Example.App"
     assert warnings == []
+    # The current state goes to its own table under the same output root, and leaves the removed rows alone.
+    current, _ = _run(tmp_path)
+    assert [row["notification_order"] for row in current] == [2, 3, 4, 5]
+    again, _ = _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)
+    assert again == rows
     assert {path.name: path.read_bytes() for path in artifact.iterdir()} == before
 
 
