@@ -63,7 +63,7 @@
 | `validate-config`       | 実装済み         |                                                |
 | `setup-tools`           | 実装済み         | サブコマンド`list` / `install` / `update` / `update-rules` / `pin` |
 | `mcp`                   | 実装済み         | 11.4節。`--transport stdio` / `http`           |
-| `export-report`         | 設計済み・未実装 |                                                |
+| `export-report`         | 実装済み         |                                                |
 
 「設計済み・未実装」のコマンドは仕様を最終形として維持し、パーサーには登録しない。未実装のコマンドやオプションを受理したように見せないことを実装上の要件とする（12章「extractステージの未実装機能」と同じ方針）。
 

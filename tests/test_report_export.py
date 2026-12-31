@@ -1,0 +1,332 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
+"""``export-report``: a saved report as one inert HTML file (14.110 RPH-001 to RPH-010; ADR-0313). All data is synthetic."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import stat
+from html.parser import HTMLParser
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from atoami.cli import main
+from atoami.core.adhoc_jobs import result_jsonl_path
+from atoami.report import collect, page
+from atoami.report.markup import markdown
+from tests.mcp_harness import host_entry, make_context, ok, write_case, write_store
+from tests.test_mcp_investigation_record import Investigation, finding, obs
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from atoami.mcp.context import McpContext
+
+CASE, HOST, ARTIFACT = "IR-1", "DC01", "evtx-001"
+EVTX = "atoami.runners.evtx.evtx_dump.EvtxDumpRunner"
+TIME = {"timestamp": "2024-01-15T09:00:00.000000Z", "timestamp_unix_ms": 1705309200000}
+HOSTILE = "<script>alert(1)</script><img src=x onerror=alert(2)> [x](javascript:alert(3)) \"'><iframe>"
+ALLOWED = {"html", "head", "meta", "title", "style", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td"}
+ALLOWED |= {"code", "pre", "section", "div", "ul", "ol", "li", "a", "span", "em", "strong", "br", "hr"}
+ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start"}
+
+
+class _Page(HTMLParser):
+    def __init__(self, document: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tags: list[tuple[str, dict[str, str]]] = []
+        self.data: list[str] = []
+        self.feed(document)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append((tag, {name: value or "" for name, value in attrs}))
+
+    def handle_data(self, data: str) -> None:
+        self.data.append(data)
+
+
+def _event(record_id: int, **columns: Any) -> dict[str, Any]:  # noqa: ANN401 -- a row sets whichever columns the test cares about
+    return {"channel": "Security", "event_id": 4624, "record_id": record_id, "rule_title": "r", "computer": "dc01", **TIME, **columns}
+
+
+def _case(tmp_path: Path, rows: list[dict[str, Any]]) -> tuple[McpContext, Path]:
+    case_dir = write_case(tmp_path / "cases", CASE, hosts=[host_entry(HOST, artifacts=((ARTIFACT, "evtx_dir"),))])
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", rows, source=EVTX)
+    return make_context(tmp_path / "cases"), case_dir
+
+
+def _row_observation(context: McpContext, observation_id: str, record_id: int) -> dict[str, Any]:
+    query = {"case_id": CASE, "host_id": HOST, "artifact_id": ARTIFACT, "capability": "event_timeline", "source": "all"}
+    found = ok(context, "query_records", {**query, "where": {"record_id": {"eq": record_id}}})["items"][0]
+    locator = {
+        "kind": "row",
+        "capability": "event_timeline",
+        "source": "EvtxDumpRunner",
+        "ref": found["_ref"],
+        "where": {"record_id": {"eq": record_id}},
+    }
+    arguments = {**query, "where": {"computer": {"eq": "dc01"}}}
+    return _cite(observation_id, "query_records", arguments, locator)
+
+
+def _cite(observation_id: str, tool: str, arguments: dict[str, Any], locator: dict[str, Any]) -> dict[str, Any]:
+    return {**obs(observation_id), "tool": tool, "arguments": arguments, "locator": locator}
+
+
+def _publish(investigation: Investigation, *sections: dict[str, Any]) -> None:
+    numbered = [{"position": position, **item} for position, item in enumerate(sections, start=1)]
+    investigation.write("draft", [{"op": "publish_report", "sections": numbered}])
+
+
+def _section(section_id: str, text: str = "text", **cites: Any) -> dict[str, Any]:  # noqa: ANN401 -- the citation lists
+    return {"section_id": section_id, "heading": f"Heading {section_id}", "text": text, **cites}
+
+
+def _export(context: McpContext, tmp_path: Path, *extra: str, name: str = "out.html", investigation: str = "inv-1") -> tuple[int, Path]:
+    output = tmp_path / name
+    argv = ["export-report", "--case-id", CASE, "--cases-dir", str(context.cases_dir), "--investigation-id", investigation]
+    return main([*argv, "--output", str(output), *extra]), output
+
+
+def _exported(context: McpContext, tmp_path: Path, *extra: str, name: str = "out.html") -> str:
+    code, output = _export(context, tmp_path, *extra, name=name)
+    assert code == 0
+    return output.read_text(encoding="utf-8")
+
+
+def test_evidence_text_is_never_markup(tmp_path: Path) -> None:
+    """RPH-001, RPH-003: the report, a fact and a stored row all carry markup; only the writer's own elements come out."""
+    context, _ = _case(tmp_path, [_event(1, rule_title=HOSTILE)])
+    investigation = Investigation(context)
+    investigation.start({**_row_observation(context, "o1", 1), "fact": HOSTILE})
+    body = f"# {HOSTILE}\n\n{HOSTILE}\n\n![i](http://example.com/i.png) <http://example.com/> http://example.com/\n\n[r]: http://example.com/\n\n| a |\n|---|\n| {HOSTILE} |\n\n```<b>\n{HOSTILE}\n```"
+    _publish(investigation, {**_section("s1", body), "heading": HOSTILE, "observation_ids": ["o1"]})
+    document = _exported(context, tmp_path)
+    parsed = _Page(document)
+
+    assert {tag for tag, _ in parsed.tags} <= ALLOWED
+    assert {name for _, attributes in parsed.tags for name in attributes} <= ATTRIBUTES
+    assert all(attributes["href"].startswith("#") for tag, attributes in parsed.tags if tag == "a")
+    shown = "".join(parsed.data)
+    assert HOSTILE in shown
+    assert "![i](http://example.com/i.png) <http://example.com/> http://example.com/" in shown
+    assert "[r]: http://example.com/" in shown
+
+    (policy,) = [attributes["content"] for tag, attributes in parsed.tags if attributes.get("http-equiv") == "Content-Security-Policy"]
+    style = document.split("<style>")[1].split("</style>")[0]
+    digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+    assert policy == f"default-src 'none'; style-src 'sha256-{digest}'"
+
+
+def test_hidden_characters_are_written_visibly(tmp_path: Path) -> None:
+    """RPH-002."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="a\u202egpj.exe\x00\x1b\r\u2066\tb\nsecond")])
+    investigation = Investigation(context)
+    investigation.start(_row_observation(context, "o1", 1))
+    _publish(investigation, _section("s1", "x\u202ey", observation_ids=["o1"]))
+    document = _exported(context, tmp_path)
+
+    assert "a\\u202Egpj.exe\\u0000\\u001B\\u000D\\u2066\\u0009b\nsecond" in document
+    assert "x\\u202Ey" in document
+    assert not re.search("[\x00-\x09\x0b-\x1f\u202e\u2066]", document)
+
+
+def test_row_citations_carry_the_row_and_others_the_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RPH-004: ``row`` and ``adhoc_row`` carry every column of the row; ``hit`` and ``call`` the call and the place. Nothing runs."""
+    context, case_dir = _case(tmp_path, [_event(1, rule_title="first row title"), _event(2)])
+    job = case_dir / "adhoc" / "op-1"
+    job.mkdir(parents=True)
+    (job / "job.json").write_text(json.dumps({"operation_id": "op-1"}), encoding="utf-8")
+    result_jsonl_path(case_dir, "op-1").write_text('{"pid": 4, "name": "zero"}\n{"pid": 5, "name": "one-row"}\n', encoding="utf-8")
+    investigation = Investigation(context)
+    adhoc = _cite("o2", "get_adhoc_result", {"case_id": CASE, "operation_id": "op-1"}, {"kind": "adhoc_row", "row": 1})
+    hit = _cite(
+        "o3",
+        "search_strings",
+        {"case_id": CASE, "host_id": HOST, "artifact_id": ARTIFACT, "pattern": "needle"},
+        {"kind": "hit", "path": "a.bin", "offset": 16, "encoding": "text"},
+    )
+    investigation.start(_row_observation(context, "o1", 1), adhoc, hit, obs("o4"))
+    _publish(investigation, _section("s1", observation_ids=["o1", "o2", "o3", "o4"]))
+
+    def forbidden(*_args: object, **_kwargs: object) -> None:
+        msg = "no external program may start"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr("subprocess.Popen", forbidden)
+    document = _exported(context, tmp_path)
+    blocks = document.split('<div class="observation"')[1:]
+
+    assert len(blocks) == 4
+    assert "first row title" in blocks[0]
+    assert "<th>computer</th>" in blocks[0]
+    assert "one-row" in blocks[1]
+    assert "zero" not in blocks[1]
+    assert "needle" in blocks[2]
+    assert "<p>Row" not in blocks[2] + blocks[3]
+    assert re.findall(r'<a href="#observation-(\d)">', document) == ["1", "2", "3", "4"]
+
+
+def test_a_row_that_cannot_be_read_says_why(tmp_path: Path) -> None:
+    """RPH-005: a reanalysis and a deleted job result; the export still succeeds."""
+    context, case_dir = _case(tmp_path, [_event(1, rule_title="old title")])
+    job = case_dir / "adhoc" / "op-1"
+    job.mkdir(parents=True)
+    (job / "job.json").write_text("{}", encoding="utf-8")
+    result_jsonl_path(case_dir, "op-1").write_text('{"pid": 4}\n', encoding="utf-8")
+    investigation = Investigation(context)
+    adhoc = _cite("o2", "get_adhoc_result", {"case_id": CASE, "operation_id": "op-1"}, {"kind": "adhoc_row", "row": 0})
+    investigation.start(_row_observation(context, "o1", 1), adhoc)
+    _publish(investigation, _section("s1", observation_ids=["o1", "o2"]))
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1, rule_title="new title")], source=EVTX, version=2)
+    result_jsonl_path(case_dir, "op-1").unlink()
+    document = _exported(context, tmp_path)
+
+    assert "analyzed again since the row was cited" in document
+    assert "the result of the ad-hoc job has been deleted" in document
+    assert "new title" not in document
+
+
+def test_long_values_and_too_many_rows_are_cut_and_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RPH-006."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="x" * 4001), _event(2, rule_title="second-row-title")])
+    investigation = Investigation(context)
+    investigation.start(_row_observation(context, "o1", 1), _row_observation(context, "o2", 2))
+    _publish(investigation, _section("s1", observation_ids=["o1", "o2"]))
+    document = _exported(context, tmp_path)
+    assert "x" * 4000 in document
+    assert "x" * 4001 not in document
+    assert "cut: 4,000 of 4,001 characters" in document
+    assert "second-row-title" in document
+
+    first = document.split('<div class="observation"')[1]
+    monkeypatch.setattr(page, "MAX_ROW_BYTES", len(first[first.index("<p>Row:</p>") :].removesuffix("</div>\n").encode()) + 10)
+    limited = _exported(context, tmp_path, name="limited.html")
+    assert "x" * 4000 in limited
+    assert "second-row-title" not in limited
+    assert "Row not written: the rows of this file reached" in limited
+
+
+def test_without_records_and_the_warning(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """RPH-007."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="row-only-value")])
+    investigation = Investigation(context)
+    investigation.start(_row_observation(context, "o1", 1))
+    _publish(investigation, _section("s1", observation_ids=["o1"]))
+
+    capsys.readouterr()
+    full = _exported(context, tmp_path)
+    assert "row-only-value" in full
+    assert page.NOTICE_WITH_ROWS in full
+    assert page.NOTICE_WITH_ROWS in capsys.readouterr().err
+
+    bare = _exported(context, tmp_path, "--without-records", name="bare.html")
+    assert "row-only-value" not in bare
+    assert "<p>Row" not in bare
+    assert "fact of o1" in bare
+    assert page.NOTICE_WITHOUT_ROWS in bare
+    assert page.NOTICE_WITHOUT_ROWS in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_the_file_is_for_its_owner_alone(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", observation_ids=["o1"]))
+    _, output = _export(context, tmp_path)
+    assert stat.S_IMODE(output.stat().st_mode) & 0o077 == 0
+
+
+def test_refusals_write_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """RPH-008: an existing output, an output under a case, a missing investigation and a missing report."""
+    context, case_dir = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", observation_ids=["o1"]))
+    (tmp_path / "out.html").write_text("kept", encoding="utf-8")
+
+    assert _export(context, tmp_path)[0] == 1
+    assert (tmp_path / "out.html").read_text(encoding="utf-8") == "kept"
+    under = _export(context, tmp_path, name=f"cases/{CASE}/out.html")
+    assert under[0] == 1
+    assert not under[1].exists()
+    for extra, options in (((), {"investigation": "none"}), (("--report", "9"), {})):
+        code, output = _export(context, tmp_path, *extra, name="missing.html", **options)
+        assert code == 1
+        assert not output.exists()
+    errors = capsys.readouterr().err
+    assert errors.count("E_INPUT_INVALID_ARGUMENT") == 2
+    assert errors.count("E_INPUT_NOT_FOUND") == 2
+    assert not list(case_dir.glob("*.html"))
+
+
+def test_sources_come_from_the_named_versions_and_appear_once(tmp_path: Path) -> None:
+    """RPH-009: a section that cites only findings, a ``note`` on a replaced version, one observation under two sections."""
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), obs("o2"), finding("F1", observation_ids=["o1"]))
+    investigation.write(
+        "correction",
+        [{**finding("F1", observation_ids=["o2"]), "op": "revise_finding", "change": {"kind": "correct", "reason": "r", "evidence_ids": ["o2"]}}],
+    )
+    _publish(
+        investigation,
+        _section("old", finding_refs=[{"id": "F1", "version": 1, "role": "note"}]),
+        _section("new", finding_refs=[{"id": "F1", "version": 2, "role": "assert"}]),
+        _section("direct", observation_ids=["o1"]),
+    )
+    document = _exported(context, tmp_path)
+    old, new, direct = document.split("<section ")[1:4]
+
+    assert ">o1</a>" in old
+    assert ">o2</a>" not in old
+    assert ">o2</a>" in new
+    assert ">o1</a>" not in new
+    assert ">o1</a>" in direct
+    assert document.count('<div class="observation"') == 2
+    assert "through finding F1 version 1 (note)" in document
+    assert "through finding F1 version 2 (assert)" in document
+
+
+def test_only_the_row_the_reference_names_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RPH-010: ``where`` matches several rows, a reference to no row, and a store that changes while it is read."""
+    context, case_dir = _case(tmp_path, [_event(1, rule_title="title-one"), _event(1, rule_title="title-two")])
+    query = {"case_id": CASE, "host_id": HOST, "artifact_id": ARTIFACT, "capability": "event_timeline", "source": "all"}
+    second = ok(context, "query_records", query)["items"][1]
+    locator = {"kind": "row", "capability": "event_timeline", "source": "EvtxDumpRunner", "ref": second["_ref"], "where": {"record_id": {"eq": 1}}}
+    investigation = Investigation(context)
+    investigation.start(_cite("o1", "query_records", query, locator))
+    _publish(investigation, _section("s1", observation_ids=["o1"]))
+    document = _exported(context, tmp_path)
+    assert second["rule_title"] in document
+    assert ({"title-one", "title-two"} - {second["rule_title"]}).pop() not in document
+
+    body = {"locator": {**locator, "ref": re.sub(r"/\d+/-/", "/99/-/", second["_ref"])}}
+    assert collect.cited_row(context.cases_dir, CASE, body).reason == "the store holds no such row"
+
+    original = collect.read_row
+
+    def changing(*args: Any) -> dict[str, Any]:  # noqa: ANN401 -- passes read_row's own arguments through
+        write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1, rule_title="later")], source=EVTX, version=2)
+        return original(*args)
+
+    monkeypatch.setattr(collect, "read_row", changing)
+    changed = _exported(context, tmp_path, name="changed.html")
+    assert "analyzed again since the row was cited" in changed
+    assert "later" not in changed
+
+
+def test_the_markdown_subset() -> None:
+    written = markdown("# T\n\n- a\n  - **b** *c*\n\n3. d\n\n| h |\n|---|\n| `x\\|y` |\n\n---\n\n    code\n\nC:\\Users\\a &lt; [l](u)")
+    assert written == (
+        "<h3>T</h3><ul><li>a<ul><li><strong>b</strong> <em>c</em></li></ul></li></ul>"
+        '<ol start="3"><li>d</li></ol><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table>'
+        "<hr><pre><code>code\n</code></pre><p>C:\\Users\\a &amp;lt; [l](u)</p>"
+    )

@@ -47,6 +47,7 @@ dependencies = [
     "packaging>=26.4",
     "pycryptodome>=3.24.1",
     "oletools>=0.60.2,<0.61",
+    "markdown-it-py>=4.4.0",
 ]
 
 [dependency-groups]
