@@ -58,6 +58,8 @@ class CleanupRequest:
     operation_id: str
     #: ``--keep-orphan-sources <reason>``: leave the rows and only record that they were kept.
     keep_reason: str | None = None
+    #: ``(host_id, artifact_id)`` whose outputs go through a link: nothing under them is read or changed (ADR-0305).
+    refused: frozenset[tuple[str, str]] = frozenset()
 
 
 @dataclass(slots=True)
@@ -88,6 +90,8 @@ def cleanup_orphan_sources(request: CleanupRequest, *, case_manifest: CaseManife
             continue
         for artifact in host.artifacts:
             if artifact_id is not None and artifact.artifact_id != artifact_id:
+                continue
+            if (host.host_id, artifact.artifact_id) in request.refused:
                 continue
             for capability, configured in sorted(request.capability_mapping.capabilities.items(), key=lambda item: str(item[0])):
                 capability_dir = request.case_dir / host.host_id / artifact.artifact_id / str(capability)

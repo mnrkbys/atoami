@@ -3855,6 +3855,21 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | WPN-004 | データベースが無い／表が無い／開けない                           | 順に0行で`completed`、他のファイルは読んで`W_WPN_DATABASE_UNREADABLE`、すべてなら`E_PARSE_NOTIFICATION_INVALID` |
 | WPN-005 | 最初の行から読めないデータベースだけ／写しの入出力の失敗         | 順に`E_PARSE_NOTIFICATION_INVALID`（再実行しない）、元の`OSError`のまま。容量不足はそのまま失敗にする         |
 
+## 14.107 出力先の検査のテスト方針
+
+7章「出力先の検査」とADR-0305を検証する。使い捨てのケースで、外側のディレクトリに目印のファイルを置く。
+
+| ID      | 観点                                                                                     | 期待結果                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| OUT-001 | `<host_id>`・`<artifact_id>`・capability・`raw`・`normalized.sqlite`のどれかがリンクの`run`・`reanalyze` | `E_CASE_SCHEMA_INVALID`。リンク先の内容は変わらず、何も消えない。ほかのアーティファクトは完了する |
+| OUT-002 | ケースの中を指すリンク、行き先の無いリンク                                               | 同じく拒否する                                                                             |
+| OUT-003 | ケースのディレクトリがリンク                                                             | 通常どおり完了する                                                                         |
+| OUT-004 | Windowsの実物のジャンクション（CIのWindows）                                             | OUT-001と同じ                                                                              |
+| OUT-005 | `integrity/`がリンク                                                                     | 表を書かずに全体を検証して完了する                                                         |
+| OUT-006 | `extract`（中断の残りを含む）・`prune-extracted`・ダンプの取り込み・アドホックジョブ・削除の対象がリンク | `E_CASE_SCHEMA_INVALID`で何も書かず、何も消さない |
+| OUT-007 | `manifest.lock`・`adhoc/accept.lock`・調査記録・`.operations/`がリンク                 | `E_CASE_SCHEMA_INVALID`で、リンク先は作られず、変わらない                                  |
+| OUT-008 | `operations_log.sqlite`・`access_log.sqlite`がリンク                                     | 操作は完了し、`W_OPERATION_LOG_WRITE_FAILED`・`W_ACCESS_LOG_WRITE_FAILED`。リンク先は変わらない |
+
 ## 14.108 PCAのログのテスト方針
 
 10.21節とADR-0306を検証する。試料はテストの中で作り、公開の試料はリポジトリに入れない。

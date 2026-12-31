@@ -15,6 +15,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 - RDP bitmap caches: `rdp_cache_tiles` reads each user's `Cache????.bin` and `bcache*.bmc` with Juntei, one row
   per screen tile from the new artifact type `rdp_cache_dir`, and keeps the tiles as PNG sheets in both
   horizontal orders. The new MCP tool `read_rdp_cache_sheet` returns a sheet as an image.
+- Optional OCR of those sheets: `rdp_cache_text` holds the lines your own Tesseract reads (English and Japanese
+  data when installed), with confidence and position, as inferred leads. It runs when Tesseract is found
+  (`tools.tesseract` and `tools.tessdata` in `config/tools.yaml`, or `PATH`), adds about two minutes for a
+  large cache, and only warns when it is not installed.
 - `pca_entries` reads the Program Compatibility Assistant logs of Windows 11 22H2 and later (`appcompat\pca`) with
   Juntei: the last launch of programs, abnormal exits and other compatibility events, from the new artifact type
   `pca_dir`, and `program_execution` includes it
@@ -142,6 +146,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Security
 
+- Nothing in a case is written or removed through a symbolic link or junction below the case directory: `run`,
+  `reanalyze`, `extract`, pruning, deletion, ad-hoc jobs and the logs refuse it with `E_CASE_SCHEMA_INVALID` (a linked
+  log is a warning). A case that keeps some of its folders elsewhere through links no longer runs; the case folder
+  itself may still be a link
+  ([ADR-0305](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0305-refuse-links-in-the-output-paths-of-a-case.md)).
 - CyberChef now installs `node-forge` 1.5.0 instead of 1.4.5. Version 1.5.0 includes the
   upstream security fixes listed in the
   [node-forge changelog](https://github.com/digitalbazaar/forge/blob/v1.5.0/CHANGELOG.md).

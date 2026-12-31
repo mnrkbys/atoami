@@ -36,6 +36,7 @@ from atoami.core.meta import NORMALIZED_DB_FILENAME, completed_runner_entries, l
 from atoami.core.operation_control import is_cancel_requested
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, append_operation_entry
 from atoami.core.orphan_cleanup import CleanupRequest, cleanup_orphan_sources
+from atoami.core.output_links import find_link, require_no_links
 from atoami.core.resolver import (
     ResolvedRunTask,
     SkippedRunTask,
@@ -924,6 +925,8 @@ def _build_context(  # noqa: PLR0913
     capability_mapping: CapabilityMappingConfig | None = None,
     dotnet_path: Path | None = None,
     memprocfs_path: Path | None = None,
+    tesseract_path: Path | None = None,
+    tessdata_path: Path | None = None,
     host_values: dict[str, Any] | None = None,
     browser_decryption: BrowserDecryption | None = None,
 ) -> RunContext:
@@ -952,6 +955,8 @@ def _build_context(  # noqa: PLR0913
         swap_files=task.swap_files,
         dotnet_path=dotnet_path,
         memprocfs_path=memprocfs_path,
+        tesseract_path=tesseract_path,
+        tessdata_path=tessdata_path,
         host_values=runner_host_values,
         browser_decryption=browser_decryption,
     )
@@ -1402,6 +1407,8 @@ def _run_runnable_task_worker(request: WorkerRunRequest) -> WorkerRunResult:  # 
         capability_mapping=request.capability_mapping,
         dotnet_path=request.resolved_tool_paths.get(DOTNET_TOOL_KEY),
         memprocfs_path=request.resolved_tool_paths.get("memprocfs"),
+        tesseract_path=request.resolved_tool_paths.get("tesseract"),
+        tessdata_path=request.resolved_tool_paths.get("tessdata"),
         host_values=request.host_values,
         browser_decryption=request.browser_decryption,
     )
@@ -1859,6 +1866,12 @@ def _run_parallel_runnable_tasks(settings: RunSettings, tasks: list[ResolvedRunT
     return failures
 
 
+def _run_tasks(settings: RunSettings, tasks: list[ResolvedRunTask], *, max_workers: int) -> list[str]:
+    if max_workers == 1:
+        return _run_sequential_runnable_tasks(settings, tasks)
+    return _run_parallel_runnable_tasks(settings, tasks, max_workers=max_workers)
+
+
 def _task_already_completed(state: CaseStatus, task: ResolvedRunTask) -> bool:
     """Whether this task already finished, so cancellation must leave its result alone."""
     host_results = state.results.get(task.host_id, {})
@@ -1968,6 +1981,45 @@ def _record_opening_warnings(*, case_dir: Path, case_id: str, startup_warnings: 
         append_case_warnings(case_dir=case_dir, case_id=case_id, warnings=opening)
 
 
+def _linked_outputs(
+    case_manifest: CaseManifest, *, case_dir: Path, scope_host_id: str | None, scope_artifact_id: str | None
+) -> dict[tuple[str, str], str]:
+    """The artifacts in scope whose output directory is reached through a link or holds one, with the error for their tasks.
+
+    Looked at once, before the run writes or removes anything under them (docs/design/07-job-scheduler.md「出力先の検査」).
+    """
+    refused: dict[tuple[str, str], str] = {}
+    for host in _hosts_in_scope(case_manifest, scope_host_id=scope_host_id, scope_artifact_id=scope_artifact_id):
+        for artifact in host.artifacts:
+            if scope_artifact_id is not None and artifact.artifact_id != scope_artifact_id:
+                continue
+            try:
+                require_no_links(case_dir, case_dir / host.host_id / artifact.artifact_id, tree=True)
+            except ValueError as exc:
+                refused[(host.host_id, artifact.artifact_id)] = str(exc)
+    return refused
+
+
+def _fail_refused_tasks(
+    settings: RunSettings, tasks: list[ResolvedRunTask], refused: dict[tuple[str, str], str]
+) -> tuple[list[ResolvedRunTask], list[str]]:
+    """Record the tasks of the refused artifacts as failed without starting them.
+
+    Returns the other tasks and the error codes of the failed ones.
+    """
+    allowed: list[ResolvedRunTask] = []
+    codes: list[str] = []
+    for task in tasks:
+        message = refused.get((task.host_id, task.artifact_id))
+        if message is None:
+            allowed.append(task)
+            continue
+        error_code = "E_CASE_SCHEMA_INVALID"
+        result = WorkerRunResult(task=task, status="failed", error_code=error_code, error=message, retryable=is_retryable(error_code))
+        codes.append(_apply_worker_result(settings, result) or error_code)
+    return allowed, codes
+
+
 def _clean_stores_before_skip_decision(  # noqa: PLR0913
     settings: RunSettings,
     *,
@@ -1976,6 +2028,7 @@ def _clean_stores_before_skip_decision(  # noqa: PLR0913
     scope_artifact_id: str | None,
     keep_orphan_sources: str | None,
     host_value_inputs: dict[str, list[RegistryArtifactInput]],
+    refused: dict[tuple[str, str], str],
 ) -> None:
     """Clear orphan sources, sweep expired jobs and rebuild the host values, before this run decides any task.
 
@@ -1990,6 +2043,7 @@ def _clean_stores_before_skip_decision(  # noqa: PLR0913
             actor_origin=settings.actor_origin,
             operation_id=settings.operation_id,
             keep_reason=keep_orphan_sources,
+            refused=frozenset(refused),
         ),
         case_manifest=case_manifest,
         host_id=scope_host_id,
@@ -1997,7 +2051,8 @@ def _clean_stores_before_skip_decision(  # noqa: PLR0913
     )
     # After the cleanup and before the skip decision and the first task, while the
     # write scope still covers the whole case (docs/design/07「ホスト共通の値の構築」).
-    _build_host_values_for_run(settings=settings, host_value_inputs=host_value_inputs)
+    writable = {host_id: inputs for host_id, inputs in host_value_inputs.items() if find_link(settings.case_dir, settings.case_dir / host_id) is None}
+    _build_host_values_for_run(settings=settings, host_value_inputs=writable)
 
 
 def run_case_schedule(  # noqa: PLR0913
@@ -2140,6 +2195,7 @@ def run_case_schedule(  # noqa: PLR0913
         # A cancellation accepted before the run began is observed first: a canceled run deletes
         # nothing (docs/design/08), and it decides nothing about tasks it will not run (CA-003 F-0069).
         canceled_before_start = is_cancel_requested(case_dir=case_dir, operation_id=effective_operation_id)
+        refused = _linked_outputs(case_manifest, case_dir=case_dir, scope_host_id=scope_host_id, scope_artifact_id=scope_artifact_id)
         if not canceled_before_start:
             _clean_stores_before_skip_decision(
                 settings,
@@ -2148,6 +2204,7 @@ def run_case_schedule(  # noqa: PLR0913
                 scope_artifact_id=scope_artifact_id,
                 keep_orphan_sources=keep_orphan_sources,
                 host_value_inputs=host_value_inputs,
+                refused=refused,
             )
 
         _record_resolver_skips(settings, skipped_tasks)
@@ -2163,7 +2220,8 @@ def run_case_schedule(  # noqa: PLR0913
 
         # What will actually run is decided here, for every candidate, before the first dispatch; the
         # hosts left in it are the scope the lock publishes until each one finishes.
-        tasks_to_run = _tasks_to_run(settings, runnable_tasks)
+        allowed_tasks, refused_failures = _fail_refused_tasks(settings, runnable_tasks, refused)
+        tasks_to_run = _tasks_to_run(settings, allowed_tasks)
         write_scope = WriteScope(case_dir=case_dir, operation_id=effective_operation_id, tasks=tasks_to_run, stop=settings.stop)
         settings = replace(settings, write_scope=write_scope, tool_versions=_read_tool_versions(settings, tasks_to_run))
         write_scope.publish()
@@ -2171,10 +2229,7 @@ def run_case_schedule(  # noqa: PLR0913
 
         # Both paths run every task before failing the case, so the failure semantics do
         # not depend on max_workers (docs/design/07 "タスク失敗時のケース実行継続").
-        if max_workers == 1:
-            failures = _run_sequential_runnable_tasks(settings, tasks_to_run)
-        else:
-            failures = _run_parallel_runnable_tasks(settings, tasks_to_run, max_workers=max_workers)
+        failures = [*refused_failures, *_run_tasks(settings, tasks_to_run, max_workers=max_workers)]
 
         if is_cancel_requested(case_dir=case_dir, operation_id=effective_operation_id):
             _finish_canceled_run(settings, runnable_tasks)

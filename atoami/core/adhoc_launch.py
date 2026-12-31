@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from atoami.core.adhoc_jobs import abandon_job, accept_lock, read_job
 from atoami.core.operation_control import operation_log_dir
+from atoami.core.output_links import require_no_links
 from atoami.core.spawn import DETACHED_SPAWN_KWARGS
 
 if TYPE_CHECKING:
@@ -101,10 +102,15 @@ def start_worker(  # noqa: PLR0913 -- the job, the worker's module and the limit
             *([] if max_rows is None else ["--max-rows", str(max_rows)]),
         ]
         log_dir = operation_log_dir(case_dir, job.operation_id)
+        require_no_links(case_dir, log_dir, tree=True)
         log_dir.parent.mkdir(exist_ok=True)
         log_dir.mkdir()
         with (log_dir / "stdout.log").open("wb") as out, (log_dir / "stderr.log").open("wb") as err:
             worker = subprocess.Popen(command, stdout=out, stderr=err, **DETACHED_SPAWN_KWARGS)  # noqa: S603
+    except ValueError as exc:
+        # A link in the way of the log directory: the job is expired like any other whose worker will never run.
+        _abandon_unstarted_worker(job, error_code="E_CASE_SCHEMA_INVALID", message=str(exc))
+        raise WorkerStartError(StartFailure("E_CASE_SCHEMA_INVALID", str(exc))) from exc
     except OSError as exc:
         if _job_gone(case_dir, job.operation_id):
             raise _gone_before_start() from exc

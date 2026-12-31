@@ -99,6 +99,9 @@ class RunContext:
     #: ``tools.memprocfs`` when it is set, for the strings extraction to read a hibernation file with; None otherwise
     #: (docs/design/08-runner-contract.md「圧縮されたメモリイメージの展開」). The ``mpfs_*`` runners get it as their own tool.
     memprocfs_path: Path | None = None
+    #: ``tools.tesseract`` and ``tools.tessdata`` when they are set, for the OCR of the RDP cache sheets (design 10.19).
+    tesseract_path: Path | None = None
+    tessdata_path: Path | None = None
     #: The groups this runner declared through ``host_value_groups``, carried over from
     #: ``<host_id>/_host_values.json`` as ``{group: {"entries": ..., "conflicts": ...}}``;
     #: empty for a runner that declares none (docs/design/08-runner-contract.md「ホスト共通の値」).

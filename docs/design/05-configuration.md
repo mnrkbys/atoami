@@ -86,7 +86,7 @@ tools:
   memprocfs: C:/Tools/MemProcFS/venv/Scripts/python.exe
 ```
 
-上の例は、同梱`config/config.yaml`が`enabled: true`とする全Runnerが要求するキーを網羅する。キー名の正本はRunnerレジストリの`required_tool_key`（`atoami/runners/catalog.py`）であり、本例はこれに一致させる。必須判定はRunner単位であるため（本章「run時のtools必須条件」）、あるRunnerを`enabled: false`にすれば対応するキーは不要になる。
+上の例は、同梱`config/config.yaml`が`enabled: true`とする全Runnerが要求するキーを網羅する。キー名の正本はRunnerレジストリの`required_tool_key`（`atoami/runners/catalog.py`）であり、本例はこれに一致させる。任意のキーの`tools.tesseract`（実行ファイル）と`tools.tessdata`（言語データのディレクトリ）は、利用者が入れたTesseractの場所を指定するもので、無くても`run`は止まらない（10章10.19）。必須判定はRunner単位であるため（本章「run時のtools必須条件」）、あるRunnerを`enabled: false`にすれば対応するキーは不要になる。
 
 既定構成では要求されないキーを次に示す。要求される条件を満たさない限り、記述しても参照されない。
 
