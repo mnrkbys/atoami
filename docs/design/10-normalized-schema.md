@@ -5857,13 +5857,13 @@ OCRの行はシート名を持たない。画像は、同じホストとアー�
 | ツール        | 読むファイル                                                                  |
 | ------------- | ----------------------------------------------------------------------------- |
 | AnyDesk       | `connection_trace.txt`、`file_transfer_trace.txt`、`*.trace`（`.old`を含む） |
-| TeamViewer    | `Connections_incoming.txt`、`Connections.txt`、`TeamViewer*_Logfile*.log`     |
+| TeamViewer    | `Connections_incoming.txt`、`Connections.txt`、`TeamViewer*_Logfile.log`・`_OLD.log` |
 | Splashtop     | `SPLog*.txt`、`FTCLog*.txt`                                                   |
 | RustDesk      | `RustDesk`のフォルダーの中の`*.log`                                           |
 | Atera         | `Packages/AgentPackage*/log.txt`                                              |
 | ScreenConnect | `ScreenConnect Client (<id>)/user.config`                                     |
 
-Junteiは名前と親フォルダーでツールを見分けるため、取り出しはボリューム上の配置を保つ（`preserve_paths`）。`Connections.txt`と`Connections_incoming.txt`は`TeamViewer`、`*.log`は`RustDesk`、`log.txt`は`Packages/AgentPackage*`、`user.config`は`ScreenConnect Client (<id>)`のフォルダーの中のものだけを入力とする。
+Junteiは名前と親フォルダーでツールを見分けるため、取り出しはボリューム上の配置を保つ（`preserve_paths`）。`Connections.txt`と`Connections_incoming.txt`は`TeamViewer`、`*.log`は`RustDesk`、`log.txt`は`Packages/AgentPackage*`、`user.config`は`ScreenConnect Client (<id>)`のフォルダーの中のものだけを入力とする。Atera の`log.txt`はパッケージのフォルダーの直下、ほかは下位のフォルダーにあってもよい（Junteiが受け付ける範囲と同じ）。
 
 既定の取り出しは次の場所だけを起点とする（下位のフォルダーを含む）。どれも無いのが普通なので、アーティファクトが無いことは警告しない。
 

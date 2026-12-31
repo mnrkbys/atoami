@@ -30,11 +30,11 @@ _WRITE_FAILED = re.compile(r"^Could not (?:write|create|finish writing|prepare|c
 _INPUT = re.compile(
     r"""(?:^|/)(?:
         (?:connection_trace|file_transfer_trace)\.txt | [^/]*\.trace(?:\.old)?
-        | teamviewer/connections(?:_incoming)?\.txt | teamviewer\d*_logfile(?:_old)?\.log
+        | teamviewer/(?:[^/]+/)*connections(?:_incoming)?\.txt | teamviewer\d*_logfile(?:_old)?\.log
         | (?:splog|ftclog)[^/]*\.txt
         | rustdesk/(?:[^/]+/)*[^/]+\.log
         | agentpackage[^/]*/log\.txt
-        | screenconnect\ client[^/]*/user\.config
+        | screenconnect\ client[^/]*/(?:[^/]+/)*user\.config
     )$""",
     re.IGNORECASE | re.VERBOSE,
 )

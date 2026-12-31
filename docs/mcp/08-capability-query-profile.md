@@ -820,6 +820,8 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 
 `defender_log_entries`が`class_scoped`なのは、JunteiがMPLog・MPDetectionのうち知っている種類の項目だけを行にするためである。行が無いことは、ログに記録が無いことを示さない（`docs/design/10-normalized-schema.md` 10.13節）。
 
+`remote_access_logs`が`class_scoped`なのは、Junteiがログのうち接続・認証・ファイル転送等の知っている出来事と、ScreenConnectの`user.config`の2つの設定だけを行にするためである（`docs/design/10-normalized-schema.md` 10.22節）。
+
 `binary_strings`を`class_scoped`とするのは、行が指すTSVの文字列について、抽出する符号化（`ascii`と`utf16le-ascii`）と最短の長さ（4文字）をRunnerが固定し、設定では広げられないためである（`docs/design/10-normalized-schema.md` 10.10節）。他の符号化の文字列が無いことは、そこに文字列が無かったことを意味しない。
 
 **`coverage`に既定値を持たせない。** `(Capability, source)`の組は`config/config.yaml`が割り当てた
@@ -847,7 +849,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `search_index_items` | `...juntei.juntei.SearchIndexRunner` | `full` | 絞り込みなし |
 | `activity_timeline` | `...juntei.juntei.ActivityTimelineRunner` | `full` | 絞り込みなし |
 | `cryptnet_url_cache` | `...juntei.juntei.CryptnetUrlCacheRunner` | `full` | 絞り込みなし |
-| `remote_access_logs` | `...juntei.remote_access.RemoteAccessLogsRunner` | `full` | 絞り込みなし |
+| `remote_access_logs` | `...juntei.remote_access.RemoteAccessLogsRunner` | `class_scoped` | 絞り込みなし |
 | `web_access_logs` | `...juntei.juntei.WebAccessLogsRunner` | `full` | 絞り込みなし |
 | `bits_jobs`              | `...bits.bits.BitsJobsRunner`                           | `full`               | 絞り込みなし                                         |
 | `onedrive_items`         | `...onedrive.sync.OneDriveItemsRunner`                  | `full`               | 絞り込みなし                                         |
