@@ -10,6 +10,7 @@ import pytest
 from atoami.mcp import adhoc_derivation, adhoc_memory, adhoc_result
 from atoami.mcp.case_status import GET_CASE_STATUS_TOOL
 from atoami.mcp.query_records import QUERY_RECORDS_TOOL
+from atoami.mcp.server import TOOLS
 
 AND_NOTE = "複数の演算子を書くとAND結合"
 
@@ -49,9 +50,9 @@ def test_the_memory_plugin_arguments_say_what_a_match_value_holds_and_when_not_t
 
 
 def test_start_adhoc_derivation_shows_the_input_ref_shapes_start_adhoc_analysis_shows() -> None:
-    """TDN-003: both descriptions carry the one shared text of the ``record`` / ``adhoc`` / ``registry`` shapes."""
-    assert adhoc_memory.INPUT_REF_SHAPES in adhoc_derivation.START_ADHOC_DERIVATION_TOOL.description
-    assert adhoc_memory.INPUT_REF_SHAPES in adhoc_memory.START_MEMORY_PLUGIN_TOOL.description
+    """TDN-003: both ``input_ref`` arguments carry the one shared text of the ``record`` / ``adhoc`` / ``registry`` shapes."""
+    for spec in (adhoc_derivation.START_ADHOC_DERIVATION_TOOL, adhoc_memory.START_MEMORY_PLUGIN_TOOL):
+        assert adhoc_memory.INPUT_REF_SHAPES in spec.properties["input_ref"]["description"]
     for shape in ('{"record":', '{"adhoc":', '{"registry":'):
         assert shape in adhoc_memory.INPUT_REF_SHAPES
 
@@ -89,3 +90,10 @@ def test_each_plugin_of_the_arguments_note_starts_its_own_line_and_vadyarascan_h
     assert "\\n" not in note
     assert any(entry.startswith("- windows.mftscan.ADS") for entry in lines)
     assert "max_size" not in yara.split("ヒット0件")[0]
+
+
+def test_no_tool_description_is_long_enough_for_a_client_to_cut_it() -> None:
+    """TDN-009: Claude Code cuts a tool description after 4,096 characters; the arguments' descriptions are not cut."""
+    lengths = {spec.name: len(spec.description.encode("utf-16-le")) // 2 for spec in TOOLS}
+    too_long = {name: length for name, length in lengths.items() if length > 3600}
+    assert not too_long

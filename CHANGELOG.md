@@ -138,6 +138,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- Claude Code cuts a tool description after 4,096 characters, so the second half of `start_adhoc_analysis`'s never reached
+  the model. The per-tool details and cautions moved to the description of its `args` argument, and the value shapes of
+  `input_ref` to the `input_ref` argument (also for `start_adhoc_derivation`).
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null. Completed `scheduled_tasks` tasks run again
   on the next `run`; `reanalyze` is not needed.
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.

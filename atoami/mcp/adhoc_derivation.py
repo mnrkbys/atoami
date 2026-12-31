@@ -329,9 +329,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         "`memprocfs.vad_dump` は、`vadinfo` と同じく `address` を含むメモリ領域を1つ、同じ名前のファイルに書き出すが、MemProcFSで読む（圧縮されたページも展開する。解析済みでなくてよい）。メモリに無かったページ（`absent_pages`）は、書き出したのと同じ処理で数える。行は `protection`（MemProcFSの文字）と `vad_type` を持つ。\n"
         "`carve.range` は、`artifact_id` と `path` で指した1つのファイルから、`offset` から `length` バイトをそのまま切り出す。\n"
         "書き出した領域の途中に埋め込まれた実行ファイルを、1つのファイルとして読めるようにするときに使う（位置と長さは `pe_headers` の行から取る）。\n"
-        "`carve.range` の入力は、ファイルを対象にする解析と同じく、抽出したファイルを含むファイルのアーティファクトである（`disk_image` と `memory_dir` を除く）。ファイルの代わりに `input_ref` で値を渡せる（`path` と `artifact_id` は渡さない）。"
-        + INPUT_REF_SHAPES
-        + "\n"
+        "`carve.range` の入力は、ファイルを対象にする解析と同じく、抽出したファイルを含むファイルのアーティファクトである（`disk_image` と `memory_dir` を除く）。ファイルの代わりに `input_ref` で値を渡せる（`path` と `artifact_id` は渡さない）。\n"
         "同じ対象を取り出し済みでないかは `list_adhoc_jobs` と `list_artifacts` で確かめられる。使えるツールは `list_adhoc_tools` で確かめる。\n"
         "調査で疑わしいと分かったものを取り出すときに使う。`tool` ごとに絞り込みの引数が必須で、全件の書き出しは受け付けない。\n"
         "処理は非同期で、本ツールは受理と同時に `operation_id` を返す。**完了確認は `get_operation_status` の `operation_ids` にこの `operation_id` を入れて行い、\n"
@@ -356,7 +354,8 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         },
         "input_ref": {
             "type": "object",
-            "description": "ファイルの代わりに渡すツールの結果の値の参照（`adhoc`・`record`・`registry`のどれか1つ。`docs/mcp/06-evidence-access.md`「入力の参照（`input_ref`）」）。`path`・`artifact_id`と同時には渡さない",
+            "description": "ファイルの代わりに渡すツールの結果の値の参照（`adhoc`・`record`・`registry`のどれか1つ。`docs/mcp/06-evidence-access.md`「入力の参照（`input_ref`）」）。`path`・`artifact_id`と同時には渡さない。形: "
+            + INPUT_REF_SHAPES,
         },
         "tool": {
             "type": "string",
