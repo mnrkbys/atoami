@@ -5694,6 +5694,8 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 拡張子では選ばない（名前を変えたファイルも読む）。先頭のバイト列がOLE（`D0 CF 11 E0 A1 B1 1A E1`）かZIP（`PK 03 04`）のファイルを読む。どちらでもないファイルは読まない。`olevba`はOfficeでないファイルをVBAの本文として返すので、この確認を通さずに渡さない。先頭が違うのに拡張子がOfficeの文書・テンプレート・アドインのもの（`.doc`・`.dot*`・`.doc?`・`.xl*`・`.pp*`・`.pot*`・`.otm`）は`W_OFFICE_NOT_OFFICE_FILE`にする。`.wll`・`.xll`（PEのアドイン）は対象外である。
 
+型には起動時のファイルのほかに、Outlookがメールの編集に使うテンプレート`NormalEmail.dotm`も入る。今のOutlookで、中のVBAが自動で動くかは確認できていない。このファイルの行は、自動実行の場所にあるマクロとしては扱わない。
+
 ### 行と列
 
 1モジュールが1行。`source_file`（型のルートからの相対パス）・`container_member`・`project_root`（OLEの中のVBAプロジェクトのストレージ）・`module_stream`・`module_name`・`module_type`（`olevba`が付ける拡張子。`bas`・`cls`・`frm`）・`code`・`code_chars`・`row_index`。一意キーは`_artifact_id`・`source_file`・`row_index`である。時刻の列は持たない（ファイルの時刻はNTFSのメタデータで見る）。
