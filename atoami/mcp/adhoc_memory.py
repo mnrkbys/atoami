@@ -490,6 +490,15 @@ class JobKind:
 HEX_INTEGER_NOTE = 'integer の引数は整数か `0x` で始まる16進の文字列（例 `"0x1c69d8d0000"`）で渡せる。\n'
 
 
+#: The ``args`` description of both start tools. It is short so that no input schema passes 5,000 bytes, above which a client
+#: drops every description in it; what each tool takes is in ``list_adhoc_tools`` (ADR-0312).
+ARGS_NOTE = (
+    HEX_INTEGER_NOTE
+    + "ツールごとの args の形（必須・任意・範囲）は `list_adhoc_tools` に `tool` を指定すると `usage` で、結果の注意は `result_notes` で返る。使う前に読む。"
+    "表に無い引数・型の違い・範囲外は E_ADHOC_PARAM_INVALID。"
+)
+
+
 def with_hex_integers_read(specs: Mapping[str, ArgSpec] | None, arguments: dict[str, Any]) -> None:
     """Replace each hexadecimal string given for an integer argument by its integer, in the request itself (ADR-0173).
 
@@ -579,7 +588,32 @@ def _placed(
     return placed, _ref_target(context, placed), resolved.stored
 
 
+#: The request fields whose refusal says nothing about the tool's ``args``, so no usage is attached to it.
+_NOT_ARGS_FIELDS = frozenset({"artifact_id", "path", "input_ref", "basis", "max_bytes", "tool", "operation_id"})
+
+
+def _with_usage(failure: ToolFailure, operation: str, name: object) -> ToolFailure:
+    """A refusal of the ``args`` with the tool's usage and where the rest is read; any other refusal as it is (ADR-0312)."""
+    error = failure.error_object
+    tool = declaration(operation, name)
+    if tool is None or error.error_code != "E_ADHOC_PARAM_INVALID" or error.details.get("field") in _NOT_ARGS_FIELDS:
+        return failure
+    return ToolFailure(
+        error_code=error.error_code,
+        message=f"{error.message}; list_adhoc_tools with tool={tool.name} returns the argument shapes (usage) and how to read the result (result_notes)",
+        details={**error.details, "usage": tool.usage},
+    )
+
+
 def accept_job(context: McpContext, arguments: dict[str, Any], kind: JobKind) -> StartMemoryPluginResult:
+    """:func:`_accept_job`, with the tool's usage on a refusal of its ``args``."""
+    try:
+        return _accept_job(context, arguments, kind)
+    except ToolFailure as exc:
+        raise _with_usage(exc, kind.operation, arguments.get("tool")) from exc
+
+
+def _accept_job(context: McpContext, arguments: dict[str, Any], kind: JobKind) -> StartMemoryPluginResult:
     """Run 06章「受理の条件」1-4 and start the worker; the whole validate-and-publish is one accept lock."""
     ref = _checked_ref(arguments, kind)
     if not kind.available(context, arguments):
@@ -1162,71 +1196,11 @@ FILE_JOB = JobKind(
 INPUT_REF_SHAPES = '`{"record": {"ref": <query_records の行の _ref>, "field": "details", "pointer": "/EventData/ScriptBlockText"}}`、`{"adhoc": {"operation_id", "row": <_row>, "field"}}`、`{"registry": {"artifact_id", "path": <`registry_dir` のときだけ、その中のハイブの相対パス>, "key_path", "value_name"}}`（`registry` の中の `artifact_id`・`path` は入れ子の項目で、先頭に置く `path`・`artifact_id` とは別。`registry_hive` には入れ子の `path` を渡さない。`key_path` は `query_registry_adhoc` の行の `key_path` をそのまま渡すか、ルートのキーの名前を省いたパス（例 `Microsoft\\Windows\\CurrentVersion\\Run`）を渡す（ルートの名前はハイブごとに違う）。レジストリは元のバイト列。名前の無い既定の値は `value_name` に空文字列を渡す。`query_registry_adhoc` の `(default)` はそのまま渡さない）。値は文字列（レジストリはバイト列）で、ジョブの中でファイルにして読ませる。'
 
 
-def _plugin_arguments_note() -> str:
-    """The per-plugin input contract (06章「対象とするプラグインと引数」) the catalog asks for in ``args`` の description."""
-    return (
-        HEX_INTEGER_NOTE
-        + "ツールごとの args の形（*は必須、?は省略可; 引数を取らないツールでは args を省略する）と、返す内容・注意。表に無い引数・型の違い・範囲外は E_ADHOC_PARAM_INVALID:\n"
-        "- windows.memmap.Memmap: pid*（integer、0〜4294967295）\n"
-        "- windows.pe_symbols.PESymbols: source*（string、`kernel` または `processes`）、module*（string、空でなく256バイト以下）、"
-        "symbols（string[]、1〜64件、要素は空でなく256バイト以下で `-` 始まり不可）と addresses（integer[]、1〜256件、0〜18446744073709551615）のちょうど一方を必須\n"
-        "- string_mappings.StringMappings: strings*（1〜10000件のオブジェクト配列。各要素は {file, file_offset} で、`search_strings` の結果の項目の path を file に、offset を file_offset に入れる。"
-        "file は当該 memory_dir の主イメージかページファイルの相対パス、file_offset は非負の整数（0〜9223372036854775807）。文字列そのものは渡さない）、"
-        "pid（integer[]、1〜256件、0〜4294967295）。行の `page_size` が4096より大きい対応は、大ページとして報告されたもので、実際の大ページでないものを含む\n"
-        "- windows.vadregexscan.VadRegExScan: pattern*（string、1024バイト以下）、pid（integer[]、1〜256件、0〜4294967295）。"
-        "結果の Hex は16進の文字列である。Offset から128バイトを読み直してパターンが一致すれば一致した部分を、一致しなければ（128バイトを超える一致、後読み等）その128バイト全体を返す（一致より後の内容も含む）。先は start_adhoc_derivation の windows.vadinfo.VadInfo で領域を書き出して見る。"
-        "pattern はバイト列の正規表現で、文字列をUTF-8のバイト列にして照合する。UTF-16LEのうちASCIIの文字列は、文字の間に `\\x00` を入れる（`h\\x00t\\x00t\\x00p\\x00`。NUL文字そのものは渡せないので、バックスラッシュ・x・0・0の4文字で書く）か、"
-        "windows.vadyarascan.VadYaraScan の wide（true）とテキストの yara_string を使う（wide もASCII以外の文字は変換しない）。ASCII以外のUTF-16LEの文字列は、そのバイトを `\\xNN` で並べるか、16進文字列の yara_string で探す。"
-        "ヒット0件は、走査できたバイトに一致が無かったことを表す。メモリにも解決できるページファイルにも無いページは走査されず、VadYaraScan は1 GiBを超えるVADを走査しない（固定値で、引数では変えられない）。読めなかったバイトや走査されなかった領域は、一致が存在しないことの証明ではない\n"
-        "- windows.vadyarascan.VadYaraScan: yara_string*（string、4096バイト以下、改行不可。先頭文字で書式が決まる: `{` は16進文字列、`/` は正規表現、"
-        r'その他はテキストで `"` と `\` を含めない。これらを含む値は16進文字列で渡す）、pid（integer[]、1〜256件、0〜4294967295）、insensitive（boolean）、wide（boolean）。'
-        "結果の Value は16進の文字列である。VadYaraScan・VadRegExScan の値が検索語に合わない一致は、Volatility 2.28.2の不具合で無関係な場所を読んだ可能性があるので、そのまま根拠にせず、memprocfs.yara（pid を渡す）など別の方法で確かめる\n"
-        "- windows.mftscan.ADS / windows.mftscan.MFTScan / windows.mftscan.ResidentData: 引数なし\n"
-        "- pe_headers.PEHeaders: pid*（integer[]、1〜16件、0〜4294967295）。全プロセスの走査は受け付けない。"
-        "行は、ファイルに対応しない領域にある実行ファイルを見つけ、`layout` から取り出し方（`image` は `pedump`、`file` は `vadinfo`。領域の途中にあるものは、書き出したファイルから `carve.range` で切り出す）を選ぶのに使う。"
-        "結果は、プロセスごとにメモリにあったページの数を示す `coverage` を持つ。**網羅性が低いとき（ファイルの無い実行可能な領域の `first_page_absent` が `regions` に近い、`pages_present` が小さい）、行が無いことはPEが無かった証拠にならない。** "
-        "`malfind`・`mpfs_findevil`・`suspicious_threads`・領域の書き出しで調べる。網羅性が高くても、ページがメモリに無かったことを軽くするだけで、注入されたコードが無いことは示さない（ヘッダーが消されたもの、PEでないシェルコードは行にならず、正規のヘッダーを残したまま上書きされたモジュールはふつうの行になる）\n"
-        "- windows.registry.printkey.PrintKey: key（string、ハイブの根からの `\\` 区切りのパス、1〜1024バイト、改行不可）、offset（integer、`vol_windows_registry_hivelist` の `offset`）、"
-        "recurse（boolean、省略時 false）。recurse が true のときは key か offset が必要。省略した offset は全ハイブを読む。キーが無いことと読めなかったことは区別できない。行が無いことはキーが無かった証拠にならない\n"
-        "- memprocfs.yara（メモリイメージをMemProcFSでYARAの規則により走査する）: rules（string、YARAの規則のソース、1〜262144バイト。`include` という文字列を含められない）と"
-        "rule_set（string、`yara_x.scan` と同じサーバの規則の集まりの名前。`include` を含む規則のファイルを持つ集まりは使えない）のちょうど一方、"
-        "pid（integer、0〜4294967295。そのプロセスの仮想メモリを走査する。省略時は物理メモリ全体）、"
-        "address_min・address_max（integer、`pid` があれば仮想・無ければ物理のアドレスの範囲。`address_min` ≤ `address_max`。両端を含み、それを持つページ（0x1000）全体を走査する）。物理メモリの走査は圧縮されたページを展開しないため、一致しないことを無いことの根拠にしない\n"
-        "- memprocfs.string_owner（文字列の物理ページの持ち主をPFNデータベースで引く）: strings*（string_mappings.StringMappings と同じ形と範囲。pid は取らない）。"
-        "`search_strings` の結果の文字列（`path`・`offset`）の物理ページを引き、いまそのページを張っているプロセスと仮想アドレスを文字列ごとに1行で返す。`owner` は `process`・`kernel`・`none`（PFNに所有プロセスの記録が無い。プロセスに張られていないことやメモリの種類は言えず、持ち主の根拠にならない）・`pagefile`（ページファイルの文字列は引けない）・`unmapped`（物理アドレスに変換できなかった）。`verified` が偽の持ち主は確かめられていない。共有されたページの、記録された1つ以外の持ち主は返らない。`owner` が `process` でも、ページが共有されていないことの証拠にならない（PFNのエントリが持つPTEのアドレスは1つで、共有数も、共有のイメージのページが指すプロトタイプのPTEとファイル名も返らない）。共有されているか、どのプロセスが共有しているかは、この行から分からない。確かめるには `string_mappings.StringMappings`（すべての対応を行にする。`page_size` が4096より大きい行は、実際の大ページと見かけの対応を区別できないため、別に確かめる）を使うか、ファイルが分かっていればそのファイルを読み込んだプロセスを `vol_windows_dlllist`・`mpfs_modules`・`vol_windows_vadinfo` で探す。rawのイメージは、大きさと標本のページの確認で平らと判断するため、認識できない形式のイメージを取り違えて誤った持ち主を返すことが残りうる（取り違えが問題になるときは `string_mappings.StringMappings` と突き合わせる）\n"
-        "- memprocfs.pe_headers（プロセスのメモリにあるPEのヘッダーをMemProcFSで探す）: pid*（integer[]、1〜16件、0〜4294967295。pe_headers.PEHeaders と同じ）。全プロセスの走査は受け付けない。"
-        "ファイルに対応するイメージのページ（共有のページ）と圧縮されたページも読める。列は `protection`（MemProcFSの文字。`p-rwx-` 等）と `vad_type`（`private`・`File`・`Image`・`Pf`）を持ち、`file` と `private_memory` は返さない（ファイル名と `PAGE_*` の保護は、`vol_windows_vadinfo` の行へ `pid` と `region_start` で結んで読む）。`coverage` は `pe_headers` と同じ形である\n"
-        "- yara_x.scan（`path` で指す1つのファイルを走査する。`path` にディレクトリを指定するか省略すると、配下のファイルをすべて走査する）: rules（string、YARAの規則のソース、1〜262144バイト。`include` という文字列を含められない）と"
-        "rule_set（string、サーバに置かれた規則の集まりの名前。YARA Forgeの `forge-core` / `forge-extended` / `forge-full` と運用者が設定した名前。使える名前は誤った名前への応答の "
-        "`details.available_rule_sets` にある）のちょうど一方、"
-        "relaxed_re_syntax（boolean、古い規則の正規表現をYARA-Xで通すとき true）\n"
-        "- yara_x.pe_header / yara_x.pe_sections / yara_x.pe_imports / yara_x.pe_exports / yara_x.pe_resources / yara_x.pe_signatures / yara_x.pe_version_info / yara_x.pe_rich_signature / yara_x.pe_data_directories / yara_x.pe_certificates / yara_x.pe_countersignatures（`path` で指す1つのファイルのPEの情報。表ごとに別のツール。`yr` はファイルの配置のPEを読むので、`windows.vadinfo.VadInfo` で書き出したメモリ上の配置のままの領域は、インポート・エクスポート・リソースが0行になりうる。`pe_headers.PEHeaders` の `layout` が `image` の行は、`windows.pedump.PEDump` で書き出したファイルに当てる）: 引数なし\n"
-        "- cyberchef.bake（CyberChefのレシピでデータを変換し、結果をテキストの行で返す）: recipe*（object[]、1〜32件。`{op, args}`。CyberChefの操作名と引数。`HTTP request`・`DNS over HTTPS`とNode APIに無い操作は使えない。選択肢から選ぶ引数は選択肢の文字列で渡す。`SHA2`の`Size`は、数の256でなく文字列の256）と、入力のどれか1つ: ファイルの範囲（offset（integer、0以上、省略時0）・length（integer、1以上、省略時はファイルの終わりまで）。`path` が要る）、または依頼に含めた値（input（string。行の値を写したもの）・input_encoding（string、`utf8`（既定。文字列をそのまま渡すときはこれ）/ `hex` / `base64`）。`path` は渡さない）、または `input_ref`。"
-        "`input_ref` で値を渡すときは `artifact_id`・`path`・`args.input`・`args.offset`・`args.length` を渡さない\n"
-        "- evtx_dump.records（`.evtx` のレコード。1件1行）/ prefetch.header / prefetch.runs / prefetch.volumes / prefetch.files_loaded / prefetch.directories（`.pf` の内容。表ごとに別のツール）: 引数なし。"
-        "`path` にディレクトリを指定するか省略すると、配下の `.evtx` / `.pf`（`dumpfiles` が付ける `.dat` / `.img` / `.vacb` を含む名前）をすべて読み、各行に `source_file` を付ける。"
-        "メモリからダンプした `.evtx` と `.pf` は、メモリに無いページが0で埋まり、欠けた部分は黙って読み飛ばされる。行の数は「ファイルにあった数」の下限である。"
-        "すべての結果が `coverage`（読めなかったチャンク・欠けたレコード数、`status`・`incomplete_fields`・`zero_pages`）を持つので、欠けを確かめる。`prefetch` の `status` が `complete` でも、欠けが無いことは保証しない\n"
-        "- sevenzip.list（`path` で指すアーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで一覧する）: password（string、1〜1024文字、改行とNULを含まない。要るときだけ渡す。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。cp437 / cp850 / cp852 / cp866 / cp874 / cp932 / cp936 / cp949 / cp950 / cp1250〜cp1258 / euc_jp / gb18030 / iso-8859-1）。"
-        "1項目を1行にする（大きさ・時刻・属性・CRC・暗号化の有無）。結果の `archive` は形式・solid・ヘッダーの暗号化を示す。時刻の列（UTC）が欠けて `modified_local` だけがある項目は、タイムゾーンの分からない時刻である。`E_ADHOC_PASSWORD_REQUIRED` はパスワードが無いか誤り。置換文字を含む名前は `path_hex` を持ち、`args.name_encoding` で読み直せる。入れ子は1段ずつ開き、分割したアーカイブは扱わない\n"
-        "- speakeasy.emulate（`path` で指す1つのファイルをエミュレーターで動かす）: format（string、`pe` / `shellcode`。省略時 `pe`）、"
-        "arch（string、`x86` / `x64`。`shellcode` では必須、`pe` では渡せない）、offset（integer、0以上でファイルの大きさ未満。`shellcode` で、シェルコードが始まるファイルの中の位置。省略時0）、"
-        "entry_point（integer、0以上。`pe` で、エントリーポイントの代わりに実行を始めるRVA。省略時はPEのエントリーポイント）。"
-        "APIの呼び出しと通信のイベントを1件1行で返す。接続先は `where` の `event` を `net_traffic` にして引く（`connect` 等の `args` にも出る）。標本はホストで実行されず、エミュレーターの中のホストは証拠のホストではない。受信データはエミュレーターの擬似の応答で、証拠ではない\n"
-        "- die.scan / die.entropy（`path` で指す1つのファイルのコンパイラ・パッカーの判定と、区画ごとのエントロピー）: 引数なし\n"
-        "- capa.scan（`path` で指す1つのファイルの機能を判定する。1つのファイルに数分かかる）: format（string、`auto` / `pe` / `dotnet` / `elf` / `sc32` / `sc64`。省略時 `auto`）、"
-        "os（string、`auto` / `windows` / `linux` / `macos`。省略時 `auto`）\n"
-        "- floss.strings（`path` で指す1つのファイルの文字列を取り出す。1つのファイルに数分かかる）: kinds（string[]、1〜4件、重複なし。`static` / `stack` / `tight` / `decoded`。省略時はすべての種類）、"
-        "min_length（integer、2〜1024）、format（string、`auto` / `pe` / `sc32` / `sc64`。省略時 `auto`）\n"
-        "Volatilityのプラグインは、起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
-    )
-
-
 START_MEMORY_PLUGIN_TOOL = ToolSpec(
     name="start_adhoc_analysis",
     description=(
-        "調査中に対象と引数を選んで、解析パイプラインが実行しないツールを実行する。`tool` で対象が決まる。ツールごとの引数・返す内容・注意は `args` の説明にある。\n"
-        "使えるツールと、`yara_x.scan` の `rule_set` に渡せる名前は `list_adhoc_tools` で確かめる。\n"
+        "調査中に対象と引数を選んで、解析パイプラインが実行しないツールを実行する。`tool` で対象が決まる。**ツールを使う前に、`list_adhoc_tools` に `tool` を指定して呼び、`args` の形（`usage`）と結果を読むときの注意（`result_notes`）を読む。**\n"
+        "使えるツールと、`yara_x.scan` の `rule_set` に渡せる名前も同じ呼び出しで確かめる。\n"
         "処理は非同期で、受理と同時に `operation_id` を返す。**完了確認は `get_operation_status` で行い、`completed` になったら `get_adhoc_result` で行を取り出す。**\n"
         "数分から数十分かかるため、結果を待たずに他の調査を進める。`pid` で絞れるプラグインは絞る。\n"
         "中断は `cancel_analysis`。結果は削除されるまで残り、過去のジョブは `list_adhoc_jobs` で探せる。同じ依頼を出し直す前に確かめる。\n"
@@ -1265,7 +1239,7 @@ START_MEMORY_PLUGIN_TOOL = ToolSpec(
             "enum": tool_names(ANALYSIS),
             "description": "列挙値（`docs/mcp/06-evidence-access.md`「対象とするプラグインと引数」）",
         },
-        "args": {"type": "object", "description": _plugin_arguments_note()},
+        "args": {"type": "object", "description": ARGS_NOTE},
         "basis": {
             **BASIS_SCHEMA,
             "description": '依頼の根拠にした行。要素は`{"operation_id": 解析ジョブの`operation_id`, "row": その結果の行の`_row`}`のオブジェクトで、0〜16件。例: `[{"operation_id": "e0ef998a60634261ab78978fa026d72a", "row": 6}]`（`docs/mcp/06-evidence-access.md`「根拠の記録」）',

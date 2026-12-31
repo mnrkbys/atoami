@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from atoami.mcp import adhoc_notes
 from atoami.runners.files import capa, carve, cyberchef, die, evtx, floss, pe_info, prefetch, sevenzip, speakeasy, yara_x
 from atoami.runners.memory import memprocfs_owner, memprocfs_regions, memprocfs_yara
 from atoami.runners.memory.adhoc import DUMP_PLUGINS, PLUGINS
@@ -70,6 +71,16 @@ class AdhocTool:
     #: Whether the job needs the ``memory_dir``'s Volatility warm-up to be current (``requires_analysis`` of ``list_adhoc_tools``): the Volatility
     #: tools do, ``memprocfs.*`` read the image themselves and do not.
     requires_warmup: bool = True
+
+    @property
+    def usage(self) -> str:
+        """What the tool takes: its ``args`` and how its input is given (07章, ADR-0312)."""
+        return (adhoc_notes.ANALYSIS_USAGE if self.kind == ANALYSIS else adhoc_notes.DERIVATION_USAGE)[self.name]
+
+    @property
+    def result_notes(self) -> str | None:
+        """How to read what the tool returned or wrote; ``None`` for a tool with nothing to add."""
+        return (adhoc_notes.ANALYSIS_NOTES if self.kind == ANALYSIS else adhoc_notes.DERIVATION_NOTES).get(self.name)
 
 
 CATALOG: tuple[AdhocTool, ...] = (

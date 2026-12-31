@@ -26,10 +26,10 @@ from atoami.core.adhoc_jobs import DUMP_FILES_DIRNAME
 from atoami.mcp import adhoc_cyberchef
 from atoami.mcp.adhoc_catalog import DERIVATION, InputUnit, declaration, is_file_job, tool_names
 from atoami.mcp.adhoc_memory import (
+    ARGS_NOTE,
     BASIS_SCHEMA,
     FILE_JOB,
     FILE_PATH_FIELD_MESSAGE,
-    HEX_INTEGER_NOTE,
     INPUT_REF_SHAPES,
     PLUGIN_JOB,
     TOOL_NAME,
@@ -292,31 +292,6 @@ def audit_adhoc_derivation(context: McpContext, arguments: dict[str, Any], outco
     return audit_start(context, arguments, outcome, table=DUMP_PLUGINS, extra_keys=("max_bytes",))
 
 
-def _dump_arguments_note() -> str:
-    """The per-plugin input contract (06章「対象とするプラグインと引数」) the catalog asks for in ``args`` の description."""
-    return (
-        HEX_INTEGER_NOTE
-        + "プラグインごとの args の形（*は必須、?は省略可）。表に無い引数・型の違い・範囲外・絞り込みの欠落は E_ADHOC_PARAM_INVALID:\n"
-        "- windows.dumpfiles.DumpFiles: pid・virtaddr・physaddr・filter の少なくとも1つ。pid（integer、0〜4294967295）、"
-        "virtaddr / physaddr（integer[]、1〜256件、0〜18446744073709551615）、filter（string、1024バイト以下、正規表現）、"
-        "ignore_case（boolean、filter があるときだけ）。filter と pid は virtaddr / physaddr と併用できない。"
-        "virtaddr は _FILE_OBJECT のカーネルの仮想アドレス、physaddr は物理アドレス。vol_windows_filescan の offset がどちらかはWindowsの版で決まり、Windows 10以降は virtaddr、それ以前（7〜8.1等）はおそらく physaddr。違う方に渡すと読めない。"
-        "書き出せなかったアドレスについて、Volatility が出した診断の一部が get_operation_status の dump_failures.tool_messages に返る（20行まで、出力の順。アドレスとの対応付けはしない）。理由が見えなければ、そのアドレスだけに絞って依頼し直す。"
-        "メモリにあるページだけが書かれ、欠けたページは0のままになるが、それは失敗として報告されない\n"
-        '- windows.pedump.PEDump: base*（integer、0〜18446744073709551615）と、pid（integer[]、1〜256件。1つのプロセスでも配列で、例 `{"pid": [4]}`）か kernel_module（boolean、true のみ）のちょうど一方\n'
-        "- windows.memmap.Memmap: pid*（integer、0〜4294967295）\n"
-        "- windows.vadinfo.VadInfo: pid*（integer、0〜4294967295。配列でなく整数1つ）、address*（integer、0〜18446744073709551615）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）\n"
-        "- memprocfs.vad_dump: pid*（integer、0〜4294967295）、address*（integer、0〜18446744073709551615）。windows.vadinfo.VadInfo と同じ（pid は配列でなく整数1つ。memprocfs.pe_headers の pid の配列とは違う）。address を含む領域を1つ書き出す（領域ごとに1回依頼する）\n"
-        "- sevenzip.extract（`path` で指すアーカイブを7-Zipで展開する）: password（string、1〜1024文字、改行とNULを含まない。記録には渡したことだけが残る）、name_encoding（string、UTF-8でない名前を読む文字コード。値は sevenzip.list と同じ）、paths（string[]、1〜100件、合計16 KiBまで。sevenzip.list の path と完全一致。区切りは /。省略時は全項目）。項目の数か合計の大きさが上限（max_bytes）を超えるジョブは何も登録せずに失敗する\n"
-        "- speakeasy.emulate（`path` で指す1つのファイルをエミュレーターで動かし、標本が動的に作って実行したコードの領域と、書いたファイルを書き出す）: format（string、`pe` / `shellcode`。省略時 `pe`）、"
-        "arch（string、`x86` / `x64`。`shellcode` では必須、`pe` では渡せない）、offset（integer、0以上でファイルの大きさ未満。`shellcode` で、シェルコードが始まる位置。省略時0）、"
-        "entry_point（integer、0以上。`pe` で、エントリーポイントの代わりに実行を始めるRVA）。読んで展開する大きさの合計が max_bytes を超えるジョブは何も登録せずに失敗する\n"
-        "- cyberchef.bake（CyberChefのレシピの出力のバイト列を書き出す）: recipe*（object[]、1〜32件。`{op, args}`。CyberChefの操作名と引数。`HTTP request`・`DNS over HTTPS`とNode APIに無い操作は使えない。選択肢から選ぶ引数は選択肢の文字列で渡す。`SHA2`の`Size`は、数の256でなく文字列の256）と、入力のどちらか一方: ファイルの範囲（offset（integer、0以上、省略時0）・length（integer、1以上、省略時はファイルの終わりまで）。`path` が要る）、または依頼に含めた値（input（string）・input_encoding（string、`utf8`（既定。文字列をそのまま渡すときはこれ）/ `hex` / `base64`）。`path` は渡さない）、または `input_ref`（offset・length は渡さない）。出力が max_bytes を超えるジョブは何も登録せずに失敗する\n"
-        "- carve.range: offset*（integer、0以上）、length*（integer、1以上）。path のファイルの offset から length バイトを書き出す。offset + length がファイルの大きさを超える依頼と、length が max_bytes を超える依頼は E_ADHOC_PARAM_INVALID\n"
-        "起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
-    )
-
-
 START_ADHOC_DERIVATION_TOOL = ToolSpec(
     name="start_adhoc_derivation",
     description=(
@@ -330,7 +305,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         "`carve.range` は、`artifact_id` と `path` で指した1つのファイルから、`offset` から `length` バイトをそのまま切り出す。\n"
         "書き出した領域の途中に埋め込まれた実行ファイルを、1つのファイルとして読めるようにするときに使う（位置と長さは `pe_headers` の行から取る）。\n"
         "`carve.range` の入力は、ファイルを対象にする解析と同じく、抽出したファイルを含むファイルのアーティファクトである（`disk_image` と `memory_dir` を除く）。ファイルの代わりに `input_ref` で値を渡せる（`path` と `artifact_id` は渡さない）。\n"
-        "同じ対象を取り出し済みでないかは `list_adhoc_jobs` と `list_artifacts` で確かめられる。使えるツールは `list_adhoc_tools` で確かめる。\n"
+        "同じ対象を取り出し済みでないかは `list_adhoc_jobs` と `list_artifacts` で確かめられる。**ツールを使う前に、`list_adhoc_tools` に `tool` を指定して呼び、`args` の形と注意を読む。**\n"
         "調査で疑わしいと分かったものを取り出すときに使う。`tool` ごとに絞り込みの引数が必須で、全件の書き出しは受け付けない。\n"
         "処理は非同期で、本ツールは受理と同時に `operation_id` を返す。**完了確認は `get_operation_status` の `operation_ids` にこの `operation_id` を入れて行い、\n"
         "この操作の `operations[]` の要素が `completed` になったら、その要素の `derived_artifact_ids` の各要素を1つずつ `artifact_id` として `list_evidence_files` / `read_evidence_file` に渡す（空の配列なら書き出したファイルは無い）。**\n"
@@ -362,7 +337,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
             "enum": tool_names(DERIVATION),
             "description": "列挙値（`docs/mcp/06-evidence-access.md`「対象とするプラグインと引数」）",
         },
-        "args": {"type": "object", "description": _dump_arguments_note()},
+        "args": {"type": "object", "description": ARGS_NOTE},
         "basis": {
             **BASIS_SCHEMA,
             "description": '依頼の根拠にした行。要素は`{"operation_id": 解析ジョブの`operation_id`, "row": その結果の行の`_row`}`のオブジェクトで、0〜16件。例: `[{"operation_id": "e0ef998a60634261ab78978fa026d72a", "row": 6}]`。登録する定義の`derived_from.basis`に残る',

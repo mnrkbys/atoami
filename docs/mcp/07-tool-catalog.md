@@ -539,6 +539,7 @@ JSON文字列を1つのテキストブロックに詰めるだけの返し方で
 | `accepted_at` / `started_at` / `completed_at` | 操作ログのエントリ時刻（本章「時刻の出所」）                              | いいえ   |
 | `derived_artifact_ids`                        | 抽出・ダンプの昇格が採番した`artifact_id`（13章）。終了記録の`details`から返す | いいえ   |
 | `integrity_status` / `integrity_verified_at`  | 抽出元イメージの検証の出どころ。固定語彙`verified_now`・`reused`と、その検証の時刻（UTC）。終了記録の`details`から返す（ADR-0249） | いいえ   |
+| `result_notes`                                | 完了した派生のツールの注意。カタログの宣言が持つ固定の文章（ADR-0312） | いいえ   |
 | **`dump_failures`**                           | **書き出せなかったファイルの名前・Volatilityの行・Volatilityのログの行**（`docs/mcp/06-evidence-access.md`「書き出せなかった対象」） | **はい** |
 | `error_code`                                  | `E_*` 固定語彙（14.2節）                                                  | いいえ   |
 | `warnings[]`                                  | `W_*` 固定語彙（同上）。トップレベルと要素の両方                          | いいえ   |
@@ -1571,6 +1572,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
       "dump_failures": null,
       "integrity_status": null,
       "integrity_verified_at": null,
+      "result_notes": null,
       "warnings": [],
       "error_code": null,
       "message": null,
@@ -1597,7 +1599,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `is_current`    | 当該操作がいまケース実行ロックを保持しているか。`adhoc_analysis` / `adhoc_derivation` / `indicator_search`ではジョブロックを保持しているか                           |
 | `derived_artifact_ids` | 操作が`completed`のとき、その操作が登録した、またはファイルを加えた派生アーティファクトの`artifact_id`の配列。`extract`は抽出で作った・加えた派生アーティファクト（終了記録の`details.derived_artifact_ids`）、`adhoc_derivation`は登録した`derived_files`の1件（ファイルが1つも無ければ空の配列。終了記録の`details.dump_artifact_id`）。`run`・`reanalyze`・`adhoc_analysis`・`indicator_search`と、`completed`でない状態では`null`。`scope.artifact_id`は入力のアーティファクトのまま（ADR-0178） |
 | `dump_failures` | `adhoc_derivation`の終了記録に書き出せなかった対象があるとき、その`{count, targets[], tool_messages[]}`（`docs/mcp/06-evidence-access.md`「書き出せなかった対象」）。`completed`（`W_ADHOC_DUMP_PARTIAL`付き。警告は`dump_failures`があることから導出する）と`failed`（`E_ADHOC_DUMP_NOTHING_WRITTEN`、および`sevenzip.extract`が読めない項目を特定できた`E_ADHOC_INPUT_UNPARSEABLE`と`reason`が`wrong`の`E_ADHOC_PASSWORD_REQUIRED`。同「7-Zip」の「読めなかった項目」）で返す。それ以外は常に`null` |
-| `result_notes` | `adhoc_derivation`が`completed`で、`tool`の宣言に注意があるときのその文章（本章「ツールごとの`usage`と`result_notes`」）。書き出したファイルが0件のときも返す。それ以外は省く。ジョブを削除した後も省く |
+| `result_notes` | `adhoc_derivation`が`completed`で、`tool`の宣言に注意があるときのその文章（本章「ツールごとの`usage`と`result_notes`」）。書き出したファイルが0件のときも返す。それ以外とジョブを削除した後は`null` |
 | `integrity_status` / `integrity_verified_at` | `extract`が`completed`のとき、抽出元イメージが記録されたハッシュと一致した確かめ方と、その確かめの時刻（UTC）。`verified_now`はこの操作が全ファイルを読んだ、`reused`は24時間以内の検証で、属性が変わっていない大きなファイルの結果を使った（その場合の時刻は、使った検証のうち最も古いものの時刻。3章「検証結果の再利用」、ADR-0249）。終了記録に無い・他の操作・他の状態では常に`null` |
 | `warnings`      | その操作の警告（`W_OPERATION_LOG_WRITE_FAILED`・`W_ADHOC_DUMP_PARTIAL`。本章「状態の導出」）                                               |
 | `tool_error`    | `job.json`にある、外部ツールの誤りの文面。`cyberchef.bake`がレシピの誤りで`failed`になったときはCyberChefの文面（`docs/mcp/06-evidence-access.md`「CyberChef」）、`sevenzip.list`・`sevenzip.extract`が7-Zipの失敗（パスワードを含む）か展開の切り分けの失敗で`failed`になったときは7-Zipの`ERROR:`の行（同「7-Zip」。無ければ`null`）。どちらも2,000文字までで、証拠と依頼の値を引用しうる（7-Zipの行はパスワードを含まない）。ジョブを削除した後と他のジョブでは`null` |
