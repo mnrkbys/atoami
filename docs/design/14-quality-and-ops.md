@@ -2255,6 +2255,7 @@ Volatilityによるファイルのダンプ（`docs/mcp/06-evidence-access.md`�
 | TDN-010 | `list_adhoc_tools`: `tool`を指定する・しない | 指定すると全宣言が`usage`を、注意のあるものが`result_notes`を持つ。指定しないと項目は従来のまま。1ツールの`usage`と`result_notes`は合わせて4,000文字以下 |
 | TDN-011 | `args`の違反と、`path`・`basis`の誤り | 前者は`details.usage`がカタログの`usage`と同じ。後者は持たない |
 | TDN-012 | `get_adhoc_result`の1ページ目・2ページ目・0件、書き出し0件を含む完了した派生の`get_operation_status` | 注意のあるツールはすべてで同じ`result_notes`を持ち、無いツールは項目を省く |
+| TDN-013 | `list_adhoc_tools`を`windows.vadregexscan.VadRegExScan`・`windows.vadyarascan.VadYaraScan`・`yara_x.pe_imports`の1つずつに指定する | それぞれ単独で、128バイトの読み直し・1 GiBを超えるVADは走査しないこと・`layout`が`image`の行は`pedump`の書き出しに当て0行は根拠にならないことを持つ |
 
 MDP-020とMDP-022(h)以外はCIで実行する。
 

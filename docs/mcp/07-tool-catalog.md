@@ -1129,7 +1129,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 `tool`ごとに行い、違反は`E_ADHOC_PARAM_INVALID`とする。
 `start_adhoc_analysis`・`start_adhoc_derivation`の`args`の`description`は同じ短い文章で、ツールごとの形は`list_adhoc_tools`の`usage`にあることと、「integer の引数は整数か `0x` で始まる16進の文字列（例 `"0x1c69d8d0000"`）で渡せる」こと（`docs/mcp/06-evidence-access.md`「対象とするプラグインと引数」。ADR-0173）を述べる。
 
-本文（上の引用）には、ツールの選択に要ることと共通の流れだけを書く。ツールごとの形と注意は本章「ツールごとの`usage`と`result_notes`」に置き、ここには書かない（ADR-0312）。
+本文（上の引用）には、ツールの選択に要ることと共通の流れだけを書く。ツールごとの形と注意は本章「ツールごとの`usage`と`result_notes`」に置き、ここにはツールの選択に関わるもの（休止状態の主イメージの扱い等）だけを書く（ADR-0312）。
 
 `input_ref`の`description`に書く値の形（`start_adhoc_derivation`と同じ1つの文）:
 
@@ -1221,7 +1221,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 #### ツールごとの`usage`と`result_notes`
 
-文章はカタログの宣言が1か所で持ち、`list_adhoc_tools`・引数の誤り・`get_adhoc_result`・`get_operation_status`が同じものを返す（ADR-0312）。`usage`はすべての宣言が持つ。`args`の違反で返す`E_ADHOC_PARAM_INVALID`は、`details.usage`に同じ`usage`を持ち、`message`の末尾に`list_adhoc_tools`へ`tool`を指定すると形と注意が読めることを添える（`details.field`が`artifact_id`・`path`・`input_ref`・`basis`・`max_bytes`の誤りには付けない）。
+文章はカタログの宣言が1か所で持ち、`list_adhoc_tools`・引数の誤り・`get_adhoc_result`・`get_operation_status`が同じものを返す（ADR-0312）。`usage`はすべての宣言が持つ。`usage`と`result_notes`は1ツールだけを取り出して読むため、ほかのツールの文章を参照せず、そのツールに要ることをすべて持つ（`docs/mcp/06-evidence-access.md`が引数の説明に求める内容は、そのツールの`usage`か`result_notes`に書く）。`args`の違反で返す`E_ADHOC_PARAM_INVALID`は、`details.usage`に同じ`usage`を持ち、`message`の末尾に`list_adhoc_tools`へ`tool`を指定すると形と注意が読めることを添える（`details.field`が`artifact_id`・`path`・`input_ref`・`basis`・`max_bytes`の誤りには付けない）。
 
 解析のツールの`result_notes`に書く内容:
 
@@ -1232,11 +1232,12 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 - `memprocfs.string_owner`: `search_strings` の結果の文字列（`path`・`offset`）の物理ページをPFNデータベースで引き、いまそのページを張っているプロセスと仮想アドレスを文字列ごとに1行で返す。`owner` は `process`・`kernel`・`none`（PFNに所有プロセスの記録が無い。プロセスに張られていないことやメモリの種類は言えず、持ち主の根拠にならない）・`pagefile`（ページファイルの文字列は引けない）・`unmapped`（物理アドレスに変換できなかった）。`verified` が偽の持ち主は確かめられていない。共有されたページの、記録された1つ以外の持ち主は返らない。`owner` が `process` でも、ページが共有されていないことの証拠にならない（PFNのエントリが持つPTEのアドレスは1つで、共有数も、共有のイメージのページが指すプロトタイプのPTEとファイル名も返らない）。共有されているか、どのプロセスが共有しているかは、この行から分からない。確かめるには `string_mappings.StringMappings`（すべての対応を行にする。`page_size` が4096より大きい行は、実際の大ページと見かけの対応を区別できないため、別に確かめる）を使うか、ファイルが分かっていればそのファイルを読み込んだプロセスを `vol_windows_dlllist`・`mpfs_modules`・`vol_windows_vadinfo` で探す。rawのイメージは、大きさと標本のページの確認で平らと判断するため、認識できない形式のイメージを取り違えて誤った持ち主を返すことが残りうる（取り違えが問題になるときは `string_mappings.StringMappings` と突き合わせる）。
 - `memprocfs.pe_headers`: ファイルに対応するイメージのページ（共有のページ）と圧縮されたページも読める。列は `protection`（MemProcFSの文字。`p-rwx-` 等）と `vad_type`（`private`・`File`・`Image`・`Pf`）を持ち、`file` と `private_memory` は返さない（ファイル名と `PAGE_*` の保護は、`vol_windows_vadinfo` の行へ `pid` と `region_start` で結んで読む）。`coverage` は `pe_headers` と同じ形である。
 - `yara_x.scan`: `path` にディレクトリを指定するか省略すると、配下のファイルをすべて走査する。YARA Forgeの集まりは `forge-core` / `forge-extended` / `forge-full`。
-- `yara_x.pe_*`: `yr` はファイルの配置のPEを読むので、`windows.vadinfo.VadInfo` で書き出したメモリ上の配置のままの領域は、インポート・エクスポート・リソースが0行になりうる。
+- `yara_x.pe_*`（表ごとのツールのすべて）: `yr` はファイルの配置のPEを読むので、`windows.vadinfo.VadInfo` で書き出したメモリ上の配置のままの領域は、インポート・エクスポート・リソースが0行になりうる。0行は「無い」ことの根拠にならない。`pe_headers.PEHeaders` の `layout` が `image` の行は、`windows.pedump.PEDump` で書き出したファイルに当てる（この入力の選び方は`usage`にも書く）。
 - `evtx_dump.records`（1件1行）/ `prefetch.header`・`runs`・`volumes`・`files_loaded`・`directories`（表ごとに別のツール）: `path` にディレクトリを指定するか省略すると、配下の `.evtx` / `.pf`（`dumpfiles` が付ける `.dat` / `.img` / `.vacb` を含む名前）をすべて読み、各行に `source_file` を付ける。メモリからダンプした `.evtx` と `.pf` は、メモリに無いページが0で埋まり、欠けた部分は黙って読み飛ばされる。行の数は「ファイルにあった数」の下限である。すべての結果が `coverage`（読めなかったチャンク・欠けたレコード数、`status`・`incomplete_fields`・`zero_pages`）を持つので、欠けを確かめる。`prefetch` の `status` が `complete` でも、欠けが無いことは保証しない。
 - `sevenzip.list`: アーカイブ（zip・7z・tar・gzip・RAR・CAB等）の1項目を1行にする（大きさ・時刻・属性・CRC・暗号化の有無）。結果の `archive` は形式・solid・ヘッダーの暗号化を示す。時刻の列（UTC）が欠けて `modified_local` だけがある項目は、タイムゾーンの分からない時刻である。`E_ADHOC_PASSWORD_REQUIRED` はパスワードが無いか誤り。置換文字を含む名前は `path_hex` を持ち、`args.name_encoding` で読み直せる。入れ子は1段ずつ開き、分割したアーカイブは扱わない。
 - `speakeasy.emulate`: APIの呼び出しと通信のイベントを1件1行で返す。接続先は `where` の `event` を `net_traffic` にして引く（`connect` 等の `args` にも出る）。標本はホストで実行されず、エミュレーターの中のホストは証拠のホストではない。受信データはエミュレーターの擬似の応答で、証拠ではない。
-- `windows.vadregexscan.VadRegExScan` / `windows.vadyarascan.VadYaraScan`: ヒット0件は、走査できたバイトに一致が無かったことだけを表す。値は16進の文字列で、検索語に合わない一致は根拠にしない（`docs/mcp/06-evidence-access.md`「対象とするプラグインと引数」）。
+- `windows.vadregexscan.VadRegExScan`: 値は16進の文字列で、`Offset` から128バイトを読み直してパターンが一致すれば一致した部分、一致しなければ（128バイトを超える一致、後読み等）128バイト全体である（一致より後の内容も含む）。検索語に合わない一致は根拠にしない。ヒット0件は、走査できたバイトに一致が無かったことだけを表す（ページの無い範囲は走査されない。UTF-16LEの探し方は`usage`）。
+- `windows.vadyarascan.VadYaraScan`: 値は16進の文字列で、検索語に合わない一致は根拠にしない。ヒット0件は、走査できたバイトに一致が無かったことだけを表す（ページの無い範囲は走査されず、1 GiBを超えるVADは走査しない。固定値で、引数では変えられない）。
 - 休止状態の主イメージを読む`memprocfs.yara`・`memprocfs.pe_headers`・`memprocfs.vad_dump`: データの無いページをゼロとして読めたことにするので、一致や領域が無いことは根拠にならない。
 
 派生のツールの`result_notes`に書く内容:
