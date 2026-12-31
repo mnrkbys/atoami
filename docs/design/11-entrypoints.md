@@ -365,7 +365,8 @@ CyberChefはJavaScriptで書かれ、Node.jsから使うAPIを持つ（npmのパ
   - Linux: `AppRun`・`ld-linux-x86-64.so.2`・`usr/bin/tesseract`・`usr/lib/`（同じディレクトリー内を指すシンボリックリンクを含む）・`usr/share/doc/tesseract-ocr/`のライセンスと著者
   - Windows: `tesseract.exe`・`*.dll`・`doc/`のライセンス・著者・SBOM
   - `tessdata/`: 取得した`eng.traineddata`と`jpn.traineddata`。配布物に入っている言語データは置かない
-- 取得物の中の名前は、1つの普通のパス要素の連なりだけを受け付ける。上の一覧の外を指すリンク、特殊ファイル、展開後の合計が512 MiBを超える内容は`E_SETUP_INSTALL_FAILED`とする
+- AppImageの中の名前は、1つの普通のパス要素の連なりだけを受け付ける。上の一覧の外を指すリンク、特殊ファイル、展開後の合計が512 MiBを超える内容は`E_SETUP_INSTALL_FAILED`とする。Windowsのインストーラーは7-Zipで展開し、展開後の大きさは調べない（内容はlockのSHA-256で固定する）。取得物はそれぞれ別の一時ディレクトリーに保存する
+- Windowsは、lockの`sevenzip`の取得物も何かを取得する前に確かめる（無ければ`E_SETUP_NOT_PINNED`）。`list`・`--dry-run`・`results[].artifacts`には`sevenzip-windows-x64`として示す
 - `tools.tesseract`にはLinuxは`AppRun`（同梱のローダーで本体を起動する`/bin/sh`のスクリプト）、Windowsは`tesseract.exe`を記録し、`tools.tessdata`には`tessdata/`を記録する。2つは1回の置き換えで記録する。利用者が書いた値は、ほかのツールと同じく置き換える
 - 起動の確認は、`--version`がlockの版を示し、`--list-langs --tessdata-dir <tessdata>`に`eng`と`jpn`があることで行う。確かめられなければ`E_SETUP_INSTALL_FAILED`とし、既存の配置と記録は変えない
 - 配置は版のディレクトリーで、`update`と古い版の削除はほかの版付きのツールと同じである。言語データだけを差し替える`pin`の後の`update`も、同じ版のディレクトリーを作り直す

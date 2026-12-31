@@ -44,3 +44,5 @@ jobs:
       # The real download, unpacked and started (14章 TES-006); the test below reads a page with what was recorded.
       - run: uv run atoami setup-tools install --tool tesseract
       - run: uv run pytest -q -rs tests/test_setup_tools_tesseract.py -k the_installed
+        env:
+          ATOAMI_REQUIRE_TESSERACT: "1"

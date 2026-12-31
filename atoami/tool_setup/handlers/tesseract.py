@@ -54,6 +54,9 @@ _LINUX_DOCUMENTS: Final = ("usr/share/doc/tesseract-ocr/LICENSE", "usr/share/doc
 #: The AppImage holds about 55 MB; an image that unpacks to far more is not the one that was reviewed.
 _MAX_UNPACKED_BYTES: Final = 512 * 1024 * 1024
 _ELF_HEADER_SIZE: Final = 64
+#: What a Windows install takes from the 7-Zip entry of the lock, and the name ``list`` and ``results[]`` report it under.
+_SEVENZIP_KEY: Final = "windows-x64"
+_SEVENZIP_RECORD: Final = "sevenzip-windows-x64"
 _START_TIMEOUT_SECONDS: Final = 60
 _MAX_OUTPUT_CHARS: Final = 500
 
@@ -232,6 +235,19 @@ class TesseractSetupHandler(ToolSetupHandler):
     def lock_keys(self) -> list[str]:
         return [lock_key(self._target()), *TESSDATA_KEYS]
 
+    def pinned_records(self) -> list[ArtifactRecord] | None:
+        """This tool's files and, on Windows, the 7-Zip that unpacks the installer: without its pin nothing can be installed."""
+        records = super().pinned_records()
+        if records is None or self._target().os != "windows":
+            return records
+        sevenzip = self._lock().find("sevenzip", _SEVENZIP_KEY)
+        return None if sevenzip is None else [*records, record_of(_SEVENZIP_RECORD, sevenzip)]
+
+    def not_pinned_message(self) -> str:
+        if super().pinned_records() is None:
+            return super().not_pinned_message()
+        return self._lock().not_pinned_message("sevenzip", _SEVENZIP_KEY)
+
     def _plan(self, action: SetupAction) -> PlannedStep:
         verb = "Install" if action == "install" else "Update to"
 
@@ -252,16 +268,17 @@ class TesseractSetupHandler(ToolSetupHandler):
         return self._plan("update")
 
     def _fetch(self, artifact: LockedArtifact, directory: Path, *, action: SetupAction) -> Path:
+        """Each download has a directory of its own, so that no later one can overwrite a file that was already verified."""
+        directory.mkdir()
         path = directory / PurePosixPath(urlparse(artifact.url).path).name
         emit_setup_log("tesseract", f"{action}: downloading {artifact.url}")
         assert artifact.sha256 is not None  # noqa: S101 -- the lock validation requires a sha256 for this tool
         download_verified(artifact.url, path, expected_sha256=artifact.sha256, tool="tesseract")
         return path
 
-    def _unpack_installer(self, installer: Path, work_dir: Path, target: Path, *, action: SetupAction) -> None:
+    def _unpack_installer(self, installer: Path, sevenzip: LockedArtifact, work_dir: Path, target: Path, *, action: SetupAction) -> None:
         """With the 7-Zip of the lock, unpacked here: neither ``tools.sevenzip`` nor an earlier install is read."""
-        sevenzip = self._lock().require("sevenzip", "windows-x64")
-        msi = self._fetch(sevenzip, work_dir, action=action)
+        msi = self._fetch(sevenzip, work_dir / "msi", action=action)
         found = unpack_msi(msi, work_dir / "sevenzip", WINDOWS_FILES, tool="tesseract")
         program_dir = work_dir / "7z"
         program_dir.mkdir()
@@ -283,6 +300,7 @@ class TesseractSetupHandler(ToolSetupHandler):
         emit_setup_log("tesseract", f"{action}: starting")
         target = self._target()
         artifacts = {key: self._lock().require("tesseract", key) for key in self.lock_keys()}
+        sevenzip = self._lock().require("sevenzip", _SEVENZIP_KEY) if target.os == "windows" else None
         version = str(artifacts[lock_key(target)].version)
         target_dir = tools_root / "tesseract" / version
         program_name = "AppRun" if target.os == "linux" else "tesseract.exe"
@@ -294,20 +312,20 @@ class TesseractSetupHandler(ToolSetupHandler):
             tempfile.TemporaryDirectory(prefix="atoami-tesseract-") as temp_dir_raw,
         ):
             work_dir = Path(temp_dir_raw)
-            download = self._fetch(artifacts[lock_key(target)], work_dir, action=action)
+            download = self._fetch(artifacts[lock_key(target)], work_dir / "program", action=action)
             tessdata = publication.path / "tessdata"
             tessdata.mkdir()
             for key in TESSDATA_KEYS:
-                fetched = self._fetch(artifacts[key], work_dir, action=action)
+                fetched = self._fetch(artifacts[key], work_dir / key, action=action)
                 shutil.move(fetched, tessdata / f"{key.removeprefix('tessdata-')}.traineddata")
             emit_setup_log("tesseract", f"{action}: unpacking {download.name}")
-            if target.os == "linux":
+            if sevenzip is None:
                 unpack_appimage(download, publication.path)
                 (publication.path / _LINUX_SCRIPT).chmod(0o755)
                 for name in _LINUX_PROGRAMS:
                     prepare_linux_executable(publication.path / name, tool="tesseract")
             else:
-                self._unpack_installer(download, work_dir, publication.path, action=action)
+                self._unpack_installer(download, sevenzip, work_dir, publication.path, action=action)
             self._check_start(publication.path / program_name, tessdata, version)
             publication.commit = partial(save_tool_paths, config_path, {"tesseract": program_path, "tessdata": target_dir / "tessdata"})
             emit_setup_log("tesseract", f"{action}: publishing to {target_dir}")
@@ -319,7 +337,10 @@ class TesseractSetupHandler(ToolSetupHandler):
             status="success",
             installed_path=program_path.as_posix(),
             details=f"version={version};tessdata={artifacts[TESSDATA_KEYS[0]].version}",
-            artifacts=[record_of(key, artifact) for key, artifact in artifacts.items()],
+            artifacts=[
+                *(record_of(key, artifact) for key, artifact in artifacts.items()),
+                *([] if sevenzip is None else [record_of(_SEVENZIP_RECORD, sevenzip)]),
+            ],
         )
 
     @staticmethod

@@ -241,6 +241,7 @@ def test_windows_unpacks_the_installer_with_the_locked_7zip(tmp_path: Path, monk
     ]
     assert _tools(config_path) == {"tesseract": (installed / "tesseract.exe").as_posix(), "tessdata": (installed / "tessdata").as_posix()}
     assert [Path(argv[0]).name for argv in host.argvs] == ["msiexec", "7z.exe", "tesseract.exe", "tesseract.exe"]
+    assert [record.name for record in handler.pinned_records() or []][-1] == "sevenzip-windows-x64"
     assert host.argvs[1][-1].endswith("tesseract-ocr-w64-setup-5.5.6.20261219.exe")
 
 
@@ -271,6 +272,20 @@ def test_a_program_that_fails_the_check_keeps_what_was_installed(
 
     assert (previous / "AppRun").read_text(encoding="utf-8") == "the previous installation"
     assert _tools(config_path) == {"tesseract": (previous / "AppRun").as_posix()}
+
+
+def test_windows_without_the_7zip_pin_fetches_nothing(tmp_path: Path) -> None:
+    """TES-005: ``list`` and ``--dry-run`` report what ``install`` would raise."""
+    source = write_lock(
+        tmp_path / "setup-tools.lock.yaml",
+        {"tesseract": {key: ("5.5.6", f"https://example.invalid/{key}", "0" * 64) for key in ("windows-x64", "tessdata-eng", "tessdata-jpn")}},
+    )
+    handler = TesseractSetupHandler(SetupToolsSettings(), source, platform="win32", machine="AMD64")
+
+    assert handler.pinned_records() is None
+    assert "sevenzip" in handler.plan_install().summary
+    with pytest.raises(RuntimeError, match=r"^E_SETUP_NOT_PINNED: .*sevenzip"):
+        handler.install(tools_root=tmp_path / "tools", config_path=tmp_path / "tools.yaml")
 
 
 def test_only_windows_and_linux_x86_64_can_install_it() -> None:
@@ -304,11 +319,18 @@ def test_the_repository_pins_the_four_files() -> None:
         assert source.require("tesseract", key).sha256 is not None
 
 
-def test_the_installed_tesseract_reads_a_page(tmp_path: Path) -> None:
-    """TES-006: the recorded program loads both language models and writes TSV, with the arguments the Runner uses."""
+@pytest.mark.parametrize("language", ["eng", "jpn"])
+def test_the_installed_tesseract_reads_a_page(tmp_path: Path, language: str) -> None:
+    """TES-006: the recorded program loads each language model and writes TSV, one at a time.
+
+    Given several languages, Tesseract goes on when one of them fails to load.
+    """
     program, tessdata = configured_tool("tesseract"), configured_tool("tessdata")
     if program is None or tessdata is None or not program.is_file():
-        pytest.skip("tools.tesseract and tools.tessdata are not recorded")
+        reason = "tools.tesseract and tools.tessdata are not recorded"
+        if os.environ.get("ATOAMI_REQUIRE_TESSERACT"):
+            pytest.fail(reason)
+        pytest.skip(reason)
     width, height = 200, 60
     pixels = bytearray(b"\xff" * (width * height))
     for row in range(15, 45):
@@ -318,7 +340,7 @@ def test_the_installed_tesseract_reads_a_page(tmp_path: Path) -> None:
     image.write_bytes(b"P5\n%d %d\n255\n" % (width, height) + bytes(pixels))
 
     completed = subprocess.run(  # noqa: S603 -- the tool the configuration names
-        [str(program), str(image), "stdout", "-l", "eng+jpn", "--psm", "11", "--tessdata-dir", str(tessdata), "-c", "tessedit_create_tsv=1"],
+        [str(program), str(image), "stdout", "-l", language, "--psm", "11", "--tessdata-dir", str(tessdata), "-c", "tessedit_create_tsv=1"],
         check=False,
         capture_output=True,
         timeout=60,
@@ -326,3 +348,4 @@ def test_the_installed_tesseract_reads_a_page(tmp_path: Path) -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.startswith(b"level\tpage_num\t")
+    assert b"Failed loading" not in completed.stderr

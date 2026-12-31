@@ -76,7 +76,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 #: Artifacts whose URL file name is used as a path (installed under it, or the archive saved and unpacked under it): that name is a path component too.
 _NAMED_BY_URL: Final = frozenset(
-    {"hayabusa", "evtx_dump", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"}
+    {"hayabusa", "evtx_dump", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip", "tesseract"}
 )
 
 
