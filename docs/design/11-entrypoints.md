@@ -25,6 +25,7 @@
 - `verify-artifact`（`--case-id <id>` / `--host-id <id>` / `--artifact-id <id>` / `--background`）: ケースのアーティファクト（`--host-id`・`--artifact-id`で絞る。`--artifact-id`は`--host-id`が要る）のすべてのファイルを読み、記録されたハッシュと照合する。他の操作の検証と違い、24時間以内の検証の再利用（3.3節「検証結果の再利用」）を**しない**。成功したら、再利用の記録を書き直す。最終報告の前に、再利用の期間を締めるために使う。ケース実行ロックを取る（`run`・`extract`が動いている間は拒否する）
 - `delete-case`（`--case-id <id>` / `--dry-run` / `--confirm`）: ケースを削除する。`case.yaml`・`status.json`・全ホスト配下の解析結果を含むケースディレクトリ一式を削除する。削除前に`operations_log.sqlite`・`access_log.sqlite`を監査アーカイブ領域へ退避し、`case_delete`は退避先へ記録する（4.7節）
 - `validate-config`（`--config <path>` / `--mcp-config <path>`）: `config/config.yaml`と`config/mcp.yaml`を読み込み、5章「カテゴリ語彙の整合性検証」のV1〜V3、「Capability割り当ての整合性検証」のV4、「Runnerレジストリとの整合性検証」のV5、「HTTPバインドの検証」のV6を検証する。ケース指定は不要。設定ファイルのみを対象とし、解析結果や`case.yaml`は参照しない
+- `export-report`（`--case-id <id>` / `--investigation-id <id>` / `--report <n>` / `--output <path>` / `--without-records`）: 調査記録に保存した報告を、出典の付録を持つ1つのHTMLに書き出す。契約は本節「`export-report`仕様」を正本とする
 - `setup-tools`（`list` / `install` / `update` / `update-rules` / `pin`）: 外部解析ツールの取得・更新と、導入する版の固定を行う。ケース指定は不要。契約は本節「`setup-tools`仕様」を正本とする
 
 `delete-artifact` / `replace-artifact` / `delete-host` / `delete-case`は、対象にMCPの`start_adhoc_analysis`・`start_adhoc_derivation`が受理したアドホックジョブがあれば、その結果も削除する。活動中のジョブ（実行中・開始待ち）があれば`E_STATE_CONFLICT_RUNNING`で拒否し、`--dry-run`も同じ条件で拒否する（7章「アドホックジョブ」）。拒否のメッセージには活動中のジョブの`operation_id`を含める。ジョブの結果は保持期限で消えず、不要になったものは`delete-adhoc-job`で削除する。IOCの一括検索（`start_indicator_search`）の結果は、走査したアーティファクトのどれかを削除・差し替えすると削除し、削除の確認と`--dry-run`は消える件数を示す。`status`は、一括検索のジョブのツールを`indicator_search`、ホストとアーティファクトを`-`（`--json`では`null`）で示す。CLIにジョブを投入するコマンドは無い。活動中のジョブは`status`で一覧し、`cancel --operation-id`かMCPの`cancel_analysis`で止める。ジョブのワーカーはCLIのサブコマンドではなく、内部モジュールとして起動する（本節のコマンド一覧には現れない）。派生のジョブは、解析・抽出の実行中でも`case.yaml`へ`derived_files`を加える（7章「ケース定義の書き込みロック」）。`case.yaml`を書くコマンドは、書き戻しの直前に同じロックの内側で`case.yaml`を読み直し、自分の変更だけを適用する。
@@ -62,10 +63,25 @@
 | `validate-config`       | 実装済み         |                                                |
 | `setup-tools`           | 実装済み         | サブコマンド`list` / `install` / `update` / `update-rules` / `pin` |
 | `mcp`                   | 実装済み         | 11.4節。`--transport stdio` / `http`           |
+| `export-report`         | 設計済み・未実装 |                                                |
 
 「設計済み・未実装」のコマンドは仕様を最終形として維持し、パーサーには登録しない。未実装のコマンドやオプションを受理したように見せないことを実装上の要件とする（12章「extractステージの未実装機能」と同じ方針）。
 
 `version`が表示する値の正本はリポジトリルートの`VERSION`ファイルとし、形式は5章「バージョン番号表」に従う（CalVer `YYYY.MM.MICRO`にプレリリースの`aN`・`bN`・`rcN`を付けられる。例: `2026.5.0`、`2026.12.0a1`）。
+
+### `export-report`仕様
+
+調査記録（MCP 07章`record_investigation`）の報告を、人が読むための1つのHTMLファイルにする（ADR-0313）。調査記録とケースのデータは読むだけで、外部ツールは起動しない。MCPのツールにはしない（HTML全体が応答に載り、会話の文脈を使うため）。
+
+- 対象: `--report`を省くと最新の版。調査記録・版が無ければ失敗する。保存していない報告は扱わない
+- 出力: `--output`のファイル1つ。権限は所有者だけが読み書きできるものにする。既にあるファイルは上書きしない。ケースディレクトリの下は指定できない
+- 構成: 先頭にケース・調査・版の番号・保存した時刻・書き出した時刻（UTC）・AtoAmiの版。続けて節を順に並べ、各節の末尾にその節が引いた観測への内部リンクを置く。最後に出典の付録を置く
+- 付録: 引いた観測ごとに、観測ID・ホスト・アーティファクト・時刻とその意味・事実・ツールと引数・位置（`locator`）を書く。`row`と`adhoc_row`の引用は、保存してあるその行の全項目も書く。ほかの種類は呼び出しと位置だけを書き、呼び出しは実行しない。行が読めないとき（再解析で世代が変わった、ジョブの結果を削除した等。`get_investigation_record`の`reopen`と同じ判定）は、行の代わりに理由を書く。`--without-records`は行の項目を書かない
+- 大きさ: 1つの値は4,000文字で切り、切ったことと元の文字数を示す。付録の行の合計が20 MiBを超えた後の引用は、行を書かずにその旨を書く
+- 本文の変換: Markdownの見出し・段落・表・箇条書き・強調・コード・水平線だけをHTMLにする。生のHTML・画像・リンク・自動リンクは、書かれた文字のまま表示する
+- 無害化: 調査記録と解析結果から来る文字列は、すべてHTMLとしてエスケープする。制御文字と、表示の向きを変える文字（U+202A〜U+202E・U+2066〜U+2069等）は`\u202E`の形の目に見える表記にする
+- 読み込みの禁止: スクリプト・フォーム・外部への参照を出力しない。`<meta http-equiv="Content-Security-Policy">`に`default-src 'none'`と、埋め込むスタイルのハッシュだけを許す`style-src`を書く。リンクは同じファイル内の見出しへのものだけとする
+- 秘密の値: 保存する報告と観測は秘密の値を書かない決まりだが（MCP 07章）、解析結果の行はコマンドラインや設定値に秘密を含みうる。サーバは見分けられないので、行を含むファイルを書き出したときは、そのことを標準エラーとファイルの先頭に示す。渡す相手に見せられないときは`--without-records`を使う
 
 ### `status`表示仕様
 

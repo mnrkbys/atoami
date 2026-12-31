@@ -1,0 +1,38 @@
+# ADR-0313: Export a Saved Report as One Inert HTML File
+
+## Status
+
+Proposed
+
+## Context
+
+A report names its sources by place (artifact, record number, line), so checking one needs the case and a client. Reports
+also quote evidence, and a Markdown viewer that renders HTML would interpret raw HTML inside a quoted value. The server
+already keeps each published report with the observations its sections cite (ADR-0260, ADR-0276).
+
+## Decision
+
+A command line `export-report` writes a saved report as one self-contained HTML file with an appendix of the cited
+observations, including the stored row for `row` and `adhoc_row` citations. The server converts a small Markdown subset
+itself, escapes every string, and forbids scripts and external loads by a content security policy. Nothing in the report
+format, the record or the MCP tools changes.
+
+Markdown is parsed with `markdown-it-py` (MIT, with `mdurl`, MIT) with raw HTML, images, links and autolinks off.
+
+The skill's report format gains one rule: a value taken from evidence is written as a code span or a code block, so that a
+Markdown viewer shows it as text. This protects the Markdown file only as far as the writer follows it; the HTML export
+does not depend on it.
+
+## Alternatives Considered
+
+- A command that looks up one cited record by its reference: needs the case at reading time, so a reader who was only
+  handed the report cannot check it. It can be added later without changing the export.
+- The client writes HTML itself: escaping would depend on the model and differ between clients.
+- An MCP tool returning the HTML: the whole document would pass through the conversation.
+- An own Markdown converter: no new dependency, but tables and nesting are easy to get wrong.
+
+## Consequences
+
+Only saved reports can be exported. A file with records can hold secrets that appear in command lines or settings; it says
+so, and `--without-records` leaves them out. A citation of a whole call or a search hit shows where to look, not the
+original content.
