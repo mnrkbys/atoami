@@ -18,6 +18,9 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   Windows takes upstream's installer (unsigned); Linux takes AlexanderP's AppImage, which upstream's guide points to
   and is not an official build. It is part of `--all` and replaces a `tools.tesseract` you wrote; `run` still works
   without it. For a Tesseract of your own, use 5.5.6 or later.
+- The default Windows profile also takes `NormalEmail.dotm`, the template Outlook edits mail with, into
+  `office_macro_dir`, so `office_vba_modules` reads its macros. Whether such a macro ever runs on its own is not
+  confirmed. Existing cases need the disk image extracted again.
 - `remote_access_logs` reads the logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera, and ScreenConnect's
   `user.config`, with Juntei, from the new artifact type `remote_access_dir`: connections, addresses, file transfers
   and commands, as the tools wrote them

@@ -365,7 +365,7 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 
 ### 3.1.18 `office_macro_dir`（Officeの起動時のファイル）
 
-Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
+Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。Outlookがメールの編集に使う`Templates/NormalEmail.dotm`も置く。これは中のVBAが自動で動くかを確認できていないので、起動時のファイル（`file_collection`に取る永続化のファイル）には含めない。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
 
 ### 3.1.19 `windows_notification_dir`（Windowsの通知のデータベース）
 

@@ -309,6 +309,20 @@ def test_the_shipped_profile_takes_the_persistence_files_and_is_silent_without_t
     assert _warnings(manifest) == []
 
 
+def test_the_shipped_profile_takes_both_base_templates_for_the_macro_reader(tmp_path: Path) -> None:
+    """NormalEmail.dotm is read for macros but is not one of the persistence files (design 3.1.18, 10.18)."""
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+    target = next(target for target in profile.targets if target.artifact_type == "office_macro_dir")
+    folder = "Users/alice/AppData/Roaming/Microsoft/Templates"
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/NTUSER.DAT": b"hive"}
+    files |= {f"{folder}/{name}": name.encode() for name in ("Normal.dotm", "NormalEmail.dotm", "Other.dotm")}
+
+    extracted, manifest = _run(tmp_path, target.model_dump(exclude_defaults=True, mode="json"), files)
+
+    assert sorted(_tree(next(extracted.glob("p*/office_macro_dir")))) == [f"{folder}/Normal.dotm", f"{folder}/NormalEmail.dotm"]
+    assert _warnings(manifest) == []
+
+
 def test_the_shipped_profile_takes_shortcuts_from_documents_and_onedrive_once(tmp_path: Path) -> None:
     """Redirected folders are reached whatever their display name is, and no file is reached by two patterns (ADR-0299)."""
     profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
