@@ -766,6 +766,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  remote_access_logs:
+    artifact_types: [remote_access_dir]
+    runners:
+      - class: atoami.runners.juntei.remote_access.RemoteAccessLogsRunner
+        os: [windows]
+        enabled: true
+
   web_access_logs:
     artifact_types: [web_log_dir]
     runners:

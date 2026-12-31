@@ -174,6 +174,7 @@ capability_tags:
   activity_timeline: [execution, user_activity]
   cryptnet_url_cache: [network]
   web_access_logs: [network]
+  remote_access_logs: [network, user_activity, lateral_movement]
   rdp_cache_tiles: [user_activity]
   bits_jobs: [persistence, file_access]
   office_vba_modules: [persistence, execution]

@@ -278,6 +278,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `search_index_items` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。`time_kind`は時刻の列名（10.16節） |
 | `activity_timeline` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。予定の時刻を含む（10.16節） |
 | `cryptnet_url_cache` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側 |
+| `remote_access_logs` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側 |
 | `web_access_logs` | `timestamp` / `timestamp_unix_ms` | — | `time_kind`は`request` |
 | `bits_jobs`              | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い行は時系列クエリから外れる |
 | `onedrive_items`         | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。時刻の無い項目は時系列クエリから外れる |
@@ -415,6 +416,8 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `cryptnet_url_cache` | `next_update` | 取得した失効情報が持つ次の発行の予定日時 |
 | `cryptnet_url_cache` | `publish_time` | 取得した内容が持つ公開日時 |
 | `cryptnet_url_cache` | `expire_time` | 控えの期限（起きた出来事の時刻ではない） |
+| `remote_access_logs` | `time` | ツールがUTCか時差付きで書いた出来事の時刻 |
+| `remote_access_logs` | `end_time` | TeamViewerの接続の一覧が記録した接続の終了 |
 | `jumplist_access` | `target_created` | ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_modified` | ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値） |
 | `jumplist_access` | `target_accessed` | ジャンプリストの項目のターゲットのファイルのアクセス時刻（項目のLNKに記録された値） |
@@ -700,6 +703,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `search_index_items` | `timestamp` `time_kind` `item_path` `name` `item_type` `size` `file_owner` `title` `target_url` `source_file` |
 | `activity_timeline` | `timestamp` `time_kind` `record_type` `status` `activity_type_name` `app_display_name` `display_text` `content_uri` `activity_id` `source_file` |
 | `cryptnet_url_cache` | `timestamp` `time_kind` `url` `content_size` `sha256` `content_kind` `profile` `source_file` |
+| `remote_access_logs` | `timestamp` `time_kind` `tool` `event_type` `direction` `remote_id` `remote_address` `file` `time` `source_file` |
 | `web_access_logs` | `timestamp` `log_type` `client_ip` `method` `host_header` `uri_stem` `uri_query` `status` `source_file` |
 | `bits_jobs`              | `timestamp` `time_kind` `job_name` `state` `owner_sid` `url` `local_path` `notify_program` `notify_arguments` `record_origin` |
 | `onedrive_items`         | `timestamp` `time_kind` `item_type` `account` `path` `name` `size` `file_status` `last_known_pin_state` `source_file` |
@@ -774,6 +778,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `search_index_items` | `item_type` `kind` `store` `file_owner` `comp_name` `source_file` |
 | `activity_timeline` | `record_type` `status` `activity_id` `parent_activity_id` `activity_type_name` `app` `platform_device_id` `source_file` |
 | `cryptnet_url_cache` | `host` `profile` `object_type` `content_kind` `sha256` `source_file` |
+| `remote_access_logs` | `tool` `event_type` `direction` `remote_id` `remote_name` `remote_address` `authentication` `source_file` |
 | `web_access_logs` | `log_type` `client_ip` `method` `uri_stem` `status` `user_agent` `user` `source_file` |
 | `bits_jobs`              | `time_kind` `job_name` `job_type` `state` `owner_sid` `record_origin` `source_file` |
 | `onedrive_items`         | `time_kind` `item_type` `account` `file_status` `last_known_pin_state` `source_file` |
@@ -838,6 +843,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `search_index_items` | `...juntei.juntei.SearchIndexRunner` | `full` | 絞り込みなし |
 | `activity_timeline` | `...juntei.juntei.ActivityTimelineRunner` | `full` | 絞り込みなし |
 | `cryptnet_url_cache` | `...juntei.juntei.CryptnetUrlCacheRunner` | `full` | 絞り込みなし |
+| `remote_access_logs` | `...juntei.remote_access.RemoteAccessLogsRunner` | `full` | 絞り込みなし |
 | `web_access_logs` | `...juntei.juntei.WebAccessLogsRunner` | `full` | 絞り込みなし |
 | `bits_jobs`              | `...bits.bits.BitsJobsRunner`                           | `full`               | 絞り込みなし                                         |
 | `onedrive_items`         | `...onedrive.sync.OneDriveItemsRunner`                  | `full`               | 絞り込みなし                                         |

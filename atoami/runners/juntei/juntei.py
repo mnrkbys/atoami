@@ -69,6 +69,8 @@ class _JunteiParser:
     optional: ClassVar[frozenset[str]] = frozenset()
     #: What Juntei prints when it read its input files and none of them held a record. It then exits 1 and writes no file.
     nothing_message: ClassVar[str | None] = None
+    #: False for logs in which a file without any record is ordinary.
+    warns_files_without_records: ClassVar[bool] = True
 
     @staticmethod
     def is_input(path: Path) -> bool:
@@ -119,7 +121,7 @@ class _JunteiParser:
                 self._warning(W_UNKNOWN_FIELDS, context, reason="Juntei wrote a field this runner does not know", count=len(names), first=names[0])
             )
         self._check_coverage(context, artifact_path=artifact_path, inputs=inputs, row_counts=row_indexes)
-        if missing := sorted(inputs - row_indexes.keys()):
+        if self.warns_files_without_records and (missing := sorted(inputs - row_indexes.keys())):
             context.warnings.append(
                 self._warning(W_NO_RECORDS, context, reason="Juntei wrote no record for a file", count=len(missing), first=missing[0])
             )

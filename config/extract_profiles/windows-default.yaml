@@ -197,6 +197,39 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Terminal Server Client/Cache/Cache????.bin"
       - "/Users/{username}/AppData/Local/Microsoft/Terminal Server Client/Cache/bcache*.bmc"
 
+  - artifact_type: remote_access_dir
+    # The logs of remote access tools at their default places (docs/design/10-normalized-schema.md 10.22); most hosts have none.
+    # The tools' *.conf files, which hold password hashes, are left out.
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Roaming/AnyDesk/**/connection_trace.txt"
+      - "/Users/{username}/AppData/Roaming/AnyDesk/**/file_transfer_trace.txt"
+      - "/Users/{username}/AppData/Roaming/AnyDesk/**/*.trace"
+      - "/Users/{username}/AppData/Roaming/AnyDesk/**/*.trace.old"
+      - "/Users/{username}/AppData/Roaming/TeamViewer/**/Connections*.txt"
+      - "/Users/{username}/AppData/Roaming/TeamViewer/**/TeamViewer*_Logfile*.log"
+      - "/Users/{username}/AppData/Roaming/RustDesk/log/**/*.log"
+      - "/Users/{username}/AppData/Local/ScreenConnect Client (*)/**/user.config"
+    optional_paths:
+      - "/ProgramData/AnyDesk/**/connection_trace.txt"
+      - "/ProgramData/AnyDesk/**/file_transfer_trace.txt"
+      - "/ProgramData/AnyDesk/**/*.trace"
+      - "/ProgramData/AnyDesk/**/*.trace.old"
+      - "/Program Files/TeamViewer/**/Connections*.txt"
+      - "/Program Files/TeamViewer/**/TeamViewer*_Logfile*.log"
+      - "/Program Files (x86)/TeamViewer/**/Connections*.txt"
+      - "/Program Files (x86)/TeamViewer/**/TeamViewer*_Logfile*.log"
+      - "/Program Files/Splashtop/Splashtop Remote/Server/log/**/SPLog*.txt"
+      - "/Program Files/Splashtop/Splashtop Remote/Server/log/**/FTCLog*.txt"
+      - "/Program Files (x86)/Splashtop/Splashtop Remote/Server/log/**/SPLog*.txt"
+      - "/Program Files (x86)/Splashtop/Splashtop Remote/Server/log/**/FTCLog*.txt"
+      - "/Program Files/ATERA Networks/AteraAgent/Packages/AgentPackage*/**/log.txt"
+      - "/Program Files (x86)/ATERA Networks/AteraAgent/Packages/AgentPackage*/**/log.txt"
+      - "/Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log/**/*.log"
+      - "/ProgramData/ScreenConnect Client (*)/**/user.config"
+      - "/Windows/System32/config/systemprofile/AppData/Local/ScreenConnect Client (*)/**/user.config"
+      - "/Windows/SysWOW64/config/systemprofile/AppData/Local/ScreenConnect Client (*)/**/user.config"
+
   - artifact_type: web_log_dir
     # Default locations only, on the Windows volume. A site can log elsewhere, also on another volume:
     # applicationHost.config names the folder. Fetch it with `extract --partition <key> --path <glob>

@@ -366,6 +366,13 @@ _URL_CACHE_TABLE_SPEC = _juntei_table_spec(
     "url host profile package object_type content_kind md5 sha1 sha256 etag response_type content_file",
     "content_size",
 )
+_REMOTE_ACCESS_TABLE_SPEC = _juntei_table_spec(
+    "remote_access_events",
+    "remote_access_event_id",
+    "tool log event_type direction remote_id remote_name remote_address local_id local_address local_user profile_user "
+    "authentication connection_type connection_id file file_action time end_time time_written time_zone detail message",
+    "line",
+)
 _WEB_LOG_COLUMNS = {
     "_partition": "TEXT",
     "timestamp": "TEXT",
@@ -1468,6 +1475,14 @@ _HAND_DECLARED = (
         boolean_columns=frozenset({"single_color", "compressed"}),
         default_fields=("source_file", "tile_index", "sheet", "sheet_cell", "single_color"),
         summarizable_fields=("user", "source_file", "sheet", "single_color"),
+    ),
+    CapabilitySpec(
+        name="remote_access_logs",
+        child=_REMOTE_ACCESS_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=("timestamp", "time_kind", "tool", "event_type", "direction", "remote_id", "remote_address", "file", "time", "source_file"),
+        summarizable_fields=("tool", "event_type", "direction", "remote_id", "remote_name", "remote_address", "authentication", "source_file"),
     ),
     CapabilitySpec(
         name="search_index_items",

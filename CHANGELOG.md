@@ -12,6 +12,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `remote_access_logs` reads the logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera, and ScreenConnect's
+  `user.config`, with Juntei, from the new artifact type `remote_access_dir`: connections, addresses, file transfers
+  and commands, as the tools wrote them
+  ([ADR-0307](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0307-read-remote-access-tool-logs-with-juntei.md)).
+  Only AnyDesk and TeamViewer were checked with real logs. Existing cases need the disk image extracted again.
 - RDP bitmap caches: `rdp_cache_tiles` reads each user's `Cache????.bin` and `bcache*.bmc` with Juntei, one row
   per screen tile from the new artifact type `rdp_cache_dir`, and keeps the tiles as PNG sheets in both
   horizontal orders. The new MCP tool `read_rdp_cache_sheet` returns a sheet as an image.
