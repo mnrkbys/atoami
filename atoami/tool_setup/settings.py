@@ -163,6 +163,18 @@ class MemProcFSSettings(BaseModel):
     release_url: str = "https://github.com/ufrisk/MemProcFS/releases"
 
 
+class TesseractSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Where ``pin`` finds upstream's Windows installer.
+    release_url: str = "https://github.com/tesseract-ocr/tesseract/releases"
+    #: Linux: the AppImage upstream's installation guide points to, one person's distribution rather than upstream's (ADR-0310).
+    appimage_release_url: str = "https://github.com/AlexanderP/tesseract-appimage/releases"
+    #: The language data is ``<tessdata_url>/<tessdata_ref>/<language>.traineddata``.
+    tessdata_url: str = "https://github.com/tesseract-ocr/tessdata_fast/raw"
+    tessdata_ref: str = Field(default="4.1.0", pattern=r"^[0-9]+(\.[0-9]+)+$")
+
+
 class SetupToolsSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -182,6 +194,7 @@ class SetupToolsSettings(BaseModel):
     speakeasy: SpeakeasySettings = Field(default_factory=SpeakeasySettings)
     memprocfs: MemProcFSSettings = Field(default_factory=MemProcFSSettings)
     sevenzip: SevenzipSettings = Field(default_factory=SevenzipSettings)
+    tesseract: TesseractSettings = Field(default_factory=TesseractSettings)
 
 
 def _load_yaml_dict(path: Path) -> dict[str, Any]:

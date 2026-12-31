@@ -12,6 +12,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `setup-tools` installs Tesseract 5.5.6 with English and Japanese `tessdata_fast` 4.1.0 on Windows x64 and Linux
+  x86_64, so `rdp_cache_text` needs no manual installation
+  ([ADR-0310](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0310-install-tesseract-with-setup-tools.md)).
+  Windows takes upstream's installer (unsigned); Linux takes AlexanderP's AppImage, which upstream's guide points to
+  and is not an official build. It is part of `--all` and replaces a `tools.tesseract` you wrote; `run` still works
+  without it. For a Tesseract of your own, use 5.5.6 or later.
 - The default Windows profile also takes `NormalEmail.dotm`, the template Outlook edits mail with, into
   `office_macro_dir`, so `office_vba_modules` reads its macros. Whether such a macro ever runs on its own is not
   confirmed. Existing cases need the disk image extracted again.

@@ -40,6 +40,7 @@ ToolName = Literal[
     "speakeasy",
     "memprocfs",
     "sevenzip",
+    "tesseract",
 ]
 SetupAction = Literal["install", "update"]
 _VERBOSE_SETUP_LOGS: ContextVar[bool] = ContextVar("verbose_setup_logs", default=False)
