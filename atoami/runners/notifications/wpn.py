@@ -3,7 +3,8 @@
 """The Windows notification databases (``wpndatabase.db``) read into ``windows_notifications`` rows (10.20, ADR-0304).
 
 The database is read from a working copy with its ``-wal`` and ``-journal``; the evidence is never opened. Values are
-stored as they are, and a payload is untrusted XML.
+stored as they are, and a payload is untrusted XML. ``windows_notifications_removed`` is what the main file shows and
+the database with its ``-wal`` does not (ADR-0311).
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ MAX_PAYLOAD_BYTES = 1024 * 1024
 
 _SIDECARS = ("-wal", "-journal")
 _REQUIRED = ("order", "handlerid", "payload")
+_IDENTITY = ("order", "handlerid", "id")
 _NOTIFICATION_COLUMNS = (
     "order",
     "id",
@@ -129,31 +131,40 @@ def payload_texts(payload: bytes) -> list[str]:
     return handlers.texts
 
 
+def _named_sidecars(path: Path, suffix: str) -> list[Path]:
+    """The files beside ``path`` with its name and ``suffix``, whatever their case."""
+    wanted = (path.name + suffix).lower()
+    return sorted(sibling for sibling in path.parent.iterdir() if sibling.name.lower() == wanted)
+
+
+def _sidecar(path: Path, suffix: str, artifact_path: Path, notes: Notes) -> Path | None:
+    """The sidecar to read, or None when there is none or the one there cannot be taken."""
+    found = _named_sidecars(path, suffix)
+    if not found:
+        return None
+    exact = [sibling for sibling in found if sibling.name == path.name + suffix]
+    if len(found) > 1:
+        reason = f"several files differ only in case from the {suffix} name; " + ("the exact one was read" if exact else "none was read")
+        notes.add(W_UNREADABLE, reason, relative(path, artifact_path))
+        if not exact:
+            return None
+    sidecar = (exact or found)[0]
+    if not is_artifact_file(sidecar, artifact_path):
+        notes.add(W_UNREADABLE, f"a {suffix} file is not a file of the artifact and was not read", relative(path, artifact_path))
+        return None
+    return sidecar
+
+
 @contextmanager
-def _open_copy(path: Path, artifact_path: Path, scratch: Path, notes: Notes) -> Iterator[sqlite3.Connection]:
-    """A connection to a working copy of the database and its sidecars."""
+def _open_copy(path: Path, scratch: Path, sidecars: dict[str, Path], *, main_only: bool = False) -> Iterator[sqlite3.Connection]:
+    """A connection to a working copy of the database and ``sidecars``; ``main_only`` has SQLite look at no other file."""
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
         copy = Path(directory) / "database"
         shutil.copyfile(path, copy)
-        siblings = sorted(path.parent.iterdir())
-        for suffix in _SIDECARS:
-            wanted = path.name + suffix
-            found = [sibling for sibling in siblings if sibling.name.lower() == wanted.lower()]
-            if not found:
-                continue
-            exact = [sibling for sibling in found if sibling.name == wanted]
-            if len(found) > 1:
-                reason = f"several files differ only in case from the {suffix} name; " + ("the exact one was read" if exact else "none was read")
-                notes.add(W_UNREADABLE, reason, relative(path, artifact_path))
-                if not exact:
-                    continue
-            sidecar = (exact or found)[0]
-            if is_artifact_file(sidecar, artifact_path):
-                shutil.copyfile(sidecar, Path(directory) / f"database{suffix}")
-            else:
-                notes.add(W_UNREADABLE, f"a {suffix} file is not a file of the artifact and was not read", relative(path, artifact_path))
-        connection = sqlite3.connect(copy)
+        for suffix, sidecar in sidecars.items():
+            shutil.copyfile(sidecar, Path(directory) / f"database{suffix}")
+        connection = sqlite3.connect(f"{copy.resolve().as_uri()}?mode=ro&immutable=1", uri=True) if main_only else sqlite3.connect(copy)
         try:
             connection.text_factory = bytes
             yield connection
@@ -189,6 +200,12 @@ def _notifications(connection: sqlite3.Connection, columns: dict[str, str]) -> I
     )
     for row in connection.execute(query):
         yield dict(zip((*_NOTIFICATION_COLUMNS, "payload_size", "payload"), row, strict=True))
+
+
+def _identities(connection: sqlite3.Connection, columns: dict[str, str]) -> set[tuple[object, ...]]:
+    """What tells one notification from another: ``Order``, ``HandlerId`` and ``Id``."""
+    query = f"SELECT {_select(columns, _IDENTITY)} FROM Notification"  # noqa: S608 -- quoted names of the database
+    return set(connection.execute(query))
 
 
 def _time(value: object, name: str, mismatched: dict[str, object]) -> tuple[str | None, int | None]:
@@ -238,7 +255,7 @@ class WindowsNotificationsRunner(BaseRunner):
         notes = Notes()
 
         def all_rows() -> Iterator[dict[str, object]]:
-            files = artifact_files(artifact_path, lambda name: name == DATABASE_NAME)
+            files = self._databases(artifact_path)
             scratch = context.output_dir / context.capability / "_tmp"
             outcome = _Outcome()
             for path in files:
@@ -269,29 +286,44 @@ class WindowsNotificationsRunner(BaseRunner):
 
         return self._merge_and_export(context=context, incoming=all_rows())
 
+    def _databases(self, artifact_path: Path) -> list[Path]:
+        return artifact_files(artifact_path, lambda name: name == DATABASE_NAME)
+
     def _database_rows(self, path: Path, artifact_path: Path, scratch: Path, notes: Notes, outcome: _Outcome) -> Iterator[dict[str, object]]:
         """The rows of one database, with ``outcome`` told whether it was read."""
         source_file = relative(path, artifact_path)
         try:
-            with _open_copy(path, artifact_path, scratch, notes) as connection:
-                columns = _columns(connection, "Notification")
-                if any(name not in columns for name in _REQUIRED):
-                    notes.add(W_UNREADABLE, "it has no Notification table with the columns that are read", source_file)
-                    return
-                handlers = _handlers(connection)
-                records = _notifications(connection, columns)
-                # A database counts as read once its first row, or its empty end, has come out of it.
-                first = next(records, None)
-                outcome.opened += 1
-                if first is not None:
-                    for record in itertools.chain((first,), records):
-                        yield self._row(record, handlers, source_file, notes)
+            sidecars = {suffix: found for suffix in _SIDECARS if (found := _sidecar(path, suffix, artifact_path, notes)) is not None}
+            with _open_copy(path, scratch, sidecars) as connection:
+                yield from self._table_rows(connection, source_file, notes, outcome)
         except (OSError, sqlite3.Error) as error:
-            if is_disk_full(error):
-                raise
-            if _of_this_host(error):
-                outcome.io_error = error
-            notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
+            self._failed(error, source_file, notes, outcome)
+
+    def _table_rows(
+        self, connection: sqlite3.Connection, source_file: str, notes: Notes, outcome: _Outcome, *, excluded: set[tuple[object, ...]] | None = None
+    ) -> Iterator[dict[str, object]]:
+        """The rows of the open database; with ``excluded``, only those whose identity is not in it."""
+        columns = _columns(connection, "Notification")
+        if any(name not in columns for name in (_REQUIRED if excluded is None else (*_REQUIRED, "id"))):
+            notes.add(W_UNREADABLE, "it has no Notification table with the columns that are read", source_file)
+            return
+        handlers = _handlers(connection)
+        records = _notifications(connection, columns)
+        # A database counts as read once its first row, or its empty end, has come out of it.
+        first = next(records, None)
+        outcome.opened += 1
+        if first is not None:
+            for record in itertools.chain((first,), records):
+                if excluded is None or tuple(record[name] for name in _IDENTITY) not in excluded:
+                    yield self._row(record, handlers, source_file, notes)
+
+    @staticmethod
+    def _failed(error: OSError | sqlite3.Error, source_file: str, notes: Notes, outcome: _Outcome) -> None:
+        if is_disk_full(error):
+            raise error
+        if _of_this_host(error):
+            outcome.io_error = error
+        notes.add(W_UNREADABLE, f"a database could not be read ({type(error).__name__})", source_file)
 
     @staticmethod
     def _row(record: dict[str, Any], handlers: dict[object, dict[str, Any]], source_file: str, notes: Notes) -> dict[str, object]:
@@ -340,3 +372,33 @@ class WindowsNotificationsRunner(BaseRunner):
             details["mismatched_columns"] = mismatched
         row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":")) if details else None
         return row
+
+
+class WindowsRemovedNotificationsRunner(WindowsNotificationsRunner):
+    """The notifications of the main database file that are gone once its ``-wal`` is applied (ADR-0311).
+
+    No rollback journal is read: what it would undo was never committed.
+    """
+
+    merge_operation = "removed windows notifications merge"
+
+    def _databases(self, artifact_path: Path) -> list[Path]:
+        return [path for path in super()._databases(artifact_path) if _named_sidecars(path, "-wal")]
+
+    def _database_rows(self, path: Path, artifact_path: Path, scratch: Path, notes: Notes, outcome: _Outcome) -> Iterator[dict[str, object]]:
+        source_file = relative(path, artifact_path)
+        try:
+            wal = _sidecar(path, "-wal", artifact_path, notes)
+            if wal is None:
+                return
+            # Every identity of the current state is read before a row is called removed.
+            with _open_copy(path, scratch, {"-wal": wal}) as current:
+                columns = _columns(current, "Notification")
+                if any(name not in columns for name in (*_REQUIRED, "id")):
+                    notes.add(W_UNREADABLE, "it has no Notification table with the columns that are compared", source_file)
+                    return
+                present = _identities(current, columns)
+            with _open_copy(path, scratch, {}, main_only=True) as main:
+                yield from self._table_rows(main, source_file, notes, outcome, excluded=present)
+        except (OSError, sqlite3.Error) as error:
+            self._failed(error, source_file, notes, outcome)

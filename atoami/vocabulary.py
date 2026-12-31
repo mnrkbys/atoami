@@ -223,6 +223,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("BITS_JOBS", "bits_jobs"),
         ("OFFICE_VBA_MODULES", "office_vba_modules"),
         ("WINDOWS_NOTIFICATIONS", "windows_notifications"),
+        ("WINDOWS_NOTIFICATIONS_REMOVED", "windows_notifications_removed"),
         ("PCA_ENTRIES", "pca_entries"),
         ("SEARCH_INDEX_ITEMS", "search_index_items"),
         ("ACTIVITY_TIMELINE", "activity_timeline"),

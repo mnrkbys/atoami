@@ -3845,7 +3845,7 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 
 ## 14.106 Windowsの通知のテスト方針
 
-10.20節とADR-0304を検証する。データベースはテストの中で作り、通知の本文は架空の文字列を使う。実物の文字列は使わない。
+10.20節、ADR-0304、ADR-0311を検証する。データベースはテストの中で作り、通知の本文は架空の文字列を使う。実物の文字列は使わない。
 
 | ID      | 観点                                                             | 期待結果                                                                                                       |
 | ------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -3854,6 +3854,9 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | WPN-003 | `DOCTYPE`、入れ子の`text`、壊れたXML、UTF-8でないバイト、1 MiB超 | 行は残り`texts`はnull、`W_WPN_PAYLOAD_NOT_PARSED`。1 MiB超は`payload`もnull                                    |
 | WPN-004 | データベースが無い／表が無い／開けない                           | 順に0行で`completed`、他のファイルは読んで`W_WPN_DATABASE_UNREADABLE`、すべてなら`E_PARSE_NOTIFICATION_INVALID` |
 | WPN-005 | 最初の行から読めないデータベースだけ／写しの入出力の失敗         | 順に`E_PARSE_NOTIFICATION_INVALID`（再実行しない）、元の`OSError`のまま。容量不足はそのまま失敗にする         |
+| WPN-006 | `-wal`で消えた行、書き換えた行、同じ`Order`を別の通知が使った行、追加だけの行 | `windows_notifications_removed`は消えた行と使い回される前の行だけ。`windows_notifications`は変わらない。証拠のファイルは変わらない |
+| WPN-007 | `-wal`が無い／`-journal`だけ／本体だけでは読めない | 順に0行、0行、`W_WPN_DATABASE_UNREADABLE`（ほかに比べられる対象が無ければ`E_PARSE_NOTIFICATION_INVALID`） |
+| WPN-008 | `-wal`を含む状態が途中で読めない／`Id`の列が無い／`-wal`と`-journal`の両方がある | 順に0行と`W_WPN_DATABASE_UNREADABLE`、同じ、`-journal`を使わずに比べる |
 
 ## 14.107 出力先の検査のテスト方針
 
