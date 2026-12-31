@@ -5944,15 +5944,17 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 ### 対象と取り出し
 
 - 型は`outlook_dir`（型の名前の変更（ADR-0308）の後に実装する場合は`outlook_files`）
-- ディスクイメージからは、利用者ごとの`AppData/Local/Microsoft/Outlook/*.{ost,pst}`と`Documents/Outlook Files/*.pst`を取り出す。ほかの場所のPSTと単独の`.msg`は、`extract --path`で取り出すか登録する
+- ディスクイメージからは、利用者ごとの`AppData/Local/Microsoft/Outlook/*.{ost,pst}`と`Documents/Outlook Files/*.pst`を取り出す。取り出しは`preserve_paths`でボリュームからの相対パスを保つ（同じ利用者の2つのフォルダーに同じ名前のPSTがあっても衝突しない）。ほかの場所のPSTと単独の`.msg`は、`extract --path`に`--as-artifact-type outlook_dir`（改名後は`outlook_files`）を付けて取り出すか、登録する（型を付けないと`file_collection`になり、このRunnerに届かない）
 - Thunderbirdは対象外とする
 
 ### 行
 
+1つのアーティファクトは複数のストアを持つ。項目のIDはストアの中だけで一意なので、両方のCapabilityの全行に元のファイルの相対パス（`source_file`）と`item_id`を持ち、この組で対応させる。宛先は同じ組で項目の行へまとめる。
+
 | Capability | 1行 | 主な列 |
 | --- | --- | --- |
-| `outlook_items` | 項目1件の時刻1つ | `folder_path`・`item_type`・`message_class`・`subject`・`sender_name`・`sender_address`・`to`・`cc`・`bcc`・`internet_message_id`・`in_reply_to`・`size`・`attachment_count`・`body_preview`・`time_kind` |
-| `outlook_attachments` | 添付1件 | 項目のID・ファイル名・大きさ・SHA-256 |
+| `outlook_items` | 項目1件の時刻1つ | `source_file`・`item_id`・`folder_path`・`item_type`・`message_class`・`subject`・`sender_name`・`sender_address`・`to`・`cc`・`bcc`・`internet_message_id`・`in_reply_to`・`size`・`attachment_count`・`body_preview`・`time_kind` |
+| `outlook_attachments` | 添付1件 | `source_file`・`item_id`・添付の番号・ファイル名・大きさ・SHA-256 |
 
 - 項目は種類を選ばず全部を行にする（メール・会議の依頼・予定・連絡先・タスク・設定の項目）。絞り込みは問い合わせで行う
 - 時刻は`SubmitTime`（送信）・`DeliveryTime`（受信）・`CreationTime`（作成）を1行ずつにし、`time_kind`で区別する（パターンB）。時刻はUTCのまま持つ。時差の無い日付（タスクの期限など）は時刻の列にしない
@@ -5963,11 +5965,19 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 
 ### 添付の中身
 
-解析では取り出さない。調べる添付は、アドホックの派生ジョブでSHA-256を指定して`derived_files`に書き出し、既存の解析（YARA・Detect It Easy・capaなど）に渡す。添付はマルウェアのことがある。
+解析では取り出さない。調べる添付は、アドホックの派生ジョブでストア（`source_file`）とSHA-256を指定して`derived_files`に書き出し、既存の解析（YARA・Detect It Easy・capaなど）に渡す。添付はマルウェアのことがある。
+
+Juntei 1.5.1の`--extract-attachments`はSHA-256を指定できず、全添付を書き出す。ジョブは指定のストア1つだけを、ジョブ専用の一時ディレクトリへ書き出させ、SHA-256が指定と一致することを確かめたファイルだけを公開する。ほかの添付と、失敗したときの一時出力は消す。
+
+### 本文と添付の扱い
+
+HTMLの本文は描画も格納もせず、文字だけを扱う。文字の中に`<script>`のような文字列が残ることはあるので、値はデータとして扱い、表示する側がエスケープする。添付とリンクは開かない。
 
 ### 警告と限界
 
-- Junteiは読めないファイルがあっても終了コード0で終わる。画面の`Could not parse`と`Files`の表の`Problems`を警告にする
+- Junteiは一部のファイルが読めなくても終了コード0で終わる。画面の`Could not parse`と`Files`の表の`Problems`を警告にする
+- 読めるファイルが1件も無いと、終了コード1で出力が無い。ヘッダーだけのファイルは`Could not parse`、中身が認識できないファイルは`No Outlook files`になる。対象の拡張子（`.pst`・`.ost`・`.msg`・`.oft`）のファイルがあればタスクを失敗にし、無ければ起動せず0行にする
+- 中身が認識できないファイルは、ほかに読めるファイルがあると`Files`の表にも出ない。入力の対象の拡張子のファイルと`Files`の表を突き合わせ、無いものを警告にする
 - 削除済みアイテムのフォルダーの項目は行になる。どのフォルダーにも無い削除済みの項目と、未使用領域の内容は出ない
 - HTMLの本文などのバイナリの値は先頭4,096バイトで切れる
 - Webメールの送受信、相手が受け取ったか・読んだかは分からない。行が無いことは、送っていないことを示さない
