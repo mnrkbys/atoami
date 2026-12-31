@@ -275,6 +275,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `defender_log_entries`   | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。時差が`UTC`でない行は時系列クエリから外れる（10.13節） |
 | `powershell_history`     | —                                  | —                  | 実行の時刻が無い（10.13節） |
 | `rdp_cache_tiles`        | —                                  | —                  | タイルは時刻を持たない（10.17節） |
+| `rdp_cache_text`         | —                                  | —                  | OCRの行は時刻を持たない（10.19節） |
 | `search_index_items` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。`time_kind`は時刻の列名（10.16節） |
 | `activity_timeline` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側。予定の時刻を含む（10.16節） |
 | `cryptnet_url_cache` | `timestamp` / `timestamp_unix_ms` | — | 子テーブル側 |
@@ -697,6 +698,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `defender_log_entries`   | `timestamp` `time` `time_zone` `entry_type` `threat_name` `process` `path` `source_file` `line` |
 | `powershell_history`     | `command` `user` `source_file` `line_number` `entry_start_line` |
 | `rdp_cache_tiles`        | `source_file` `tile_index` `sheet` `sheet_cell` `single_color` |
+| `rdp_cache_text`         | `text` `confidence_mean` `source_file` `sheet_index` `order` `left` `top` |
 | `search_index_items` | `timestamp` `time_kind` `item_path` `name` `item_type` `size` `file_owner` `title` `target_url` `source_file` |
 | `activity_timeline` | `timestamp` `time_kind` `record_type` `status` `activity_type_name` `app_display_name` `display_text` `content_uri` `activity_id` `source_file` |
 | `cryptnet_url_cache` | `timestamp` `time_kind` `url` `content_size` `sha256` `content_kind` `profile` `source_file` |
@@ -771,6 +773,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `defender_log_entries`   | `entry_type` `log` `threat_name` `process` `path` `source_file` |
 | `powershell_history`     | `user` `shell_host` `source_file` `command` |
 | `rdp_cache_tiles`        | `user` `source_file` `sheet` `single_color` |
+| `rdp_cache_text`         | `source_file` `order` `language` |
 | `search_index_items` | `item_type` `kind` `store` `file_owner` `comp_name` `source_file` |
 | `activity_timeline` | `record_type` `status` `activity_id` `parent_activity_id` `activity_type_name` `app` `platform_device_id` `source_file` |
 | `cryptnet_url_cache` | `host` `profile` `object_type` `content_kind` `sha256` `source_file` |
@@ -835,6 +838,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `defender_log_entries`   | `...juntei.juntei.DefenderLogsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | `powershell_history`     | `...juntei.juntei.PowerShellHistoryRunner`              | `full`               | 絞り込みなし                                         |
 | `rdp_cache_tiles`        | `...juntei.rdp_cache.RdpCacheTilesRunner`               | `full`               | 絞り込みなし                                         |
+| `rdp_cache_text`         | `...juntei.rdp_ocr.RdpCacheTextRunner`                  | `full`               | 絞り込みなし                                         |
 | `search_index_items` | `...juntei.juntei.SearchIndexRunner` | `full` | 絞り込みなし |
 | `activity_timeline` | `...juntei.juntei.ActivityTimelineRunner` | `full` | 絞り込みなし |
 | `cryptnet_url_cache` | `...juntei.juntei.CryptnetUrlCacheRunner` | `full` | 絞り込みなし |

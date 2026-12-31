@@ -175,6 +175,7 @@ capability_tags:
   cryptnet_url_cache: [network]
   web_access_logs: [network]
   rdp_cache_tiles: [user_activity]
+  rdp_cache_text: [user_activity]
   bits_jobs: [persistence, file_access]
   office_vba_modules: [persistence, execution]
   windows_notifications: [user_activity, detection]

@@ -54,8 +54,8 @@ def read_bmp(path: Path) -> tuple[int, list[bytes]]:
     return width, rows
 
 
-def write_sheets(tiles: Sequence[tuple[int, Path]], targets: dict[str, Path]) -> None:
-    """Write one sheet in each order. ``tiles`` are ``(cell, BMP)``; a cell without a tile stays transparent."""
+def compose(tiles: Sequence[tuple[int, Path]]) -> dict[str, bytearray]:
+    """The RGBA canvas of one sheet in each order. ``tiles`` are ``(cell, BMP)``; a cell without a tile stays transparent."""
     canvases = {order: bytearray(SIDE * SIDE * 4) for order in ORDERS}
     for cell, path in tiles:
         width, rows = read_bmp(path)
@@ -65,11 +65,16 @@ def write_sheets(tiles: Sequence[tuple[int, Path]], targets: dict[str, Path]) ->
             for number, row in enumerate(rows):
                 start = ((line * TILE + number) * SIDE + left) * 4
                 canvas[start : start + width * 4] = row
-    for order, canvas in canvases.items():
-        targets[order].write_bytes(_png(canvas))
+    return canvases
 
 
-def _png(canvas: bytearray) -> bytes:
+def write_sheets(tiles: Sequence[tuple[int, Path]], targets: dict[str, Path]) -> None:
+    """Write one sheet in each order."""
+    for order, canvas in compose(tiles).items():
+        targets[order].write_bytes(png(canvas))
+
+
+def png(canvas: bytearray) -> bytes:
     stride = SIDE * 4
     # Filter 0 (none) on every line.
     raw = b"".join(b"\x00" + bytes(canvas[start : start + stride]) for start in range(0, len(canvas), stride))

@@ -15,6 +15,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 - RDP bitmap caches: `rdp_cache_tiles` reads each user's `Cache????.bin` and `bcache*.bmc` with Juntei, one row
   per screen tile from the new artifact type `rdp_cache_dir`, and keeps the tiles as PNG sheets in both
   horizontal orders. The new MCP tool `read_rdp_cache_sheet` returns a sheet as an image.
+- Optional OCR of those sheets: `rdp_cache_text` holds the lines your own Tesseract reads (English and Japanese
+  data when installed), with confidence and position, as inferred leads. It runs when Tesseract is found
+  (`tools.tesseract` and `tools.tessdata` in `config/tools.yaml`, or `PATH`), adds about two minutes for a
+  large cache, and only warns when it is not installed.
 - `windows_notifications` reads each user's `wpndatabase.db` (toast, tile and badge notifications still stored), one row
   per notification with the application, the times, the XML and its `text` strings, from the new artifact type
   `windows_notification_dir`
