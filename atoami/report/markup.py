@@ -29,6 +29,10 @@ _HEADING_SHIFT = 2
 _PLAIN = frozenset({"paragraph", "bullet_list", "list_item", "table", "thead", "tbody", "tr", "th", "td", "em", "strong"})
 
 
+def _visible(found: re.Match[str]) -> str:
+    return found[0] if found[0] == "\t" else f"\\u{ord(found[0]):04X}"
+
+
 def text(value: str) -> str:
     """``value`` as HTML text or as the value of a quoted attribute, with hidden characters written as ``\\uXXXX``."""
     return html.escape(_HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04X}", value), quote=True)
@@ -40,7 +44,8 @@ def code_block(value: str) -> str:
 
 def markdown(source: str) -> str:
     """The HTML of one section's text."""
-    return _render(_PARSER.parse(source.replace("\r\n", "\n")))
+    # Written visibly before parsing: the parser would turn a NUL into U+FFFD and a lone CR into a line break. A tab stays for it to read.
+    return _render(_PARSER.parse(_HIDDEN.sub(_visible, source.replace("\r\n", "\n"))))
 
 
 def _render(tokens: list[Token]) -> str:

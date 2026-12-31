@@ -17,6 +17,7 @@ import pytest
 
 from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
+from atoami.mcp import row_value
 from atoami.report import collect, page
 from atoami.report.markup import markdown
 from tests.mcp_harness import host_entry, make_context, ok, write_case, write_store
@@ -33,7 +34,7 @@ TIME = {"timestamp": "2024-01-15T09:00:00.000000Z", "timestamp_unix_ms": 1705309
 HOSTILE = "<script>alert(1)</script><img src=x onerror=alert(2)> [x](javascript:alert(3)) \"'><iframe>"
 ALLOWED = {"html", "head", "meta", "title", "style", "body", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td"}
 ALLOWED |= {"code", "pre", "section", "div", "ul", "ol", "li", "a", "span", "em", "strong", "br", "hr"}
-ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start"}
+ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start", "lang"}
 
 
 class _Page(HTMLParser):
@@ -129,11 +130,11 @@ def test_hidden_characters_are_written_visibly(tmp_path: Path) -> None:
     context, _ = _case(tmp_path, [_event(1, rule_title="a\u202egpj.exe\x00\x1b\r\u2066\tb\nsecond")])
     investigation = Investigation(context)
     investigation.start(_row_observation(context, "o1", 1))
-    _publish(investigation, _section("s1", "x\u202ey", observation_ids=["o1"]))
+    _publish(investigation, _section("s1", "x\u202ey nul\x00z cr\rz\r\nnext", observation_ids=["o1"]))
     document = _exported(context, tmp_path)
 
     assert "a\\u202Egpj.exe\\u0000\\u001B\\u000D\\u2066\\u0009b\nsecond" in document
-    assert "x\\u202Ey" in document
+    assert "x\\u202Ey nul\\u0000z cr\\u000Dz\nnext" in document
     assert not re.search("[\x00-\x09\x0b-\x1f\u202e\u2066]", document)
 
 
@@ -311,16 +312,18 @@ def test_only_the_row_the_reference_names_is_written(tmp_path: Path, monkeypatch
     body = {"locator": {**locator, "ref": re.sub(r"/\d+/-/", "/99/-/", second["_ref"])}}
     assert collect.cited_row(context.cases_dir, CASE, body).reason == "the store holds no such row"
 
-    original = collect.read_row
+    original = row_value.read_store
 
-    def changing(*args: Any) -> dict[str, Any]:  # noqa: ANN401 -- passes read_row's own arguments through
+    def changing(*args: Any, **kwargs: Any) -> list[Any]:  # noqa: ANN401 -- passes read_store's own arguments through
+        rows = original(*args, **kwargs)  # the row is in hand when the store changes: only the check after the read can refuse it
         write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1, rule_title="later")], source=EVTX, version=2)
-        return original(*args)
+        return rows
 
-    monkeypatch.setattr(collect, "read_row", changing)
+    monkeypatch.setattr(row_value, "read_store", changing)
     changed = _exported(context, tmp_path, name="changed.html")
     assert "analyzed again since the row was cited" in changed
     assert "later" not in changed
+    assert second["rule_title"] not in changed
 
 
 def test_the_markdown_subset() -> None:
@@ -330,3 +333,13 @@ def test_the_markdown_subset() -> None:
         '<ol start="3"><li>d</li></ol><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table>'
         "<hr><pre><code>code\n</code></pre><p>C:\\Users\\a &amp;lt; [l](u)</p>"
     )
+
+
+@pytest.mark.parametrize(("text", "tag"), [("調査の結果です", '<html lang="ja">'), ("レポート", '<html lang="ja">'), ("调查结果 report", "<html>")])
+def test_only_a_report_with_kana_is_marked_japanese(tmp_path: Path, text: str, tag: str) -> None:
+    """RPH-011."""
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", text, observation_ids=["o1"]))
+    assert f"<!DOCTYPE html>\n{tag}\n" in _exported(context, tmp_path)

@@ -35,4 +35,5 @@ does not depend on it.
 
 Only saved reports can be exported. A file with records can hold secrets that appear in command lines or settings; it says
 so, and `--without-records` leaves them out. A citation of a whole call or a search hit shows where to look, not the
-original content.
+original content. The file is created with mode `0600` on POSIX; on Windows it inherits the permissions of the output folder,
+so others who can read that folder can read it.

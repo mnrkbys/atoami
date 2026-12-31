@@ -266,7 +266,11 @@ def _add_export_report_parser(subparsers: argparse._SubParsersAction) -> None:
     _add_case_target(export_p)
     export_p.add_argument("--investigation-id", required=True, help="Investigation whose report is written")
     export_p.add_argument("--report", type=int, default=None, help="Report number; the latest saved report if omitted")
-    export_p.add_argument("--output", required=True, help="HTML file to create; an existing file is not overwritten")
+    export_p.add_argument(
+        "--output",
+        required=True,
+        help="HTML file to create; an existing file is not overwritten. On Windows it inherits the folder's permissions, so others who can read the folder can read it",
+    )
     export_p.add_argument("--without-records", action="store_true", help="Leave the stored rows of the cited observations out")
 
 

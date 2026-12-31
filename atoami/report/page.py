@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from atoami.report.markup import markdown, text
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 MAX_VALUE_CHARS = 4000
 #: Once the rows of the appendix would pass this, the later citations are written without their row.
 MAX_ROW_BYTES = 20 * 1024 * 1024
+
+#: Hiragana and katakana: only Japanese is written with them, so their presence says the report is Japanese.
+_KANA = re.compile("[\u3041-\u3096\u30a1-\u30fa]")
 
 _STYLE = """
 body { font-family: system-ui, sans-serif; line-height: 1.6; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; }
@@ -119,8 +123,10 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
         ("Exported (UTC)", text(exported_at)),
         ("AtoAmi", text(version)),
     ]
+    written = [report.title, *(part for section in report.sections for part in (section.heading, section.text))]
+    language = ' lang="ja"' if any(_KANA.search(part) for part in written) else ""
     parts = [
-        '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n',
+        f'<!DOCTYPE html>\n<html{language}>\n<head>\n<meta charset="utf-8">\n',
         f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'sha256-{style_hash}'\">\n",
         f"<title>{text(report.title)}</title>\n<style>{_STYLE}</style>\n</head>\n<body>\n",
         f'<p class="notice">{text(notice)}</p>\n<h1>{text(report.title)}</h1>\n{_pairs(header)}\n',
