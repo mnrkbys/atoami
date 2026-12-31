@@ -1502,7 +1502,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `id` / `version` / `ids` | | 任意 | `findings`・`observations`・`candidates`・`coverage`・`questions`で1件（`version`を併せて指定すると1つの版）。`ids`は複数（100件まで）を1回で取る（所見・候補が引く観測のIDなど）。1件の全項目を読む |
 | `field` / `char_offset` | | 任意 | 長い項目の続きを読む。`field`は本文の項目名（`statement`・`fact`・`arguments`・`searches`など。JSONの項目はJSON文字列として）、`report`の節の`text`、質問の`question`・`answer`。1件は`id`と`version`で指す。`max_chars`の文字数ずつ |
 | `host_id` / `confidence` / `state` / `entity_kind` / `include_withdrawn` | | 任意 | 一覧の絞り込み。撤回済みは既定で含めない |
-| `sections` | array | 任意 | `check`で、保存前の報告の案（`section_id`・`finding_refs`（`id`・`version`・`role`）・`candidate_refs`・`observation_ids`と、任意で`text`）を渡して検査する。保存する`publish_report`と同じ規則で形と語彙を検証し（節の形・役割が無い・未知の役割は`E_RECORD_INVALID`）、存在しない所見・候補・観測・版は`unknown`に入れる。**未保存の初稿でも`as_of`の時点で検査できる**。`text`を渡したときだけ`undeclared_change`も判定し、渡さなければ`not_checked`にその旨を示す |
+| `sections` | array | 任意 | `check`で、保存前の報告の案（`section_id`・`finding_refs`（`id`・`version`・`role`）・`candidate_refs`・`observation_ids`と、任意で`text`）を渡して検査する。保存する`publish_report`と同じ規則で形と語彙を検証し（節の形・役割が無い・未知の役割は`E_RECORD_INVALID`）、存在しない所見・候補・観測・版は`unknown`に入れる。**未保存の初稿でも`as_of`の時点で検査できる**。`text`を渡したときだけ`undeclared_change`と`unresolved_marker`も判定し、渡さなければ`not_checked`にその旨を示す |
 | `category` | string | 任意 | `check`で、1つの診断の一覧だけをページ送りで読む |
 | `limit` / `cursor` | | 任意 | 一覧の送り。既定20・上限100。`investigations`は、最初のページが決めた時点（ファイル全体の更新の高水位）に固定した一覧を最後まで返す（途中で調査が加わっても同じ一覧）。カーソルのケース世代の確認は、記録の有無や調査の有無の判定より先に行う。**カーソルは、ケースの世代・`investigation_id`・`view`・絞り込みの引数・実際に使った`as_of`と`from_report`を束縛する**。途中で追記があっても同じ状態の続きを返す。別のケース世代（ケースを削除して作り直した場合を含む）・別の調査・別の`view`・別の引数のカーソルは`E_QUERY_CURSOR_INVALID`（`details.reason`は`case_generation`・`arguments_differ`・`other_tool`・`undecodable`） |
 | `max_chars` | integer | 任意 | 一覧の各項目の長い項目を返す文字数（既定500。`report`と、`id`・`ids`で指す取得は既定4,000。上限20,000）。切ったときは項目の`truncated`に項目名と全体の文字数を示し、`field`・`char_offset`で続きを読む。**`changes`の変更前後の本文は版で指す**（各項目が`before`・`after`の`entity_kind`・`id`・`version`を持ち、切れた項目は同じ`id`・`version`・`field`で該当する実体の`view`から続きを読む） |
@@ -1533,6 +1533,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `coverage_open` | 報告の時点で`pending`の範囲（ホスト × 観点） |
 | `evidence_missing` | `confidence: observed`で、生きている観測を1件も引いていない所見（観測が無い、または観測がすべて撤回された） |
 | `undeclared_change`（**注意の区分**。判断の変更とは断定しない） | 前の報告と本文が違う節のうち、**前の報告の更新番号より後で、この報告の更新番号まで（保存前の案は`as_of`まで）の間に、その節を`sections`に挙げる`change`が1件も無いもの**（`change`が0件でも、別の節だけを挙げる`change`だけでも該当する）（節の追加・削除を含む）。訂正と影響する節を更新2で記録し、更新3で節を`staging`に送り、更新4で公開する分割した作業でも、訂正が節を挙げていれば警告しない。本文を読まずに、**宣言のない本文・構成の差**を示す。**既知の偽陽性**: 意味を変えずに節IDだけを改名する（旧節の削除と新節の追加の2件）、1つの節を本文が連結して同じになる2つに分ける・2つの節を1つに統合する（各2件）。見出しだけの変更で本文が同じなら出ない。節IDはできる限り維持し、警告を消すために無関係な`change`を作らない（スキルの規則）。**この検査が捕えない限界**: 正しい所見IDを無関係な節に付け替えても、新しい診断は出ない。本文と参照の突合は、本文を読み比べる手順だけが捕える |
+| `unresolved_marker`（**注意の区分**） | 節の本文の観測番号`[obs:<観測ID>]`（`export-report`がリンクにする位置にあるもの。`docs/design/11-entrypoints.md`「`export-report`仕様」）が、記録に無い（`reason: not_recorded`）か、その節の引用に含まれない（`not_cited`）。各件は`section_id`・`observation_id`・`reason`を持つ。番号と行の内容が対応するかは判定しないので、書き手が観測の`locator`・`fact`と突き合わせる。`text`の無い案では判定せず、`not_checked`に示す |
 | `later_changes` | 報告の更新番号より後で`as_of`以下の、引いた所見の変更・撤回（`keep_finding`の`unchanged`は変更に含めない）。`as_of`を省くと現在まで |
 
 - 読み出しは追記しない。補助ファイル（`-shm`・`-wal`）を作りうるため`readOnlyHint: false`とする（アノテーション方針）。参照ログには記録しない
