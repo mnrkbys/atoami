@@ -485,6 +485,7 @@ def test_a_withdrawn_observation_says_so_where_it_is_only_named(tmp_path: Path) 
 
     assert document.count(">o1</a> (withdrawn, version 2): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
     assert stored in document.split("<summary>Source of o1</summary>")[1]
+    assert "This observation was withdrawn (version 2)." in document.split("<details><summary>Source of o1")[0]
 
 
 def test_a_first_version_is_not_numbered_and_the_text_links_back(tmp_path: Path) -> None:
@@ -516,3 +517,14 @@ def test_a_report_that_cites_nothing_has_no_sources_part(tmp_path: Path, capsys:
     assert "cites no recorded finding or observation" in body
     assert "the report text alone" in body
     assert "the report text alone" in capsys.readouterr().err
+
+
+def test_an_observation_written_under_a_finding_links_to_the_section_that_cites_it_directly(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), finding("F1", observation_ids=["o1"]))
+    _publish(investigation, _section("s1", finding_refs=[{"id": "F1", "version": 1, "role": "assert"}]), _section("s2", observation_ids=["o1"]))
+    document = _exported(context, tmp_path)
+
+    assert document.count('<div class="observation"') == 1
+    assert 'o1 · Cited in <a href="#section-2">' in document.split('<div class="observation"')[1]

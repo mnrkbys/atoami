@@ -324,13 +324,7 @@ class _Page:
                 dict.fromkeys(direct),
                 key=lambda item: (self.report.observations[item].body["utc"] is None, self.report.observations[item].body["utc"] or "", item),
             )
-            parts.append(
-                '<h3 id="sources-direct">Observations cited directly</h3>'
-                + "".join(
-                    self.observation(item, [n for n, section in enumerate(self.report.sections) if item in section.observation_ids])
-                    for item in ordered
-                )
-            )
+            parts.append('<h3 id="sources-direct">Observations cited directly</h3>' + "".join(self.observation(item) for item in ordered))
         legend = "".join(f'<li><span class="basis basis-{name}">Basis: {name}</span> {meaning}</li>' for name, meaning in _BASIS.items())
         head = f'<h2 id="sources">Findings and evidence</h2><p>{_BASIS_NOTE}</p><ul>{legend}</ul>'
         return head + "".join(parts), headings
