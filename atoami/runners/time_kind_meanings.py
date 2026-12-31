@@ -103,7 +103,7 @@ TIME_KIND_MEANINGS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
             "end_time": "TeamViewerの接続の一覧が記録した接続の終了",
         },
         "jumplist_access": {
-            "target_created":"ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値）",
+            "target_created": "ジャンプリストの項目のターゲットのファイルの作成時刻（項目のLNKに記録された値）",
             "target_modified": "ジャンプリストの項目のターゲットのファイルの更新時刻（項目のLNKに記録された値）",
             "target_accessed": "ジャンプリストの項目のターゲットのファイルのアクセス時刻（項目のLNKに記録された値）",
             "tracker_created_on": "TrackerDataBaseBlockが記録する項目のショートカットの生成時刻",

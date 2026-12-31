@@ -415,6 +415,7 @@ class Capability(StrEnum):
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ
     WEB_ACCESS_LOGS = "web_access_logs"  # IIS・HTTPERRの要求
     RDP_CACHE_TILES = "rdp_cache_tiles"  # RDPのビットマップキャッシュのタイル
+    RDP_CACHE_TEXT = "rdp_cache_text"  # そのタイルからOCRで読んだ行
     REMOTE_ACCESS_LOGS = "remote_access_logs"  # リモート操作ツールの接続・転送・コマンドの記録（10.22節）
     # Disk / Filesystem
     FILE_TIMELINE = "file_timeline"

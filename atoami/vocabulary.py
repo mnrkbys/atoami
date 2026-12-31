@@ -226,6 +226,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),
         ("WEB_ACCESS_LOGS", "web_access_logs"),
         ("RDP_CACHE_TILES", "rdp_cache_tiles"),
+        ("RDP_CACHE_TEXT", "rdp_cache_text"),
         ("REMOTE_ACCESS_LOGS", "remote_access_logs"),
         ("FILE_TIMELINE", "file_timeline"),
         ("MFT_ENTRIES", "mft_entries"),

@@ -5680,7 +5680,7 @@ IIS（W3C形式）とHTTPERRの1要求を1行にする。Apache・プロキシ�
 
 ### 並べ直し
 
-画面の形への並べ直しは推定であり、このCapabilityでは行わない。OCRは別に扱う（ADR-0301）。
+画面の形への並べ直しは推定であり、このCapabilityでは行わない。文字の読み取りは10.19で扱う。
 
 ## 10.18 OfficeのVBAマクロ（`office_vba_modules`）
 
@@ -5744,6 +5744,70 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 ### 依存
 
 `oletools>=0.60.2,<0.61`を通常の依存にする。新しく入るのは`oletools`・`olefile`・`pyparsing`・`msoffcrypto-tool`・`easygui`・`colorclass`・`pcodedmp`の7つである。`pcodedmp`はGPLv3で、AtoAmiのAGPLv3と一緒に使える。どれもリポジトリに同梱しないので、`THIRD_PARTY_NOTICES.md`は変えない。
+
+## 10.19 RDPのビットマップキャッシュの文字（`rdp_cache_text`）
+
+10.17のシートをTesseractで読み、行の文字列にする（ADR-0303）。対象の型は`rdp_cache_dir`である。結果は**検索の手がかり**で、推定である。値の根拠はシートの画像であり、`read_rdp_cache_sheet`で確かめる。
+
+### Tesseractの導入と場所
+
+Tesseractは任意の機能で、利用者がエンジンと言語データを入れる（Linuxはディストリビューションのパッケージ、WindowsはUB Mannheimのインストーラなど）。`setup-tools`は取得しない。
+
+- 実行ファイルは`config/tools.yaml`の`tools.tesseract`、言語データのディレクトリは`tools.tessdata`で指定する（5章）。どちらも省略できる
+- `tools.tesseract`が無ければ`PATH`の絶対パスの項目だけから`tesseract`を探し、カレントディレクトリは使わない。`tools.tessdata`が無ければTesseractの既定の場所を使う
+- 対象の`rdp_cache_dir`があれば、Tesseractの有無にかかわらず実行対象になる。止めるには`config/config.yaml`でこのRunnerを`enabled: false`にする
+- `run`の開始前の必須条件（5章「run時のtools必須条件」）には含めない。Tesseractが見つからなければ、行を書かずに成功とし、`W_OCR_TOOL_NOT_FOUND`でOCRを行わなかったことを示す。`tools.tesseract`が指すファイルが無いときも同じで（`PATH`は探さない）、警告に指定したパスを含める
+- 見つかったTesseractの実行や出力の読み取りの失敗、時間切れはこのCapabilityの失敗とする。`rdp_cache_tiles`の結果は影響を受けない
+- 完了した結果は通常の`run`では作り直さない（7章「差分実行」）。Tesseractや言語データを後から入れた、外した、更新した場合に反映するには、`reanalyze --capability rdp_cache_text`を実行する。行が無いまま完了した場合も同じである
+
+### 入力と読み方
+
+- Runnerは`rdp_cache_tiles`の出力を読まず、自分でJunteiを実行して10.17と同じシートを一時領域に作り、終わったら消す。Capability間の実行順の依存を持たない
+- 各シートを`rtl`と`ltr`の両方で読む。まとめて描かれた画面は`rtl`、入力した文字のように少しずつ描かれた部分は`ltr`で続いて読める（10.17「向き」）
+- 前処理は、透明を白にしたグレースケールをbicubicで2倍にするだけである。標準ライブラリで行い、PGMでTesseractへ渡す
+- `--psm 11`、二値化はTesseractの既定とする
+- 言語は`eng`と`jpn`で、言語データがあるものだけを使う。無い言語は`W_OCR_LANGUAGE_MISSING`を出して続ける。どれも無ければ行を書かず、同じ警告でOCRを行わなかったことを示す
+- 1枚ずつ順に実行し、Tesseractのスレッドは1とする。1枚の時間の上限は60秒とする（実測は約1.5秒）。メモリの上限は置かない（拡大は約74 MB、Tesseractは大きい画像の試用で約400 MB）
+
+### 行
+
+OCRが1行と認識した文字列を1行とする（パターンA）。
+
+| カラム | 内容 |
+| --- | --- |
+| `text` | 行の語を空白1つでつないだもの |
+| `text_compact` | `text`から空白をすべて除いたもの。日本語は1文字ずつの語に分かれるため、日本語の検索はこちらを使う |
+| `confidence_mean`・`confidence_min` | 語の信頼度（0〜100）の平均と最小 |
+| `source_file` | キャッシュファイル |
+| `sheet_index`・`order`・`sheet_sha256` | 読んだシート。`sheet_index`は`tile_index // 256`、`order`は`rtl`か`ltr`、`sheet_sha256`は`rdp_cache_tiles`の行の同じ向きのハッシュと一致する |
+| `left`・`top`・`width`・`height` | 行を囲む範囲。シート（1024×1024）のピクセル |
+| `engine_version`・`language` | 読んだエンジンの版と指定した言語（`eng+jpn`など） |
+| `line_index` | シートと向きの中の行の順番 |
+| `timestamp`・`timestamp_unix_ms`・`action` | 常にnull |
+
+`details`には`inferred: true`と、語ごとの文字列・信頼度・範囲、使った言語データのSHA-256（`language_data_sha256`、言語ごと）を持つ。一覧にディレクトリを示さない版（4系）で`tools.tessdata`も無いときは、SHA-256は空になる。信頼度が低い語も捨てない。しきい値はRunnerに持たせず、利用者が`confidence_mean`・`confidence_min`で絞る。
+
+`left`・`top`からタイルは、行が`top // 64`、列が`left // 64`のセルである。`sheet_cell`は`ltr`では`行×16＋列`、`rtl`では`行×16＋15−列`である。
+
+実行し直すと、その実行の結果で行を置き換える。OCRを行わなかった実行は行を残さない。
+
+### シートを開く
+
+OCRの行はシート名を持たない。画像は、同じホストとアーティファクトの`rdp_cache_tiles`の行から次の手順で引く。
+
+1. `source_file`が同じで、`tile_index`が`sheet_index×256`以上`sheet_index×256＋255`以下、`sheet`がnullでない行を引く
+2. その行の`sheet_<order>_sha256`がOCRの行の`sheet_sha256`と一致することを確かめ、その行の`sheet`と`order`を`read_rdp_cache_sheet`へ渡す
+
+シート単位の照合なので、行が複数のセルにまたがっていても、左上のセルに画像が無くてもよい。該当する行が無いかハッシュが違う場合（`rdp_cache_tiles`が未実行か失敗、または別の版で実行し直した）は、そのシートを示さず、両方のCapabilityを`reanalyze`で揃える。
+
+検索は`query_records`で行う。IOCの一括検索の対象にはしない。RDPキャッシュ以外の画像は読まない。
+
+### 限界
+
+- 信頼度が低い語の多くは画面に無い文字列である。信頼度が高くても誤読はある（`.`の脱落や`,`への置き換わりなど）。一致が無いことは、画面に無かったことを示さない
+- 日本語の認識は弱い。自作の画面（3書体、12・16px）で描いた行を空白を除いて完全に読めたのは、行の位置で数えて60行中9行だった。日本語の実物の画面では確かめていない
+- 英語も背景の色によって行を読み落とす。実物での確認はDC-01の1台だけである（正解26個中、`rtl`のシートで23個）
+- 時間はDC-01（1向きシート21枚）の両方向で約2分である（ほぼ空いた状態の通しの1回の測定で128秒。混んだ状態では220〜276秒）。最大メモリはRunnerが約71 MB、起動したツールが約97 MBだった
 
 ## 10.20 Windowsの通知（`windows_notifications`）
 

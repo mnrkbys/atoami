@@ -197,6 +197,7 @@ ShimCache, UserAssist and similar keys are read through `registry_entries`. `vol
 | --- | --- | --- | --- | --- | --- |
 | `defender_log_entries` | Microsoft Defender MPLog and MPDetection: the kinds of entry Juntei knows, not every line | `defender_log_dir` | Juntei | Windows |  |
 | `rdp_cache_tiles` | RDP bitmap caches: one row per cached screen tile, with PNG sheets of the tiles; a tile has no time | `rdp_cache_dir` | Juntei | Windows |  |
+| `rdp_cache_text` | RDP bitmap caches: lines read from the tile sheets by OCR, when Tesseract is installed; inferred, not evidence | `rdp_cache_dir` | Juntei, and your own Tesseract | Windows |  |
 | `remote_access_logs` | Remote access tools' own logs: connections, addresses, file transfers and commands | `remote_access_dir` | Juntei | Windows |  |
 | `lnk_access` | Shortcut (.lnk) files: target, times, volume and machine identifiers | `lnk_dir` | LECmd (EZ Tools) | Windows |  |
 | `onedrive_items` | OneDrive sync database: files and folders it lists | `onedrive_dir` | In-house | Windows |  |
@@ -278,6 +279,7 @@ parser of this repository; the others drive an external tool.
 | CryptnetUrlCache | CryptoAPI URL cache: `CryptnetUrlCache` `MetaData` and `Content` | Juntei | `cryptnet_url_cache` |
 | IIS logs | IIS (W3C) and HTTPERR logs, also gzip-compressed rotations | Juntei | `web_access_logs` |
 | RDP bitmap cache | `Cache????.bin` and `bcache*.bmc` of the RDP client: screen tiles as rows and PNG sheets | Juntei | `rdp_cache_tiles` |
+| RDP bitmap cache text | The same caches: lines Tesseract reads on the sheets, as inferred leads | Juntei, and your own Tesseract | `rdp_cache_text` |
 | Remote access tools | Logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera, and ScreenConnect's `user.config` | Juntei | `remote_access_logs` |
 | ShellBags | ShellBags of NTUSER.DAT and UsrClass.dat, decoded into shell items | In-house | `shellbag_access` |
 | Prefetch | Prefetch files, including the compressed files of Windows 10 and 11 | In-house | `prefetch_execution` |

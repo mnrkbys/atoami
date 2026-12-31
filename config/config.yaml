@@ -759,6 +759,14 @@ capabilities:
         os: [windows]
         enabled: true
 
+  # OCR of the sheets with your own Tesseract; without it the run only warns. Set enabled: false to stop it (design 10.19).
+  rdp_cache_text:
+    artifact_types: [rdp_cache_dir]
+    runners:
+      - class: atoami.runners.juntei.rdp_ocr.RdpCacheTextRunner
+        os: [windows]
+        enabled: true
+
   cryptnet_url_cache:
     artifact_types: [cryptnet_url_cache_dir]
     runners:
