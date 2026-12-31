@@ -33,7 +33,7 @@
 - `mft_entries`の`has_ads`は、解析した`$MFT`の時点の状態である。後で消えた代替データストリーム（`Zone.Identifier`等）の手掛かりが、`usn_journal`の`StreamChange`・`NamedData*`に残ることがある。これらはそのファイルの名前付きストリームに変化があったことを示すだけで、どのストリームか、削除かは分からない。ジャーナルの古い記録は消える
 - 抽出しなかったもの、取り出せなかったものは、調べられなかった範囲として報告に書く
 - BITSのジョブは`bits_jobs`で読む。`record_origin`が`recovered`の行はファイルの残った領域やログから読んだ過去の版で、今の状態ではない。起動するプログラムは`notify_program`・`notify_arguments`にある
-- Officeの起動時のファイル（`STARTUP`・`XLSTART`・`AddIns`・`Normal.dotm`・`VbaProject.OTM`）のVBAソースは、`office_macro_dir`の`office_vba_modules`で1モジュール1行ずつ読む。マクロがあるだけでは不審とは言えない。ソースを読んで動作を確かめる
+- Officeの起動時のファイル（`STARTUP`・`XLSTART`・`AddIns`・`Normal.dotm`・`VbaProject.OTM`）のVBAソースは、`office_macro_dir`の`office_vba_modules`で1モジュール1行ずつ読む。マクロがあるだけでは不審とは言えない。ソースを読んで動作を確かめる。同じ型には、Outlookがメールの編集に使うテンプレート`NormalEmail.dotm`も入る。中のマクロが自動で動くかは確認できていないので、行があることだけで自動実行や永続化とは書かない
 - 利用者に出た通知（セキュリティ製品の警告等）は、`windows_notification_dir`の`windows_notifications`で読む。残っている通知だけなので、無いことは通知が出なかったことを示さない
 - Windows 11 22H2以降では、`pca_dir`の`pca_entries`にプログラムの最後の起動（`LastLaunch`）と異常終了等の記録がある。PCAはすべての起動を記録しないので、行が無いことは実行されていないことを示さない。`DriverBlocked`は読み込みが止められた記録である
   - `get_case_status`で失敗と警告を確かめる。警告が無くても0行はマクロが無いことを示さない。OOXMLではp-codeだけのマクロを検出できず、Excel 4.0マクロ（XLM）は解析の対象外である
