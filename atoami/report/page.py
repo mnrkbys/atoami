@@ -239,8 +239,7 @@ class _Page:
         links = ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in sections)
         return f"Cited in {links}"
 
-    def observation(self, observation_id: str, sections: list[int] | None = None) -> str:
-        """``sections`` names the ones that cite it directly, for an observation no finding holds."""
+    def observation(self, observation_id: str) -> str:
         if observation_id in self.written:
             return f'<div class="reference">{self.line(observation_id)}</div>'
         self.written.add(observation_id)
@@ -257,8 +256,9 @@ class _Page:
         row = None if self.row_of is None else self.row_of(observation)
         written = "" if row is None else self.rows.add(row)
         when = f"{text(_time(body['utc']))} (UTC)" if body["utc"] is not None else "No time"
-        withdrawn = '<p class="muted">This observation was withdrawn.</p>' if observation.withdrawn else ""
-        back = "" if sections is None else f'<p class="muted">{text(observation_id)} · {self.cited(sections)}</p>'
+        withdrawn = f'<p class="muted">This observation was withdrawn (version {observation.version}).</p>' if observation.withdrawn else ""
+        sections = [index for index, section in enumerate(self.report.sections) if observation_id in section.observation_ids]
+        back = "" if not sections else f'<p class="muted">{text(observation_id)} · {self.cited(sections)}</p>'
         revised = (
             ""
             if observation.withdrawn or observation.version == 1
