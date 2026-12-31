@@ -32,11 +32,11 @@ from atoami.core.case import (
     find_artifact,
     find_host,
     load_case_manifest,
-    require_links_followable,
     save_case_manifest,
 )
 from atoami.core.integrity import TreeEntry, delete_integrity_table, record_integrity_table, scan_tree, tree_sha256
 from atoami.core.manifest_lock import manifest_lock
+from atoami.core.output_links import require_no_links
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
@@ -114,7 +114,9 @@ def promote_dump(  # noqa: PLR0913 -- the job's identity, what it read, and what
     case_manifest_path = case_dir / "case.yaml"
     own_orphans = dumped_dir(case_dir, host_id, input_id) / f"{ORPHAN_PREFIX}{operation_id}"
     # Before anything is moved or deleted: a link in the way would send the renames and the clean-up outside the case.
-    _require_inside_case(case_dir, dumped_dir(case_dir, host_id, input_id), own_orphans, files_dir, manifest_file)
+    require_no_links(case_dir, dumped_dir(case_dir, host_id, input_id), tree=True)
+    for moved in (files_dir, manifest_file):
+        require_no_links(case_dir, moved, tree=True)
     try:
         with manifest_lock(case_dir):
             promotion = _promote_in_lock(
@@ -139,18 +141,6 @@ def promote_dump(  # noqa: PLR0913 -- the job's identity, what it read, and what
         # Outside the lock: a crashed promotion's output can hold many files, and nothing waits for their deletion.
         shutil.rmtree(own_orphans, ignore_errors=True)
     return promotion
-
-
-def _require_inside_case(case_dir: Path, *paths: Path) -> None:
-    """Refuse a promotion whose paths resolve outside the case or go through a link that cannot be followed (04-case-artifact-management.md 4.8節)."""
-    root = case_dir.resolve()
-    for path in paths:
-        try:
-            path.resolve().relative_to(root)
-            require_links_followable(case_dir, path)
-        except (ValueError, OSError) as exc:
-            msg = f"E_CASE_SCHEMA_INVALID: {path} resolves outside the case {case_dir}"
-            raise ValueError(msg) from exc
 
 
 def _promote_in_lock(  # noqa: PLR0913 -- same facts as promote_dump, plus where this promotion puts what it clears out

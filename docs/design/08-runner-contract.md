@@ -416,6 +416,10 @@ Case ManagerとSchedulerは、派生アーティファクトと直接登録さ�
 - SQLiteはブラウザ系と同じく作業用のコピー（`-wal`・`-journal`を含む）を読み、証拠のファイルは開かない
 - 通知の本文は、行のほかの場所（警告・ログ）に書き出さない
 
+### PCAのログの読み取り（pca_entries）
+
+10.21節。`juntei parse-file pca -d <pca_dir>`を実行し、JSON Linesを行にする。版・引数・終了コード・警告の扱いは他のJunteiのRunnerと同じである（10.13節）。対象のファイルが無ければJunteiを起動せず0件で`completed`とする。
+
 ### AmcacheParserのデータベースと古い形式
 
 AmcacheParser 2026.10は、ハイブと同じディレクトリの`Inventory*.db`（Windows 11 26H1以降。3.1.5節）とほかの`*.db`も読み、ハイブの記録とは別のCSVに書く。`--csvf acp_output.csv`のときの名前は次のとおりである。

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 from atoami.atomic_io import utc_now_z
 from atoami.core.failure import is_disk_full
+from atoami.core.output_links import require_no_linked_database
 from atoami.core.store import append_case_warnings
 
 logger = logging.getLogger(__name__)
@@ -270,12 +271,21 @@ class OperationEntry:
     details: str | None
 
 
+def _refuse_linked_log(case_dir: Path) -> None:
+    """A log that is a link is not opened: to its callers it is a log that will not open (docs/design/07「出力先の検査」)."""
+    try:
+        require_no_linked_database(case_dir, operation_log_path(case_dir))
+    except ValueError as exc:
+        raise sqlite3.OperationalError(str(exc)) from exc
+
+
 def read_operation_entries(case_dir: Path, operation_id: str) -> list[OperationEntry]:
     """Every entry of ``operation_id``, oldest first. An absent log is an empty answer; one that will not open is not."""
     path = operation_log_path(case_dir)
-    if not path.exists():
-        return []
     try:
+        _refuse_linked_log(case_dir)
+        if not path.exists():
+            return []
         with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)) as conn:
             conn.execute(f"PRAGMA busy_timeout={OPERATION_LOG_BUSY_TIMEOUT_MS}")
             rows = conn.execute(
@@ -315,9 +325,10 @@ def has_operation_entry(*, case_dir: Path, event_type: str, result_status: str, 
     to be missing an entry, so that is raised rather than answered ``False``.
     """
     log_path = operation_log_path(case_dir)
-    if not log_path.exists():
-        return False
     try:
+        _refuse_linked_log(case_dir)
+        if not log_path.exists():
+            return False
         with closing(sqlite3.connect(log_path)) as conn:
             _configure_connection(conn)
             _ensure_schema(conn)
@@ -399,6 +410,7 @@ def append_operation_entry(  # noqa: PLR0913
         # closing(), not `with sqlite3.connect(...)`: the connection context manager
         # commits but never closes, and a leaked handle keeps the WAL sidecars alive
         # past the append -- which case deletion (4.7節) then has to retry past.
+        _refuse_linked_log(case_dir)
         with closing(sqlite3.connect(log_path)) as conn:
             _configure_connection(conn)
             _ensure_schema(conn)

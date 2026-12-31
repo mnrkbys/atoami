@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from atoami.core.failure import is_disk_full
 from atoami.core.operation_control import bind_current_operation, operation_log_dir
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, append_operation_accepted, current_actor_username, record_operation_aborted
+from atoami.core.output_links import require_no_links
 from atoami.core.run_lock import read_lock_holder, release_reservation, reserve_run_lock
 from atoami.core.spawn import DETACHED_SPAWN_KWARGS, new_operation_id
 from atoami.core.store import append_case_warnings
@@ -273,6 +274,7 @@ def launch_background_operation(launch: BackgroundLaunch) -> BackgroundStarted:
     spawned: subprocess.Popen[bytes] | None = None
     try:
         log_dir = operation_log_dir(case_dir, operation_id)
+        require_no_links(case_dir, log_dir, tree=True)
         log_dir.mkdir(parents=True, exist_ok=True)
         with (log_dir / "stdout.log").open("wb") as stdout, (log_dir / "stderr.log").open("wb") as stderr:
             # Deliberately not waited on: the launcher exits while the worker runs.

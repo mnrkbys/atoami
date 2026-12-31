@@ -314,6 +314,12 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
 
+  - artifact_type: pca_dir
+    # Program Compatibility Assistant logs, absent before Windows 11 22H2 (docs/design/10-normalized-schema.md 10.21).
+    optional_paths:
+      - "/Windows/appcompat/pca/PcaAppLaunchDic.txt"
+      - "/Windows/appcompat/pca/PcaGeneralDb*.txt"
+
   - artifact_type: office_macro_dir
     # The Office files that run at startup, also taken into file_collection above; office_vba_modules reads this copy
     # (docs/design/15-disk-image-extraction.md「永続化に使われるファイル」).

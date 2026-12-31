@@ -28,6 +28,7 @@ from atoami.cli._common import (
 )
 from atoami.core.case import find_artifact_or_none
 from atoami.core.operation_log import ACTOR_ORIGIN_CLI, current_actor_username, record_case_operation
+from atoami.core.output_links import require_no_links
 from atoami.core.run_lock import case_run_lock
 from atoami.core.spawn import new_operation_id
 from atoami.extract.extractor import extracted_root
@@ -237,6 +238,8 @@ def _prune_extracted(
             return 0
 
         require_confirm(args, operation="prune")
+        for target in targets:
+            require_no_links(case_dir, target.root, tree=True)
 
         if not targets:
             for disk_artifact_id in disk_image_ids:

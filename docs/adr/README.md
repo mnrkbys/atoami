@@ -312,6 +312,8 @@
 | 0302 | [Read Office VBA Source With oletools](0302-read-office-vba-source-with-oletools.md) |
 | 0303 | [Read Text From RDP Cache Sheets With Tesseract](0303-read-text-from-rdp-cache-sheets-with-tesseract.md) |
 | 0304 | [Read Windows Notification Databases With an Own Parser](0304-read-windows-notification-databases-with-an-own-parser.md) |
+| 0305 | [Refuse Links in the Output Paths of a Case](0305-refuse-links-in-the-output-paths-of-a-case.md) |
+| 0306 | [Read PCA Logs With Juntei](0306-read-pca-logs-with-juntei.md) |
 | 0307 | [Read Remote Access Tool Logs With Juntei](0307-read-remote-access-tool-logs-with-juntei.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。

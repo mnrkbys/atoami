@@ -288,6 +288,7 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `recentfilecache_entries` | —                                  | —                  | 時刻を記録しない（10.4節）                              |
 | `office_vba_modules`     | —                                   | —                  | マクロの時刻を記録しない（10.18節） |
 | `windows_notifications`  | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。通知の到着の時刻（10.20節） |
+| `pca_entries`            | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。`event_type`が`LastLaunch`の行は最後の起動、ほかはPCAが事象を記録した時刻（10.21節） |
 | `binary_strings`          | —                                  | —                  | 文字列は時刻を持たない（10.10節）。`capability_tags`に登録せず、時刻順の横断の対象にもしない（`docs/mcp/02-query-contract.md`「タグ解決メタデータ」） |
 | `ual_client_access`      | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`day`（UTC 0時。精度は日）・`insert_date`・`last_access`（10.9節） |
 | `ual_role_access`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`first_seen`・`last_seen`     |
@@ -714,6 +715,7 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `recentfilecache_entries` | `path` `entry_index` `source_file`                                                                                                              |
 | `office_vba_modules` | `source_file` `container_member` `module_name` `module_type` `code_chars` `code` |
 | `windows_notifications` | `timestamp` `user` `app_id` `notification_type` `texts` `source_file` |
+| `pca_entries` | `timestamp` `event_type` `path` `exit_code` `message` `source_file` `line` |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |
 | `ual_role_access`        | `timestamp` `time_kind` `role_name`                                                                                                              |
@@ -790,6 +792,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `recentfilecache_entries` | `source_file` `path`                                                                                                                                  |
 | `office_vba_modules` | `source_file` `module_name` `module_type` |
 | `windows_notifications` | `user` `app_id` `notification_type` `handler_type` `source_file` |
+| `pca_entries` | `event_type` `log` `path` `path_user` `exit_code` `source_file` |
 | `binary_strings`          | `file`                                                                                                                                                |
 | `ual_client_access`      | `source_file` `time_kind` `year` `role_name` `tenant_id` `address` `authenticated_user_name` `client_name`                                             |
 | `ual_role_access`        | `source_file` `time_kind` `role_name`                                                                                                                  |
@@ -858,6 +861,7 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `recentfilecache_entries` | `...appcompat.recentfilecache.RecentFileCacheRunner`   | `full`               | 絞り込みなし                                         |
 | `office_vba_modules` | `...office.vba.OfficeVbaRunner` | `class_scoped` | ソースの形で残るVBAだけ。p-codeだけのマクロとXLMは入らない（10.18節） |
 | `windows_notifications` | `...notifications.wpn.WindowsNotificationsRunner` | `class_scoped` | データベースに残る通知だけ。消えた通知は入らない（10.20節） |
+| `pca_entries` | `...juntei.juntei.PcaRunner` | `class_scoped` | PCAが記録した起動と事象だけ。行が無くても実行されていないことは示さない（10.21節） |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |
 | ブラウザ系（`chromium_*`・`firefox_*`） | `...browser.browser.BrowserRunner`・`...browser.browser.BrowserChildTableRunner`（10.11節の分担） | `full` | 絞り込みなし |

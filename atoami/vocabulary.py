@@ -97,6 +97,8 @@ class ArtifactType(StrEnum):
     OFFICE_MACRO_DIR = "office_macro_dir"
     # The notification databases of the users (docs/design/10-normalized-schema.md 10.20), read in-house (ADR-0304).
     WINDOWS_NOTIFICATION_DIR = "windows_notification_dir"
+    # The Program Compatibility Assistant logs of Windows 11 (docs/design/10-normalized-schema.md 10.21), read with Juntei.
+    PCA_DIR = "pca_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
@@ -221,6 +223,7 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("BITS_JOBS", "bits_jobs"),
         ("OFFICE_VBA_MODULES", "office_vba_modules"),
         ("WINDOWS_NOTIFICATIONS", "windows_notifications"),
+        ("PCA_ENTRIES", "pca_entries"),
         ("SEARCH_INDEX_ITEMS", "search_index_items"),
         ("ACTIVITY_TIMELINE", "activity_timeline"),
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),

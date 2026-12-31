@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 from atoami.atomic_io import atomic_write_json
 from atoami.core.failure import is_disk_full, is_out_of_memory
 from atoami.core.file_stamp import FileStamp, Verified, reuse_blocked_by_link, stamp_of, stands_for_a_hash, utc_text
+from atoami.core.output_links import find_link
 from atoami.runners import file_lock
 
 if TYPE_CHECKING:
@@ -462,12 +463,11 @@ def integrity_table_path(case_dir: Path, host_id: str, artifact_id: str) -> Path
 
 
 def _inside_case(case_dir: Path, path: Path) -> bool:
-    """Whether ``path`` resolves inside the case, so a link in ``integrity/`` cannot send a table outside it."""
+    """Whether ``path`` is below the case with no link on the way, so ``integrity/`` cannot send a table elsewhere (ADR-0305)."""
     try:
-        path.resolve().relative_to(case_dir.resolve())
+        return find_link(case_dir, path) is None
     except (ValueError, OSError):
         return False
-    return True
 
 
 def _verified_json(verified: Verified) -> dict[str, Any]:
@@ -528,7 +528,7 @@ def _tables_locked(case_dir: Path, *, wait: bool = True, create: bool = True) ->
     opens it holds the same file; it is made once (``create``) by a writer, and a refresh that finds no integrity directory writes nothing.
     """
     lock = _lock_path(case_dir)
-    if not _inside_case(case_dir, lock) or lock.is_symlink():
+    if not _inside_case(case_dir, lock):
         yield False
         return
     stack = contextlib.ExitStack()
