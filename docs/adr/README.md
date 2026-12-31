@@ -315,6 +315,7 @@
 | 0305 | [Refuse Links in the Output Paths of a Case](0305-refuse-links-in-the-output-paths-of-a-case.md) |
 | 0306 | [Read PCA Logs With Juntei](0306-read-pca-logs-with-juntei.md) |
 | 0307 | [Read Remote Access Tool Logs With Juntei](0307-read-remote-access-tool-logs-with-juntei.md) |
+| 0311 | [Read Notifications That the Write-Ahead Log Removes](0311-read-notifications-that-the-write-ahead-log-removes.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。

@@ -369,7 +369,7 @@ Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`Vba
 
 ### 3.1.19 `windows_notification_dir`（Windowsの通知のデータベース）
 
-利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`・`-journal`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`である。
+利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`・`-journal`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`と`windows_notifications_removed`である。
 
 ### 3.1.20 `pca_dir`（Program Compatibility Assistantのログ）
 
@@ -415,6 +415,7 @@ class Capability(StrEnum):
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
     OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.18節）
     WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
+    WINDOWS_NOTIFICATIONS_REMOVED = "windows_notifications_removed"  # -walの適用で無くなる通知（10.20節）
     PCA_ENTRIES = "pca_entries"  # PCAのログの記録（10.21節）
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
