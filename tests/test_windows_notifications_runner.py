@@ -212,6 +212,14 @@ def test_a_failed_copy_is_not_a_database_that_cannot_be_parsed(tmp_path: Path, m
         _run(tmp_path)
 
 
+def _orders(database: Path) -> list[int]:
+    connection = sqlite3.connect(database)
+    try:
+        return [order for (order,) in connection.execute("SELECT notification_order FROM records ORDER BY notification_order")]
+    finally:
+        connection.close()
+
+
 def _logged(tmp_path: Path, *statements: str) -> Path:
     """An artifact whose main file holds four notifications and whose ``-wal`` holds ``statements``."""
     live = tmp_path / "live" / "wpndatabase.db"
@@ -248,10 +256,9 @@ def test_removed_rows_are_those_the_wal_takes_away(tmp_path: Path) -> None:
     assert rows[0]["app_id"] == "Example.App"
     assert warnings == []
     # The current state goes to its own table under the same output root, and leaves the removed rows alone.
-    current, _ = _run(tmp_path)
-    assert [row["notification_order"] for row in current] == [2, 3, 4, 5]
-    again, _ = _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)
-    assert again == rows
+    _run(tmp_path)
+    stored = {path.parent.name: _orders(path) for path in (tmp_path / "out").rglob("normalized.sqlite")}
+    assert stored == {"windows_notifications": [2, 3, 4, 5], "windows_notifications_removed": [1, 3]}
     assert {path.name: path.read_bytes() for path in artifact.iterdir()} == before
 
 
