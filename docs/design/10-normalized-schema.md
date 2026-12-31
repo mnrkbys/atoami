@@ -5936,3 +5936,41 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 ### 確かめた範囲
 
 実物の試料があるのはAnyDesk（9.8.3と抜粋）とTeamViewer（15.50.5）である。Splashtopは公開の抜粋、RustDesk・Atera・ScreenConnectは自作の試料だけで確かめた。ツールの版が変わると文言が変わり、行が出なくなりうる。行が無いことは、接続が無かったことを示さない。行にならなかった内容は、元のファイルを`search_strings`で一致を探すか、`read_evidence_file`で読む。
+
+## 10.23 Outlookのメール（`outlook_items`・`outlook_attachments`）
+
+設計の下書き（ADR-0309。未実装）。OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む。値は出力のまま持ち、判定は付けない。
+
+### 対象と取り出し
+
+- 型は`outlook_dir`（型の名前の変更（ADR-0308）の後に実装する場合は`outlook_files`）
+- ディスクイメージからは、利用者ごとの`AppData/Local/Microsoft/Outlook/*.{ost,pst}`と`Documents/Outlook Files/*.pst`を取り出す。ほかの場所のPSTと単独の`.msg`は、`extract --path`で取り出すか登録する
+- Thunderbirdは対象外とする
+
+### 行
+
+| Capability | 1行 | 主な列 |
+| --- | --- | --- |
+| `outlook_items` | 項目1件の時刻1つ | `folder_path`・`item_type`・`message_class`・`subject`・`sender_name`・`sender_address`・`to`・`cc`・`bcc`・`internet_message_id`・`in_reply_to`・`size`・`attachment_count`・`body_preview`・`time_kind` |
+| `outlook_attachments` | 添付1件 | 項目のID・ファイル名・大きさ・SHA-256 |
+
+- 項目は種類を選ばず全部を行にする（メール・会議の依頼・予定・連絡先・タスク・設定の項目）。絞り込みは問い合わせで行う
+- 時刻は`SubmitTime`（送信）・`DeliveryTime`（受信）・`CreationTime`（作成）を1行ずつにし、`time_kind`で区別する（パターンB）。時刻はUTCのまま持つ。時差の無い日付（タスクの期限など）は時刻の列にしない
+- 宛先は`Recipients`の表を種類ごとに項目の行へまとめる
+- 種類に固有の列（予定の開始と終了、連絡先の値など）は`details`に持つ
+- 本文は`body_preview`（先頭256文字）だけを持つ。全文は格納しない
+
+### 添付の中身
+
+解析では取り出さない。調べる添付は、アドホックの派生ジョブでSHA-256を指定して`derived_files`に書き出し、既存の解析（YARA・Detect It Easy・capaなど）に渡す。添付はマルウェアのことがある。
+
+### 警告と限界
+
+- Junteiは読めないファイルがあっても終了コード0で終わる。画面の`Could not parse`と`Files`の表の`Problems`を警告にする
+- 削除済みアイテムのフォルダーの項目は行になる。どのフォルダーにも無い削除済みの項目と、未使用領域の内容は出ない
+- HTMLの本文などのバイナリの値は先頭4,096バイトで切れる
+- Webメールの送受信、相手が受け取ったか・読んだかは分からない。行が無いことは、送っていないことを示さない
+
+### 確かめた範囲
+
+NIST CFReDS Data Leakage CaseのOST（16.8 MB、Outlook 2013）で、公式の解答のメール12件のうち11件が件名・フォルダー・時刻とも一致した。残る1件は未使用領域からの復元である。項目は45件、宛先は14件で、解析は1秒未満だった。添付・予定・連絡先・タスク、PST、MSG、暗号化・破損したファイル、大きいファイルは確かめていない。
