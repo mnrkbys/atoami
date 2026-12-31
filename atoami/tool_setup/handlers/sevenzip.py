@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 from urllib.parse import urlparse
 
 from atoami.config import save_tool_path
@@ -45,6 +45,22 @@ _FILES = {"linux": ("7zz", _LICENSE), "windows": ("7z.exe", "7z.dll", _LICENSE)}
 _REQUIRED_FORMAT = "Rar5"
 _START_TIMEOUT_SECONDS = 60
 _MAX_OUTPUT_CHARS = 500
+
+
+def unpack_msi(msi: Path, unpacked: Path, names: tuple[str, ...], *, tool: ToolName) -> dict[str, Path]:
+    """Unpack 7-Zip's MSI into ``unpacked`` without installing it, and find ``names`` in it (a missing one is not a file)."""
+    run_setup_step(
+        ["msiexec", "/a", str(msi), "/qn", f"TARGETDIR={unpacked}"],
+        tool=tool,
+        stage="unpack",
+        failure_message=f"E_SETUP_INSTALL_FAILED: {tool} {msi.name} could not be unpacked with msiexec",
+    )
+    # The MSI lays its files out under its own directory names (Files/7-Zip/), so each is looked up by name.
+    return {name: next(iter(sorted(unpacked.rglob(name))), unpacked / name) for name in names}
+
+
+#: The files of a Windows install, shared with the handler that unpacks another installer with them.
+WINDOWS_FILES: Final = ("7z.exe", "7z.dll", _LICENSE)
 
 
 class SevenZipSetupHandler(ToolSetupHandler):
@@ -134,14 +150,7 @@ class SevenZipSetupHandler(ToolSetupHandler):
                 extract_tar_checked(archive_path, unpacked)
                 found = {name: unpacked / name for name in names}
             else:
-                run_setup_step(
-                    ["msiexec", "/a", str(archive_path), "/qn", f"TARGETDIR={unpacked}"],
-                    tool="sevenzip",
-                    stage="unpack",
-                    failure_message=f"E_SETUP_INSTALL_FAILED: sevenzip {asset_name} could not be unpacked with msiexec",
-                )
-                # The MSI lays its files out under its own directory names (Files/7-Zip/), so each is looked up by name.
-                found = {name: next(iter(sorted(unpacked.rglob(name))), unpacked / name) for name in names}
+                found = unpack_msi(archive_path, unpacked, names, tool="sevenzip")
             if missing := [name for name, path in found.items() if not path.is_file()]:
                 msg = f"E_SETUP_INSTALL_FAILED: sevenzip {', '.join(missing)} not found in {asset_name}"
                 raise RuntimeError(msg)

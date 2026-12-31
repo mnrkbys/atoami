@@ -222,6 +222,8 @@ class _Upstream:
             ("die", "4.0.0", _DIE_ASSETS),
             ("memprocfs", "v5.19", _MEMPROCFS_ASSETS),
             ("sevenzip", "26.06", _SEVENZIP_ASSETS),
+            # One release stands for both of Tesseract's feeds: each selector takes its own file by name.
+            ("tesseract", "5.5.6", ["tesseract-ocr-w64-setup-5.5.6.20261219.exe", "tesseract-5.5.6_lept-1.87-x86_64.AppImage"]),
         ):
             digests = {name: sha256_of(f"content of {_BASE}{name}".encode()) for name in names}
             self.releases[tool_key] = _release(tag, names, digests=digests)

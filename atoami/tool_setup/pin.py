@@ -61,6 +61,7 @@ PINNABLE_TOOLS: Final[tuple[ToolName, ...]] = (
     "speakeasy",
     "memprocfs",
     "sevenzip",
+    "tesseract",
 )
 
 #: The tools whose pin is a requirements file, not lock entries.
@@ -129,6 +130,12 @@ def _resolvers(settings: SetupToolsSettings) -> dict[str, Callable[[], list[reso
         "cyberchef": lambda: resolve.resolve_cyberchef(settings.cyberchef.node_dist_url, settings.cyberchef.node_major),
         "eztools": lambda: resolve.resolve_eztools(settings.eztools.download_base_url, settings.eztools.dotnet_releases_url),
         "sevenzip": lambda: resolve.resolve_sevenzip(settings.sevenzip.release_url),
+        "tesseract": lambda: resolve.resolve_tesseract(
+            settings.tesseract.release_url,
+            settings.tesseract.appimage_release_url,
+            settings.tesseract.tessdata_url,
+            settings.tesseract.tessdata_ref,
+        ),
     }
 
 

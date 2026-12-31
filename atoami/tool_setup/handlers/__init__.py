@@ -15,6 +15,7 @@ from atoami.tool_setup.handlers.pstrings import PstringsSetupHandler
 from atoami.tool_setup.handlers.rg import RgSetupHandler
 from atoami.tool_setup.handlers.sevenzip import SevenZipSetupHandler
 from atoami.tool_setup.handlers.speakeasy import SpeakeasySetupHandler
+from atoami.tool_setup.handlers.tesseract import TesseractSetupHandler
 from atoami.tool_setup.handlers.volatility3 import Volatility3SetupHandler
 from atoami.tool_setup.handlers.yara_forge import YaraForgeSetupHandler
 from atoami.tool_setup.handlers.yara_x import YaraXSetupHandler
@@ -33,6 +34,7 @@ __all__ = [
     "RgSetupHandler",
     "SevenZipSetupHandler",
     "SpeakeasySetupHandler",
+    "TesseractSetupHandler",
     "Volatility3SetupHandler",
     "YaraForgeSetupHandler",
     "YaraXSetupHandler",

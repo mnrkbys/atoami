@@ -33,7 +33,7 @@ RUNNER_TOOLS = {
     "CryptnetUrlCacheRunner": "Juntei",
     "WebAccessLogsRunner": "Juntei",
     "RdpCacheTilesRunner": "Juntei",
-    "RdpCacheTextRunner": "Juntei, and your own Tesseract",
+    "RdpCacheTextRunner": "Juntei and Tesseract",
     "RemoteAccessLogsRunner": "Juntei",
     "AmcacheParserChildTableRunner": "AmcacheParser (EZ Tools)",
     "AmcacheParserRunner": "AmcacheParser (EZ Tools)",

@@ -759,7 +759,7 @@ capabilities:
         os: [windows]
         enabled: true
 
-  # OCR of the sheets with your own Tesseract; without it the run only warns. Set enabled: false to stop it (design 10.19).
+  # OCR of the sheets with Tesseract (setup-tools installs it, or use your own); without it the run only warns. Set enabled: false to stop it (design 10.19).
   rdp_cache_text:
     artifact_types: [rdp_cache_dir]
     runners:

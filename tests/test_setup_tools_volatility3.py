@@ -499,8 +499,8 @@ def test_pin_all_ends_with_the_requirements_tools_and_writes_the_lock_before_the
     report, lock_path, requirements_path = _pin(tmp_path, tools=PINNABLE_TOOLS)
 
     assert written == [lock_path, requirements_path, tmp_path / "speakeasy-requirements.txt"]
-    assert [result.tool for result in report.results][-1] == "sevenzip"  # type: ignore[attr-defined]
-    assert PINNABLE_TOOLS[-4:] == ("volatility3", "speakeasy", "memprocfs", "sevenzip")
+    assert [result.tool for result in report.results][-1] == "tesseract"  # type: ignore[attr-defined]
+    assert PINNABLE_TOOLS[-5:] == ("volatility3", "speakeasy", "memprocfs", "sevenzip", "tesseract")
 
 
 def test_the_cli_pin_names_the_requirements_file_and_reports_per_package(
