@@ -42,8 +42,8 @@ def _database(path: Path, payloads: list[bytes], *, arrival: object = _ARRIVAL) 
     connection.close()
 
 
-def _run(tmp_path: Path) -> tuple[list[dict], list[str]]:
-    runner = wpn.WindowsNotificationsRunner()
+def _run(tmp_path: Path, runner_class: type[wpn.WindowsNotificationsRunner] = wpn.WindowsNotificationsRunner) -> tuple[list[dict], list[str]]:
+    runner = runner_class()
     context = RunContext(
         host_id="h1",
         artifact_id="a1",
@@ -210,3 +210,78 @@ def test_a_failed_copy_is_not_a_database_that_cannot_be_parsed(tmp_path: Path, m
 
     with pytest.raises(OSError, match="copy failed"):
         _run(tmp_path)
+
+
+def _logged(tmp_path: Path, *statements: str) -> Path:
+    """An artifact whose main file holds four notifications and whose ``-wal`` holds ``statements``."""
+    live = tmp_path / "live" / "wpndatabase.db"
+    _database(live, [f"<toast><text>{index}</text></toast>".encode() for index in range(1, 5)])
+    connection = sqlite3.connect(live)
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA wal_autocheckpoint=0")
+    for statement in statements:
+        connection.execute(statement)
+        connection.commit()
+    artifact = tmp_path / "artifact" / "alice"
+    artifact.mkdir(parents=True)
+    for name in ("wpndatabase.db", "wpndatabase.db-wal"):
+        shutil.copyfile(live.with_name(name), artifact / name)
+    connection.close()
+    return artifact
+
+
+def test_removed_rows_are_those_the_wal_takes_away(tmp_path: Path) -> None:
+    artifact = _logged(
+        tmp_path,
+        'DELETE FROM Notification WHERE "Order" = 1',
+        """UPDATE Notification SET Payload = CAST('<toast><text>changed</text></toast>' AS BLOB) WHERE "Order" = 2""",
+        'DELETE FROM Notification WHERE "Order" = 3',
+        'INSERT INTO Notification ("Order", Id, HandlerId, Payload) VALUES (3, 99, 1, NULL)',
+        'INSERT INTO Notification ("Order", Id, HandlerId, Payload) VALUES (5, 100, 1, NULL)',
+    )
+    (artifact / "wpndatabase.db-journal").write_bytes(b"not a journal")
+    before = {path.name: path.read_bytes() for path in artifact.iterdir()}
+
+    rows, warnings = _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)
+
+    assert [(row["notification_order"], json.loads(row["texts"])) for row in rows] == [(1, ["1"]), (3, ["3"])]
+    assert rows[0]["app_id"] == "Example.App"
+    assert warnings == []
+    assert {path.name: path.read_bytes() for path in artifact.iterdir()} == before
+
+
+@pytest.mark.parametrize("sidecar", [None, "wpndatabase.db-journal"])
+def test_without_a_wal_nothing_is_removed(tmp_path: Path, sidecar: str | None) -> None:
+    _database(tmp_path / "artifact" / "alice" / "wpndatabase.db", [_TOAST])
+    if sidecar:
+        (tmp_path / "artifact" / "alice" / sidecar).write_bytes(b"x")
+
+    assert _run(tmp_path, wpn.WindowsRemovedNotificationsRunner) == ([], [])
+
+
+def test_no_row_is_removed_when_the_current_state_cannot_be_read_whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _logged(tmp_path, 'DELETE FROM Notification WHERE "Order" = 1')
+
+    def fail(*_: object) -> None:
+        msg = "database disk image is malformed"
+        raise sqlite3.DatabaseError(msg)
+
+    monkeypatch.setattr(wpn, "_identities", fail)
+
+    with pytest.raises(RuntimeError, match=wpn.E_INVALID):
+        _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)
+
+
+def test_a_database_without_ids_is_not_compared(tmp_path: Path) -> None:
+    _logged(tmp_path, "ALTER TABLE Notification DROP COLUMN Id")
+
+    with pytest.raises(RuntimeError, match=wpn.E_INVALID):
+        _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)
+
+
+def test_a_main_file_that_cannot_be_read_alone_is_named(tmp_path: Path) -> None:
+    artifact = _logged(tmp_path, "UPDATE Notification SET Tag = 'x'")
+    (artifact / "wpndatabase.db").write_bytes(b"not a database")
+
+    with pytest.raises(RuntimeError, match=wpn.E_INVALID):
+        _run(tmp_path, wpn.WindowsRemovedNotificationsRunner)

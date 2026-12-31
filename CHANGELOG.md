@@ -37,6 +37,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   `windows_notification_dir`
   ([ADR-0304](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0304-read-windows-notification-databases-with-an-own-parser.md)).
   Existing cases need the disk image extracted again.
+- `windows_notifications_removed` reads the notifications that are in the main `wpndatabase.db` file and are gone once
+  its `-wal` is applied. When and why they were removed is not known
+  ([ADR-0311](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0311-read-notifications-that-the-write-ahead-log-removes.md)).
+  Existing cases get the rows by parsing again.
 - `office_vba_modules` stores the VBA source of the Office files that run at startup (Word `STARTUP` and `Normal.dotm`, Excel
   `XLSTART`, `AddIns`, Outlook `VbaProject.OTM`), one row per module, read with oletools
   ([ADR-0302](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0302-read-office-vba-source-with-oletools.md)). No verdict is
