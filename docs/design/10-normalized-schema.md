@@ -5875,3 +5875,64 @@ Windows 11 22H2以降の`%SystemRoot%\appcompat\pca`のログをJunteiの`parse-
 - **実行の痕跡:** `capability_tags`に`execution`を付け、`program_execution`の対象にする。行は数百件程度で、時刻順のページを埋めない
 
 確かめた実物は、Windows 11の公開の試料（231行）である。試料の改行はLFで、CRLFは自作の試料で確かめた。
+
+## 10.22 リモート操作ツールのログ（`remote_access_logs`）
+
+`parse-file remote-access`（Juntei）で、AnyDesk・TeamViewer・Splashtop・RustDesk・Atera・ScreenConnectがその端末に書いた記録を読む（ADR-0307）。対象の型は`remote_access_dir`である。共通カラム、`source_file`・`problems`・`row_index`と一意キー、知らないキーと欠けたキーの扱いは10.13のとおりである。値はJunteiのまま格納し、正規の利用か攻撃かの判定は付けない。`action`は常にnullである。
+
+### 入力
+
+| ツール        | 読むファイル                                                                  |
+| ------------- | ----------------------------------------------------------------------------- |
+| AnyDesk       | `connection_trace.txt`、`file_transfer_trace.txt`、`*.trace`（`.old`を含む） |
+| TeamViewer    | `Connections_incoming.txt`、`Connections.txt`、`TeamViewer*_Logfile.log`・`_OLD.log` |
+| Splashtop     | `SPLog*.txt`、`FTCLog*.txt`                                                   |
+| RustDesk      | `RustDesk`のフォルダーの中の`*.log`                                           |
+| Atera         | `Packages/AgentPackage*/log.txt`                                              |
+| ScreenConnect | `ScreenConnect Client (<id>)/user.config`                                     |
+
+Junteiは名前と親フォルダーでツールを見分けるため、取り出しはボリューム上の配置を保つ（`preserve_paths`）。`Connections.txt`と`Connections_incoming.txt`は`TeamViewer`、`*.log`は`RustDesk`、`log.txt`は`Packages/AgentPackage*`、`user.config`は`ScreenConnect Client (<id>)`のフォルダーの中のものだけを入力とする。Atera の`log.txt`はパッケージのフォルダーの直下、ほかは下位のフォルダーにあってもよい（Junteiが受け付ける範囲と同じ）。
+
+既定の取り出しは次の場所だけを起点とする（下位のフォルダーを含む）。どれも無いのが普通なので、アーティファクトが無いことは警告しない。
+
+| ツール        | 端末全体の場所                                                                                                           | 利用者ごと（`/Users/{username}/`）   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| AnyDesk       | `/ProgramData/AnyDesk`                                                                                                   | `AppData/Roaming/AnyDesk`            |
+| TeamViewer    | `/Program Files/TeamViewer`、`/Program Files (x86)/TeamViewer`                                                           | `AppData/Roaming/TeamViewer`         |
+| Splashtop     | `/Program Files/Splashtop/Splashtop Remote/Server/log`、同`(x86)`                                                        |                                      |
+| RustDesk      | `/Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log`                                                     | `AppData/Roaming/RustDesk/log`       |
+| Atera         | `/Program Files/ATERA Networks/AteraAgent/Packages/AgentPackage*`、同`(x86)`（`log.txt`だけ）                            |                                      |
+| ScreenConnect | `/ProgramData/ScreenConnect Client (*)`、`/Windows/System32/config/systemprofile/AppData/Local/ScreenConnect Client (*)`、同`SysWOW64`（`user.config`だけ） | `AppData/Local/ScreenConnect Client (*)` |
+
+取り出すのは上の表のログと設定だけで、AnyDeskの`*.conf`（パスワードのハッシュ等を持つ）は取り出さない。表に無い場所（インストール先を変えたもの、任意のフォルダーのポータブル版、RustDeskのサービス版以外のシステムのプロファイル等）は自動では取り出さない。`extract --path`で`remote_access_dir`として取り出せる。
+
+ScreenConnectのクライアントは、接続・コマンド・ファイル転送をファイルではなくApplicationのイベントログに書く。それらは`event_timeline`で読む。
+
+### 行
+
+1件の出来事を親の1行とする（パターンB）。親のカラム: `tool`・`log`・`event_type`・`direction`・`remote_id`・`remote_name`・`remote_address`・`local_id`・`local_address`・`local_user`・`profile_user`・`authentication`・`connection_type`・`connection_id`・`file`・`file_action`・`time`・`end_time`・`time_written`・`time_zone`・`detail`・`message`・`line`・`problems`・`source_file`・`row_index`。
+
+- **時刻:** 親の`time`・`end_time`はJunteiの文字列をそのまま持つ。現地時刻の値は子にできないため親に残す（共通のパターンBと違い、親にも時刻の文字列がある）。期間の絞り込みと時系列は子の行を使う。子の行（`time_kind`は`time`・`end_time`）にするのは、値がUTCの形（末尾`Z`）のときだけである。Junteiは、ツールがUTCで書くか時差を書くログの時刻をUTCにする（`time_zone`は`UTC`か`+09:00`等）。`time_zone`が`Local`の時刻は端末の現地時刻で、時差が分からないので変換せず、`time`の列にだけ残す。`Local (no year)`（Splashtopの`SPLog.txt`）は年が無く`time`は空で、`time_written`に書かれた文字列が残る。ScreenConnectの`user.config`に時刻は無い
+- 時刻の無い行は子を持たない。期間で絞ると現れないので、期間を指定せずにも引く
+- TeamViewerのログの時差は直前の`Start:`の行のもので、実行中に夏時間が切り替わると次の`Start:`まで1時間ずれる。Ateraの日付は端末の地域の形式で、日と月の順が決まらないファイルでは`time`が空になる（`problems`）
+- **期間:** `end_time`を持つのはTeamViewerの接続の一覧だけである。ほかは`SessionEnd`の行が別にあり、Runnerは組にしない
+- **向き:** `direction`はログを書いた側から見た`Incoming`・`Outgoing`で、ログが示すときだけ入る。AnyDeskの`file_transfer_trace.txt`の`download`はこの端末へ、`upload`はこの端末からである
+- **ファイル転送:** `file`と`file_action`は書かれたままで、大きさや方式は`detail`にある
+- **相手の値:** `remote_address`はポートを含めて書かれたままである。IDはインストールを指し、人を指さない。AnyDeskの`Logged in from`の値（`detail`に`relay`）は中継を通して来た元のアドレス、`local_address`はこの端末の公開アドレスである。TeamViewerの`Participant`にはこの端末自身も含まれる
+- 同じ接続が、一覧と詳細のログの両方に行を持つ。行数を接続の回数とみなさない
+
+### 秘密の値
+
+Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレス・ファイル転送・コマンド等に限られ、ScreenConnectの`user.config`からは`HostToAddressMap`と`SendFilesDirectory`だけが出る（自作の設定で、ほかの項目が出ないことを1.5.1で確かめた）。取り出した`user.config`そのものは証拠として全体が残る。
+
+`detail`・`message`のコマンド（AnyDeskの起動の引数、Ateraのコマンドと出力）は、パスワード等を含みうる。PowerShellの履歴と同じく、書かれたまま格納する。
+
+### 警告
+
+- 形式に合う行が1つも無いファイルをJunteiは`Not read: <ファイル>`と知らせる（空のファイルを含む）。`W_REMOTE_ACCESS_LOG_UNREAD`にファイルと理由を入れる。表示されなかった分（`N more messages were not printed`）も知らせる
+- 読めたログが1つも無いとき、Junteiは終了コード1と空の出力で終わる。要約が`Logs parsed: 0`なら失敗にせず、行を書かず同じ警告を出す
+- ログを読めて出来事が無い場合は警告しない
+
+### 確かめた範囲
+
+実物の試料があるのはAnyDesk（9.8.3と抜粋）とTeamViewer（15.50.5）である。Splashtopは公開の抜粋、RustDesk・Atera・ScreenConnectは自作の試料だけで確かめた。ツールの版が変わると文言が変わり、行が出なくなりうる。行が無いことは、接続が無かったことを示さない。行にならなかった内容は、元のファイルを`search_strings`で一致を探すか、`read_evidence_file`で読む。

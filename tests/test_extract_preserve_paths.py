@@ -112,6 +112,7 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
         "activity_timeline_dir",
         "cryptnet_url_cache_dir",
         "rdp_cache_dir",
+        "remote_access_dir",
         "web_log_dir",
         "file_collection",
         "office_macro_dir",

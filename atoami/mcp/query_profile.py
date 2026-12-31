@@ -225,6 +225,7 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("powershell_history", "atoami.runners.juntei.juntei.PowerShellHistoryRunner"): "full",
         ("rdp_cache_tiles", "atoami.runners.juntei.rdp_cache.RdpCacheTilesRunner"): "full",
         ("rdp_cache_text", "atoami.runners.juntei.rdp_ocr.RdpCacheTextRunner"): "full",
+        ("remote_access_logs", "atoami.runners.juntei.remote_access.RemoteAccessLogsRunner"): "class_scoped",
         ("search_index_items", "atoami.runners.juntei.juntei.SearchIndexRunner"): "full",
         ("activity_timeline", "atoami.runners.juntei.juntei.ActivityTimelineRunner"): "full",
         ("cryptnet_url_cache", "atoami.runners.juntei.juntei.CryptnetUrlCacheRunner"): "full",
