@@ -396,6 +396,64 @@ class PowerShellHistoryRunner(_FlatJunteiRunner):
         return path.name.lower().endswith("_history.txt")
 
 
+PCA_COLUMNS = (
+    "log",
+    "event_type",
+    "record_type",
+    "path",
+    "path_user",
+    "description",
+    "vendor",
+    "version",
+    "program_id",
+    "exit_code",
+    "message",
+    "time",
+    "time_zone",
+    "line",
+    "problems",
+    "source_file",
+    "row_index",
+)
+
+
+class PcaRunner(_FlatJunteiRunner):
+    """``pca_dir`` -> pca_entries: the Program Compatibility Assistant logs of Windows 11 (design 10.21)."""
+
+    supported_artifact_types = (ArtifactType.PCA_DIR,)
+    merge_operation = "juntei pca merge"
+    subcommand = "pca"
+    label = "pca_dir"
+    nothing_message = "No supported PCA records were found"
+    fields = frozenset(
+        {
+            "Time",
+            "TimeZone",
+            "Log",
+            "EventType",
+            "RecordType",
+            "Path",
+            "PathUser",
+            "Description",
+            "Vendor",
+            "Version",
+            "ProgramID",
+            "ExitCode",
+            "Message",
+            "SourceFile",
+            "Line",
+            "Problems",
+        }
+    )
+    columns = PCA_COLUMNS
+    time_column = "time"
+
+    @staticmethod
+    def is_input(path: Path) -> bool:
+        name = path.name.lower()
+        return name == "pcaapplaunchdic.txt" or re.fullmatch(r"pcageneraldb[0-9]+\.txt", name) is not None
+
+
 # Windows Search, Timeline, CryptnetUrlCache and IIS/HTTPERR logs (design 10.16). Juntei ends with 0 after reading only part of a
 # database or of a log, and says so on its standard output or not at all: the runners turn what it says into warnings and count the
 # lines of a log themselves.

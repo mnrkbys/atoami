@@ -3869,3 +3869,14 @@ ADR-0286を検証する。MCPの`start_extraction`（`dry_run: true`）を合成
 | OUT-006 | `extract`（中断の残りを含む）・`prune-extracted`・ダンプの取り込み・アドホックジョブ・削除の対象がリンク | `E_CASE_SCHEMA_INVALID`で何も書かず、何も消さない |
 | OUT-007 | `manifest.lock`・`adhoc/accept.lock`・調査記録・`.operations/`がリンク                 | `E_CASE_SCHEMA_INVALID`で、リンク先は作られず、変わらない                                  |
 | OUT-008 | `operations_log.sqlite`・`access_log.sqlite`がリンク                                     | 操作は完了し、`W_OPERATION_LOG_WRITE_FAILED`・`W_ACCESS_LOG_WRITE_FAILED`。リンク先は変わらない |
+
+## 14.108 PCAのログのテスト方針
+
+10.21節とADR-0306を検証する。試料はテストの中で作り、公開の試料はリポジトリに入れない。
+
+| ID      | 観点                                                     | 期待結果                                                                   |
+| ------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| PCA-001 | Junteiの出力（起動、異常終了、時刻の無い行、知らない項目） | 列は出力のまま、`timestamp`はUTCの行だけ、`problems`と未知の項目は警告     |
+| PCA-002 | 対象のファイルが無い／行がどこにも無い                   | 順に起動せず0行／`W_JUNTEI_NO_RECORDS`で`completed`                        |
+| PCA-003 | 実物のJuntei: CRLF・LF、UTF-16の`PcaGeneralDb`           | 行と時刻を読み、出力の項目の集合がRunnerの宣言と一致する                   |
+| PCA-004 | ディスクイメージの抽出で`pca`が無い                      | 警告せず、アーティファクトを作らない                                       |

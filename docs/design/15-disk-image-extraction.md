@@ -308,6 +308,12 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
 
+  - artifact_type: pca_dir
+    # Windows 11 22H2より前には無い（10.21節）
+    optional_paths:
+      - "/Windows/appcompat/pca/PcaAppLaunchDic.txt"
+      - "/Windows/appcompat/pca/PcaGeneralDb*.txt"
+
   - artifact_type: onedrive_dir
     per_user_trees:
       - "/Users/{username}/AppData/Local/Microsoft/OneDrive/settings"

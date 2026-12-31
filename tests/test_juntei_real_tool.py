@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from atoami.runners.base import RunContext
-from atoami.runners.juntei.juntei import DefenderLogsRunner, PowerShellHistoryRunner, ScheduledTasksRunner, WebAccessLogsRunner
+from atoami.runners.juntei.juntei import DefenderLogsRunner, PcaRunner, PowerShellHistoryRunner, ScheduledTasksRunner, WebAccessLogsRunner
 from atoami.vocabulary import ArtifactType
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -153,3 +153,31 @@ def test_web_logs_plain_and_compressed_and_the_lines_left_out(tmp_path: Path) ->
 def test_the_wording_the_runners_read_is_still_in_the_tool(wording: str) -> None:
     # A damaged ESE index cannot be written here, so the notices are looked for in the program itself.
     assert wording.encode() in _TOOL.read_bytes()
+
+
+def test_pca_logs(tmp_path: Path) -> None:
+    """``PcaAppLaunchDic.txt`` with CRLF and LF, the UTF-16 ``PcaGeneralDb``, a line without a time and an empty file."""
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    (artifact / "PcaAppLaunchDic.txt").write_bytes(b"C:\\a.exe|2024-03-05 09:12:44.120\r\nC:\\b.exe|2024-03-05 09:15:02.007\nC:\\c.exe\n")
+    general = "2024-03-05 09:44:03.218|2|\\tools\\d.exe|d|vendor|1.0|0006aa|Abnormal process exit with code 0x1\r\n"
+    (artifact / "PcaGeneralDb0.txt").write_bytes(general.encode("utf-16-le"))
+    (artifact / "PcaGeneralDb1.txt").write_bytes(b"")
+    context = RunContext(
+        host_id="host-1", artifact_id="a-001", artifact_type=ArtifactType.PCA_DIR, capability="pca_entries", output_dir=tmp_path / "out"
+    )
+
+    db_path = PcaRunner().run(context=context, tool_path=_TOOL, artifact_path=artifact)
+
+    PcaRunner().export_db_to_json(db_path=db_path, json_path=tmp_path / "readback.json", capability="pca_entries")
+    rows = json.loads((tmp_path / "readback.json").read_text(encoding="utf-8"))
+    assert [(row["event_type"], row["path"], row["timestamp"]) for row in rows] == [
+        ("LastLaunch", "C:\\a.exe", "2024-03-05T09:12:44.120000Z"),
+        ("LastLaunch", "C:\\b.exe", "2024-03-05T09:15:02.007000Z"),
+        ("LastLaunch", "C:\\c.exe", None),
+        ("AbnormalExit", "\\tools\\d.exe", "2024-03-05T09:44:03.218000Z"),
+    ]
+    assert rows[3]["message"] == "Abnormal process exit with code 0x1"
+    assert rows[3]["exit_code"] == "0x1"
+    # No W_JUNTEI_UNKNOWN_FIELDS: the runner declares every field this version writes.
+    assert sorted(warning.split(":")[0] for warning in context.warnings) == ["W_JUNTEI_NO_RECORDS", "W_JUNTEI_PROBLEMS"]

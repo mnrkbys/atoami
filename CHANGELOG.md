@@ -19,6 +19,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   data when installed), with confidence and position, as inferred leads. It runs when Tesseract is found
   (`tools.tesseract` and `tools.tessdata` in `config/tools.yaml`, or `PATH`), adds about two minutes for a
   large cache, and only warns when it is not installed.
+- `pca_entries` reads the Program Compatibility Assistant logs of Windows 11 22H2 and later (`appcompat\pca`) with
+  Juntei: the last launch of programs, abnormal exits and other compatibility events, from the new artifact type
+  `pca_dir`, and `program_execution` includes it
+  ([ADR-0306](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0306-read-pca-logs-with-juntei.md)). A program
+  with no row may still have run. Existing cases need the disk image extracted again.
 - `windows_notifications` reads each user's `wpndatabase.db` (toast, tile and badge notifications still stored), one row
   per notification with the application, the times, the XML and its `text` strings, from the new artifact type
   `windows_notification_dir`

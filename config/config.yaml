@@ -844,6 +844,13 @@ capabilities:
         os: [windows]
         enabled: true
 
+  pca_entries:
+    artifact_types: [pca_dir]
+    runners:
+      - class: atoami.runners.juntei.juntei.PcaRunner
+        os: [windows]
+        enabled: true
+
   office_vba_modules:
     artifact_types: [office_macro_dir]
     runners:

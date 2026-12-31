@@ -235,6 +235,7 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("bits_jobs", "atoami.runners.bits.bits.BitsJobsRunner"): "full",
         ("office_vba_modules", "atoami.runners.office.vba.OfficeVbaRunner"): "class_scoped",
         ("windows_notifications", "atoami.runners.notifications.wpn.WindowsNotificationsRunner"): "class_scoped",
+        ("pca_entries", "atoami.runners.juntei.juntei.PcaRunner"): "class_scoped",
         ("binary_strings", "atoami.runners.strings.pstrings.PstringsRunner"): "class_scoped",
         **dict.fromkeys(
             (
