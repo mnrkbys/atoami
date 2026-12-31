@@ -1237,9 +1237,9 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 - `evtx_dump.records`（1件1行）/ `prefetch.header`・`runs`・`volumes`・`files_loaded`・`directories`（表ごとに別のツール）: `path` にディレクトリを指定するか省略すると、配下の `.evtx` / `.pf`（`dumpfiles` が付ける `.dat` / `.img` / `.vacb` を含む名前）をすべて読み、各行に `source_file` を付ける。メモリからダンプした `.evtx` と `.pf` は、メモリに無いページが0で埋まり、欠けた部分は黙って読み飛ばされる。行の数は「ファイルにあった数」の下限である。すべての結果が `coverage`（読めなかったチャンク・欠けたレコード数、`status`・`incomplete_fields`・`zero_pages`）を持つので、欠けを確かめる。`prefetch` の `status` が `complete` でも、欠けが無いことは保証しない。
 - `sevenzip.list`: アーカイブ（zip・7z・tar・gzip・RAR・CAB等）の1項目を1行にする（大きさ・時刻・属性・CRC・暗号化の有無）。結果の `archive` は形式・solid・ヘッダーの暗号化を示す。時刻の列（UTC）が欠けて `modified_local` だけがある項目は、タイムゾーンの分からない時刻である。`E_ADHOC_PASSWORD_REQUIRED` はパスワードが無いか誤り。置換文字を含む名前は `path_hex` を持ち、`args.name_encoding` で読み直せる。入れ子は1段ずつ開き、分割したアーカイブは扱わない。
 - `speakeasy.emulate`: APIの呼び出しと通信のイベントを1件1行で返す。接続先は `where` の `event` を `net_traffic` にして引く（`connect` 等の `args` にも出る）。標本はホストで実行されず、エミュレーターの中のホストは証拠のホストではない。受信データはエミュレーターの擬似の応答で、証拠ではない。
-- `windows.vadregexscan.VadRegExScan`: 値は16進の文字列で、`Offset` から128バイトを読み直してパターンが一致すれば一致した部分、一致しなければ（128バイトを超える一致、後読み等）128バイト全体である（一致より後の内容も含む）。検索語に合わない一致は根拠にしない。ヒット0件は、走査できたバイトに一致が無かったことだけを表す（ページの無い範囲は走査されない。UTF-16LEの探し方は`usage`）。
-- `windows.vadyarascan.VadYaraScan`: 値は16進の文字列で、検索語に合わない一致は根拠にしない。1 GiBを超えるVADは走査しない（固定値で、引数では変えられない）。上限内のVADは、読めない部分を0で埋めて走査するため、一致がそれに左右されうる。ヒット0件は、一致が存在しないことの証明ではない。
-- 休止状態の主イメージを読む`memprocfs.yara`・`memprocfs.pe_headers`・`memprocfs.vad_dump`: データの無いページをゼロとして読めたことにするので、一致や領域が無いことは根拠にならない。
+- `windows.vadregexscan.VadRegExScan`: 値は16進の文字列で、`Offset` から128バイトを読み直してパターンが一致すれば一致した部分、一致しなければ（128バイトを超える一致、後読み等）128バイト全体である（一致より後の内容も含む）。検索語に合わない一致は、Volatility 2.28.2の不具合で無関係な場所を読んだ可能性があるので、そのまま根拠にせず、`memprocfs.yara`（pid を渡す）など別の方法で確かめる。一致より先は `start_adhoc_derivation` の `windows.vadinfo.VadInfo` で領域を書き出して見る。ヒット0件は、走査できたバイトに一致が無かったことだけを表す（ページの無い範囲は走査されない。UTF-16LEの探し方は`usage`）。
+- `windows.vadyarascan.VadYaraScan`: 値は16進の文字列で、検索語に合わない一致は、Volatility 2.28.2の不具合で無関係な場所を読んだ可能性があるので、そのまま根拠にせず、`memprocfs.yara`（pid を渡す）など別の方法で確かめる。1 GiBを超えるVADは走査しない（固定値で、引数では変えられない）。上限内のVADは、読めない部分を0で埋めて走査するため、一致がそれに左右されうる。ヒット0件は、一致が存在しないことの証明ではない。
+- 休止状態の主イメージを読む`memprocfs.yara`・`memprocfs.pe_headers`・`memprocfs.vad_dump`: データの無いページをゼロとして読めたことにするので、一致や領域が無いことは根拠にならない（`absent_pages` はそのページを数えない）。
 
 派生のツールの`result_notes`に書く内容:
 

@@ -51,10 +51,12 @@ def test_the_vad_notes_say_what_a_match_value_holds_and_when_not_to_rely_on_it()
     regex = str(_analysis("windows.vadregexscan.VadRegExScan").result_notes)
     assert "16進" in regex
     assert "128バイト" in regex
-    assert "根拠にしない" in regex
+    assert "根拠にせず" in regex
+    assert "windows.vadinfo.VadInfo" in regex
     yara = str(_analysis("windows.vadyarascan.VadYaraScan").result_notes)
     assert "16進" in yara
-    assert "根拠にしない" in yara
+    assert "根拠にせず" in yara
+    assert "memprocfs.yara" in yara
     assert "1 GiB" in yara
     assert "0で埋め" in yara
     imports = _analysis("yara_x.pe_imports")
