@@ -10,7 +10,9 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import stat
+from dataclasses import replace
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +21,8 @@ import pytest
 from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
 from atoami.core.operation_log import append_operation_accepted, record_case_operation
-from atoami.mcp import row_value
+from atoami.mcp import investigation_ops, row_value
+from atoami.mcp.row_ref import decode_row_ref, encode_row_ref
 from atoami.report import collect, page
 from atoami.report.location import location
 from atoami.report.markup import Target, markdown, markers
@@ -27,6 +30,7 @@ from tests.mcp_harness import host_entry, make_context, ok, write_case, write_st
 from tests.test_mcp_investigation_record import Investigation, finding, obs
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from atoami.mcp.context import McpContext
@@ -533,8 +537,8 @@ def test_a_report_that_cites_nothing_has_no_sources_part(tmp_path: Path, capsys:
     body = document.split("</style>")[1]
 
     for absent in ('class="index"', "#sources", "Findings and evidence", "Basis:", "observations", "<details>"):
-        assert absent not in body.replace("no recorded finding or observation", "")
-    assert "cites no recorded finding or observation" in body
+        assert absent not in body.replace("no recorded finding or observation and names no row", "")
+    assert "cites no recorded finding or observation and names no row" in body
     assert "the report text alone" in body
     assert "the report text alone" in capsys.readouterr().err
 
@@ -552,7 +556,7 @@ def test_an_observation_written_under_a_finding_links_to_the_section_that_cites_
 
 def test_a_marker_links_where_the_text_is_prose() -> None:
     """RPL-001, RPL-002, RPL-005: paragraphs, cells, lists and emphasis link; code, headings and other forms stay text."""
-    targets = {"o2": Target(1, withdrawn=False), "a_b.c:d@e+f-1": Target(2, withdrawn=True)}
+    targets = {"obs:o2": Target("observation-1"), "obs:a_b.c:d@e+f-1": Target("observation-2", withdrawn=True)}
     linked = '<a href="#observation-1">[obs:o2]</a>'
     written = markdown('Security 7495 [obs:o2] [obs:a_b.c:d@e+f-1]\n\n| a |\n|---|\n| **[obs:o2]** |\n\n- *<"[obs:o2]"\x07*', targets)
 
@@ -617,4 +621,149 @@ def test_only_what_a_section_cites_is_linked_and_the_rest_is_named(tmp_path: Pat
 def test_the_markers_found_are_those_the_page_links(source: str, found: list[str]) -> None:
     """RPL-005, RPL-006: a control character moves no marker between prose and a heading for one reader only."""
     assert markers(source) == found
-    assert ("<a href=" in markdown(source, {"o1": Target(1, withdrawn=False)})) is bool(found)
+    assert ("<a href=" in markdown(source, {"obs:o1": Target("observation-1")})) is bool(found)
+
+
+def _named(context: McpContext, mark: str, record_id: int) -> dict[str, Any]:
+    locator = _row_observation(context, mark, record_id)["locator"]
+    return {"mark": mark, "ref": locator["ref"], "where": locator["where"]}
+
+
+def test_a_named_row_is_written_and_linked_without_an_observation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """RPR-001, RPR-004, RPR-005, RPR-006."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="first row"), _event(2, rule_title="second row")])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), finding("F1", confidence="observed"))
+    rows = [_named(context, "a", 1), _named(context, "b", 2)]
+    again = {**rows[0], "mark": "o1"}
+    body = "Security 1 [row:a]\n\n| s |\n|---|\n| 2 [row:b] |\n\n`[row:a]` [row:zz] [obs:o1]"
+    _publish(
+        investigation,
+        _section("s1", body, rows=rows, finding_refs=[{"id": "F1", "version": 1, "role": "assert"}]),
+        _section("s2", "[row:o1] [obs:zz] [row:a]", rows=[again]),
+    )
+    capsys.readouterr()
+    document = _exported(context, tmp_path)
+
+    links = re.findall(r'<a href="#(row-\d+)">\[row:(\w+)\]</a>', document)
+    assert links == [("row-1", "a"), ("row-2", "b"), ("row-1", "o1")]
+    assert document.count('id="row-1"') == document.count('id="row-2"') == 1
+    assert "first row" in document
+    assert "second row" in document
+    err = capsys.readouterr().err
+    for left in ("[row:zz]", "[obs:o1] in section 'Heading s1'", "[obs:zz]", "[row:a] in section 'Heading s2'"):
+        assert left in err
+    check = investigation.read("check", report_no=1)["items"][0]["diagnostics"]
+    assert [entry for entry in check["unresolved_marker"]["examples"] if "mark" in entry] == [
+        {"section_id": "s1", "mark": "zz", "reason": "not_named"},
+        {"section_id": "s2", "mark": "a", "reason": "not_named"},
+    ]
+    assert check["evidence_missing"]["total"] == 1
+
+    bare = _exported(context, tmp_path, "--without-records", name="bare.html")
+    assert '<a href="#row-1">[row:a]</a>' in bare
+    assert 'id="row-1"' in bare
+    assert "first row" not in bare
+    assert "named by" in bare
+    assert "Store generation" in bare
+
+
+def test_a_row_that_is_not_what_was_said_refuses_the_save(tmp_path: Path) -> None:
+    """RPR-002: a neighbouring ref, a missing row, an earlier generation, another case and a repeated mark."""
+    context, case_dir = _case(tmp_path, [_event(1), _event(2)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one, two = _named(context, "a", 1), _named(context, "b", 2)
+    missing = re.sub(r"/\d+/-/", "/999/-/", one["ref"])
+    for bad in (
+        {**one, "ref": two["ref"]},
+        {**one, "ref": missing},
+        {**one, "ref": one["ref"].replace("/IR-1/", "/IR-2/").replace("r2:IR-1/", "r2:IR-2/")},
+    ):
+        failure = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[bad])}]}])
+        assert failure.error_object.error_code == "E_RECORD_INVALID"
+        assert "row mark 'a'" in failure.error_object.message
+    investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[one, one])}]}])
+
+    investigation.write("draft", [{"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", "[row:a]", rows=[one])}])
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1), _event(2), _event(3)], source=EVTX)
+    stale = investigation.fail("draft", [{"op": "publish_report", "staging_id": "st", "expected_sections": ["s1"]}])
+    assert "earlier generation" in stale.error_object.message
+    assert investigation.read("status")["items"][0]["staging"]
+
+
+def test_named_rows_are_read_back_staged_and_survive_an_older_record(tmp_path: Path) -> None:
+    """RPR-003, RPR-007."""
+    context, case_dir = _case(tmp_path, [_event(n) for n in range(1, 4)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    record = next(case_dir.glob("investigation*.sqlite"))
+    with sqlite3.connect(record) as conn:  # as a record written before the rows were added
+        conn.executescript("DROP TABLE report_rows; DROP TABLE staging_rows;")
+    assert investigation.read("status")["items"]
+    rows = [_named(context, mark, n) for n, mark in enumerate("abc", start=1)]
+    investigation.write("draft", [{"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", "[row:a]", rows=rows)}])
+    investigation.write("draft", [{"op": "publish_report", "staging_id": "st", "expected_sections": ["s1"]}])
+
+    whole = investigation.read("report")["items"][0]
+    assert whole["rows"] == rows
+    cut = investigation.read("report", max_chars=len(json.dumps(rows[:1])) + 20)["items"][0]
+    assert cut["rows"] == rows[:1]
+    assert "rows" in cut["truncated"]
+    part = investigation.read("report", section_id="s1", field="rows", max_chars=20000)["items"][0]
+    assert json.loads(part["text"]) == rows
+
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1)], source=EVTX)
+    assert "Row not written: the store is being written, or was analyzed again" in _exported(context, tmp_path)
+
+
+def test_each_mark_keeps_its_own_condition_and_a_child_is_told_apart(tmp_path: Path) -> None:
+    """RPR-006: one row named by two conditions, and the child of a pattern-B parent."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="t")])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one = _named(context, "a", 1)
+    more = {**one, "mark": "b", "where": {**one["where"], "rule_title": {"eq": "t"}}}
+    _publish(investigation, _section("s1", "[row:a]", rows=[one]), _section("s2", "[row:b]", rows=[more]))
+    document = _exported(context, tmp_path, "--without-records")
+    block = document.split('id="row-1"')[1].split("</details>")[0]
+
+    assert block.count("named by") == 2
+    assert "rule_title" in block.split("b in ")[1]
+    assert "rule_title" not in block.split("a in ")[1].split("b in ")[0]
+    ref = decode_row_ref(one["ref"])
+    assert f"<code>{ref.generation}</code>" in block
+    child = replace(ref, capability="srum_network_usage", child_id=7)
+    written = page.render(
+        collect.Report("IR-1", "inv-1", "t", 1, None, "now", [collect.Section("h", "x", [], [], [{**one, "ref": encode_row_ref(child)}])], [], {}),
+        exported_at="now",
+        version="v",
+        row_of=None,
+    )
+    assert "<th>Child id</th><td><code>7</code>" in written
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (lambda row: {**row, "ref": row["ref"].replace("event_timeline", "no_such").replace("EvtxDumpRunner", "a.b.C")}, "unknown capability"),
+        (lambda row: {**row, "where": {**row["where"], "target_resource": {"is_null": True}}}, "does not hold"),
+    ],
+)
+def test_a_ref_or_condition_that_cannot_be_checked_refuses_the_save(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[[dict[str, Any]], dict[str, Any]],
+    said: str,
+) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    bad = change(_named(context, "a", 1))
+    # A store written before a column existed: the read gives no key for it.
+    monkeypatch.setattr(investigation_ops, "read_row", lambda *args: {k: v for k, v in row_value.read_row(*args).items() if k != "target_resource"})
+    failure = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[bad])}]}])
+
+    assert failure.error_object.error_code == "E_RECORD_INVALID"
+    assert "row mark 'a'" in failure.error_object.message
+    assert said in failure.error_object.message

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from atoami.core.adhoc_jobs import read_job, result_jsonl_path
 from atoami.mcp.catalog import case_creation_operation_id
 from atoami.mcp.errors import ToolFailure
-from atoami.mcp.investigation_store import entity_row, latest_report, open_for_read, version_row
+from atoami.mcp.investigation_store import entity_row, latest_report, open_for_read, report_rows, version_row
 from atoami.mcp.row_ref import decode_row_ref
 from atoami.mcp.row_value import RefChanged, RefRowMissing, read_row
 
@@ -53,6 +53,8 @@ class Section:
     judgments: list[Judgment]
     #: The observations the section cites itself.
     observation_ids: list[str]
+    #: The rows its text names: ``mark``, ``ref`` and ``where`` each (ADR-0318).
+    rows: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +141,7 @@ def _sections(conn: sqlite3.Connection, inv: str, report: sqlite3.Row) -> tuple[
         return utc is None, utc or "", observation_id
 
     rows = conn.execute("SELECT * FROM report_section WHERE investigation_id=? AND report_no=? ORDER BY position", (inv, number)).fetchall()
+    named = report_rows(conn, inv, number)
     for index, row in enumerate(rows):
         key = (inv, number, row["section_id"])
         cited: list[Judgment] = []
@@ -163,7 +166,7 @@ def _sections(conn: sqlite3.Connection, inv: str, report: sqlite3.Row) -> tuple[
                 "SELECT observation_id FROM report_cite WHERE investigation_id=? AND report_no=? AND section_id=? ORDER BY observation_id", key
             )
         ]
-        sections.append(Section(row["heading"], row["text"], cited, sorted(recorded(direct), key=by_time)))
+        sections.append(Section(row["heading"], row["text"], cited, sorted(recorded(direct), key=by_time), named.get(row["section_id"], [])))
     ordered = sorted(judgments.values(), key=lambda judgment: judgment.kind != "finding")  # stable: the citing order within a kind
     return sections, ordered, observations
 
@@ -173,7 +176,7 @@ def cited_row(cases_dir: Path, case_id: str, body: dict[str, Any]) -> Row | None
     locator = body["locator"]
     try:
         if locator["kind"] == "row":
-            return _store_row(cases_dir, case_id, locator)
+            return named_row(cases_dir, case_id, locator["ref"])
         if locator["kind"] == "adhoc_row":
             return _adhoc_row(cases_dir / case_id, body["arguments"]["operation_id"], locator["row"])
     except ToolFailure as failure:
@@ -183,8 +186,18 @@ def cited_row(cases_dir: Path, case_id: str, body: dict[str, Any]) -> Row | None
     return None
 
 
-def _store_row(cases_dir: Path, case_id: str, locator: dict[str, Any]) -> Row:
-    ref = decode_row_ref(locator["ref"])
+def named_row(cases_dir: Path, case_id: str, ref_text: str) -> Row:
+    """The row a ``_ref`` names, or why it cannot be written."""
+    try:
+        return _store_row(cases_dir, case_id, ref_text)
+    except ToolFailure as failure:
+        return Row(reason=f"the row cannot be read ({failure.error_object.error_code}: {failure.error_object.message})")
+    except (OSError, ValueError, KeyError) as exc:
+        return Row(reason=f"the row cannot be read ({type(exc).__name__}: {exc})")
+
+
+def _store_row(cases_dir: Path, case_id: str, ref_text: str) -> Row:
+    ref = decode_row_ref(ref_text)
     if ref.case_id != case_id:
         return Row(reason="the reference names another case")
     try:

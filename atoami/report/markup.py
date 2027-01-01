@@ -36,8 +36,9 @@ _LEVELS = {
     for level, words in (("high", ("高", "High", "高（High）")), ("medium", ("中", "Medium", "中（Medium）")), ("low", ("低", "Low", "低（Low）")))  # noqa: RUF001 -- the report format's own words
     for word in words
 }
-#: A mark after a source in a section's text that names an observation (ADR-0315); the ids are those the record accepts.
-_MARKER = re.compile(r"\[obs:([A-Za-z0-9_.:@+-]{1,128})\]")
+#: A mark after a source in a section's text that names an observation (ADR-0315) or a row of the section's ``rows`` (ADR-0318);
+#: the names are the ids the record accepts.
+_MARKER = re.compile(r"\[(obs|row):([A-Za-z0-9_.:@+-]{1,128})\]")
 _EMPHASIS = frozenset({"strong_open", "strong_close", "em_open", "em_close"})
 
 #: ``zero`` starts from nothing but paragraphs and text: raw HTML, images, links, autolinks and reference definitions stay off.
@@ -63,11 +64,11 @@ def code_block(value: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """Where the marker of one observation leads."""
+    """Where one marker leads."""
 
-    #: The number of the observation in the page; the link is built from it alone.
-    number: int
-    withdrawn: bool
+    #: The ``id`` in the page, which the server built; nothing of the text goes into it.
+    anchor: str
+    withdrawn: bool = False
 
 
 def _texts(tokens: list[Token]) -> Iterator[Token]:
@@ -80,10 +81,10 @@ def _texts(tokens: list[Token]) -> Iterator[Token]:
             yield from (child for child in token.children or [] if child.type == "text")
 
 
-def markers(source: str) -> list[str]:
-    """The observation ids of the markers of one section's text, in order and without repeats."""
+def markers(source: str, kind: str = "obs") -> list[str]:
+    """The names of the ``kind`` markers of one section's text, in order and without repeats."""
     tokens, _ = _parse(source)
-    return list(dict.fromkeys(found for token in _texts(tokens) for found in _MARKER.findall(token.content)))
+    return list(dict.fromkeys(name for token in _texts(tokens) for found, name in _MARKER.findall(token.content) if found == kind))
 
 
 def _parse(source: str) -> tuple[list[Token], dict[str, str]]:
@@ -103,7 +104,7 @@ def _parse(source: str) -> tuple[list[Token], dict[str, str]]:
 
 
 def markdown(source: str, targets: Mapping[str, Target] | None = None) -> str:
-    """The HTML of one section's text. A marker of an observation in ``targets`` becomes a link; any other stays text."""
+    """The HTML of one section's text. A marker whose ``kind:name`` is in ``targets`` becomes a link; any other stays text."""
     tokens, stand_ins = _parse(source)
     _mark_levels(tokens)
     for token in _texts(tokens):
@@ -174,11 +175,11 @@ def _linked(content: str, targets: Mapping[str, Target]) -> str:
     """``content`` as HTML text, each marker with a target inside a link."""
     written, end = [], 0
     for found in _MARKER.finditer(content):
-        target = targets.get(found[1])
+        target = targets.get(f"{found[1]}:{found[2]}")
         if target is None:
             continue
         state = " (withdrawn)" if target.withdrawn else ""
-        written.append(f'{text(content[end : found.start()])}<a href="#observation-{target.number}">{text(found[0])}</a>{state}')
+        written.append(f'{text(content[end : found.start()])}<a href="#{target.anchor}">{text(found[0])}</a>{state}')
         end = found.end()
     return "".join(written) + text(content[end:])
 

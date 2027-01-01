@@ -89,6 +89,10 @@ def _unresolved_markers(  # noqa: PLR0913, PLR0917 -- the sections, their texts 
                 version = version_row(conn, investigation_id, kind, ref["id"], int(ref["version"]))
                 if version is not None and version["update_no"] <= update_no:  # a reference to nothing is reported as unknown
                     cited.update(json.loads(version["body"]).get("observation_ids", []))
+        marks = {row["mark"] for row in section.get("rows", [])}
+        entries.extend(
+            {"section_id": section_id, "mark": mark, "reason": "not_named"} for mark in markers(texts[section_id], "row") if mark not in marks
+        )
         for observation_id in markers(texts[section_id]):
             reason = "not_recorded" if observation_id not in observations else None if observation_id in cited else "not_cited"
             if reason is not None:

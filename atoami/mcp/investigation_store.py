@@ -40,9 +40,35 @@ MAX_SECTION_BYTES = 32 * 1024
 MAX_REPORT_BYTES = 256 * 1024
 MAX_CALL_BYTES = 1024 * 1024
 MAX_OPS = 100
+#: The rows the sections of one report may name (ADR-0318).
+MAX_REPORT_ROWS = 1000
 
 #: The tables nothing may update or delete. ``staging`` is the only mutable one.
 _APPEND_ONLY = ("meta", "investigation", "updates", "entity_version", "question", "change", "report", "report_section", "report_ref", "report_cite")
+
+#: The rows a section names (ADR-0318). They were added without a new schema version: a record written before has neither table,
+#: is read as naming no rows, and gets them at its next write.
+_ROW_TABLES = """
+CREATE TABLE IF NOT EXISTS report_rows (
+    investigation_id TEXT NOT NULL, report_no INTEGER NOT NULL, section_id TEXT NOT NULL, named TEXT NOT NULL,
+    PRIMARY KEY (investigation_id, report_no, section_id)
+);
+CREATE TABLE IF NOT EXISTS staging_rows (
+    investigation_id TEXT NOT NULL, staging_id TEXT NOT NULL, section_id TEXT NOT NULL, named TEXT NOT NULL,
+    PRIMARY KEY (investigation_id, staging_id, section_id)
+);
+CREATE TRIGGER IF NOT EXISTS report_rows_no_update BEFORE UPDATE ON report_rows BEGIN SELECT RAISE(ABORT, 'report_rows is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS report_rows_no_delete BEFORE DELETE ON report_rows BEGIN SELECT RAISE(ABORT, 'report_rows is append-only'); END;
+"""
+
+
+def report_rows(conn: sqlite3.Connection, investigation_id: str, report_no: int) -> dict[str, list[dict[str, Any]]]:
+    """``section_id`` to the rows the section of report ``report_no`` names, for the sections that name any."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_rows'").fetchone() is None:
+        return {}
+    found = conn.execute("SELECT section_id, named FROM report_rows WHERE investigation_id=? AND report_no=?", (investigation_id, report_no))
+    return {row["section_id"]: json.loads(row["named"]) for row in found}
+
 
 SCHEMA_SQL = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -285,6 +311,7 @@ def open_for_write(case_dir: Path, creation_operation_id: str) -> sqlite3.Connec
                 break
         if conn is None:
             raise unavailable(reason="write_failed", message="the file vanished while it was opened")
+        conn.executescript(_ROW_TABLES)
     except (sqlite3.Error, OSError) as exc:
         if is_disk_full(exc):
             raise
