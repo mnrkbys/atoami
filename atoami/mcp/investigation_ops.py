@@ -651,8 +651,6 @@ class _Writer:
             return
         try:
             check_arguments(self.context, body["tool"], locator, body["arguments"], case_id=self.case_id)
-            if locator["kind"] == "adhoc_row":
-                self._check_adhoc_row_citation(op, locator, body["arguments"]["operation_id"])
             pinned = pin_for(self.context, self.case_id, body["tool"], locator, body["arguments"])
             if pinned is not None:
                 body["pinned"] = pinned  # what a read compares with, without running the call
@@ -662,6 +660,8 @@ class _Writer:
                 message=f"ops[{op.index}].arguments: {failure.error_object.message}",
                 details={**(failure.error_object.details or {}), "op": op.index},
             ) from failure
+        if locator["kind"] == "adhoc_row":
+            self._check_adhoc_row_citation(op, locator, body["arguments"]["operation_id"])
 
     def _check_adhoc_row_citation(self, op: Op, locator: dict[str, Any], operation_id: str) -> None:
         """The row is one a completed job of this case stored; the count is the one the job recorded, so no result is read."""
