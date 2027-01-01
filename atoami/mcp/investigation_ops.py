@@ -17,9 +17,11 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
+from atoami.core.adhoc_jobs import SEARCH_OPERATION, read_job, result_jsonl_path
 from atoami.core.failure import is_disk_full
+from atoami.mcp.adhoc_catalog import ANALYSIS
 from atoami.mcp.catalog import case_creation_operation_id, load_catalog
 from atoami.mcp.envelopes import ObjectEnvelope
 from atoami.mcp.errors import ToolFailure
@@ -41,6 +43,7 @@ from atoami.mcp.investigation_store import (
     utc_now,
     version_row,
 )
+from atoami.mcp.operation_status import job_state_and_error, read_accepted_operation
 from atoami.mcp.paging import canonical_json
 from atoami.mcp.query_profile import OMISSIBLE_KEY_COLUMNS, key_columns
 from atoami.mcp.read_scope import fingerprint
@@ -657,6 +660,31 @@ class _Writer:
                 message=f"ops[{op.index}].arguments: {failure.error_object.message}",
                 details={**(failure.error_object.details or {}), "op": op.index},
             ) from failure
+        if locator["kind"] == "adhoc_row":
+            self._check_adhoc_row_citation(op, locator, body["arguments"]["operation_id"])
+
+    def _check_adhoc_row_citation(self, op: Op, locator: dict[str, Any], operation_id: str) -> None:
+        """The row is one a completed job of this case stored; the count is the one the job recorded, so no result is read."""
+        case_dir = self.context.cases_dir / self.case_id
+        named = f"ops[{op.index}].arguments.operation_id {operation_id!r}"
+        again = "cite the operation_id of a completed job (list_adhoc_jobs shows them) and the _row of a row get_adhoc_result returned"
+
+        def refuse(problem: str, field: str = "arguments") -> NoReturn:
+            raise invalid(message=f"{problem}; {again}", op=op.index, field=field)
+
+        # Acceptance first: an id that names no job of this case must not reach the job directory.
+        kind = read_accepted_operation(case_dir, operation_id)
+        if kind not in (ANALYSIS, SEARCH_OPERATION):
+            refuse(f"{named} is not a job of this case whose rows get_adhoc_result reads")
+        derived = job_state_and_error(case_dir, operation_id)
+        if derived is None or derived[0] != "completed":
+            refuse(f"{named} is not completed (its state is {derived and derived[0]})")
+        job = read_job(case_dir, operation_id)
+        if job is None or not result_jsonl_path(case_dir, operation_id).is_file():
+            refuse(f"{named}: its result has been deleted; run the job again if the row is needed")
+        count = int(job.get("result_count", 0))
+        if locator["row"] >= count:
+            refuse(f"ops[{op.index}].locator.row {locator['row']} is outside the {count} rows of the job", "locator")
 
     def _check_row_citation(self, op: Op, locator: dict[str, Any]) -> None:
         ref = decode_row_ref(locator["ref"])

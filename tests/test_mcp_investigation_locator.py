@@ -39,15 +39,6 @@ MEM = "mem-001"
 SPECS = {spec.name: spec for spec in TOOLS}
 
 
-def _write_adhoc_job(case_dir: Path, operation_id: str) -> Path:
-    """A job get_adhoc_result would find: its record and its result file."""
-    job = case_dir / "adhoc" / operation_id
-    job.mkdir(parents=True)
-    (job / "job.json").write_text(json.dumps({"operation_id": operation_id}), encoding="utf-8")
-    result_jsonl_path(case_dir, operation_id).write_text("", encoding="utf-8")
-    return job
-
-
 def make_case(tmp_path: Path) -> tuple[McpContext, Path]:
     cases = tmp_path / "cases"
     case_dir = write_case(
@@ -666,19 +657,53 @@ def test_an_adhoc_row_is_reopened_as_the_stored_call_and_found_by_its_row_number
     assert investigation.read("observations", id="o1")["items"][0]["reopen"]["reason"] == "adhoc_result_deleted"
 
 
-def test_an_adhoc_result_deleted_after_it_was_cited_is_marked(tmp_path: Path) -> None:
-    context, case_dir = make_case(tmp_path)
-    job = _write_adhoc_job(case_dir, "op-9")
-    investigation = Investigation(context)
-    call = {"case_id": CASE, "operation_id": "op-9", "where": {"pid": {"eq": 4}}}
-    observe(investigation, "get_adhoc_result", {"kind": "adhoc_row", "row": 0}, arguments=call)
+def test_an_adhoc_result_deleted_after_it_was_cited_is_marked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.test_adhoc_result_filter import _job  # noqa: PLC0415 -- a finished job with six rows, as the tool's own tests build it
+    from tests.test_mcp_adhoc_memory import ARTIFACT_ID, CASE_ID, HOST_ID  # noqa: PLC0415 -- the case that job lives in
+
+    context, case_dir, operation_id = _job(tmp_path, monkeypatch)
+    call = {"case_id": CASE_ID, "operation_id": operation_id}
+    investigation = Investigation(context, case_id=CASE_ID)
+    investigation.start({**obs("o1"), **_adhoc(call, 0, HOST_ID, ARTIFACT_ID)})
     assert investigation.read("observations", id="o1")["items"][0]["reopen"]["available"] is True
-    shutil.rmtree(job)
+    shutil.rmtree(result_jsonl_path(case_dir, operation_id).parent)
     assert investigation.read("observations", id="o1")["items"][0]["reopen"] == {
         "available": False,
         "reason": "adhoc_result_deleted",
         "written_by_version": get_version(),
     }
+
+
+def _adhoc(call: dict[str, Any], row: int, host_id: str, artifact_id: str) -> dict[str, Any]:
+    locator = {"kind": "adhoc_row", "row": row}
+    return {"tool": "get_adhoc_result", "arguments": call, "locator": locator, "host_id": host_id, "artifact_id": artifact_id}
+
+
+def test_an_adhoc_row_must_be_a_row_a_completed_job_of_the_case_stored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from atoami.mcp import adhoc_memory  # noqa: PLC0415 -- the tool that starts the job that is left running
+    from tests.test_adhoc_result_filter import _job  # noqa: PLC0415 -- a finished job with six rows
+    from tests.test_mcp_adhoc_memory import ARTIFACT_ID, CASE_ID, HOST_ID, _arguments, _dispatched  # noqa: PLC0415 -- its case
+
+    context, case_dir, done = _job(tmp_path, monkeypatch)
+    running = _dispatched(adhoc_memory.START_MEMORY_PLUGIN_TOOL, context, _arguments(args={"pid": 5})).operation_id
+    investigation = Investigation(context, case_id=CASE_ID)
+    investigation.start()
+
+    def refusal(operation_id: str, row: int = 0) -> str:
+        call = {"case_id": CASE_ID, "operation_id": operation_id}
+        failed = investigation.fail("checkpoint", [{**obs("o2"), **_adhoc(call, row, HOST_ID, ARTIFACT_ID)}])
+        assert code(failed) == "E_RECORD_INVALID"
+        return failed.error_object.message
+
+    assert "is not a job of this case" in refusal("no-such-operation")  # another case's job is not in this case's log either
+    assert "is not a job of this case" in refusal("../escape")
+    assert "is not completed" in refusal(running)
+    assert "outside the 6 rows" in refusal(done, 6)
+    # The last row is accepted from the recorded count: the result file is not read.
+    result_jsonl_path(case_dir, done).write_text("", encoding="utf-8")
+    investigation.write("checkpoint", [{**obs("o1"), **_adhoc({"case_id": CASE_ID, "operation_id": done}, 5, HOST_ID, ARTIFACT_ID)}])
+    result_jsonl_path(case_dir, done).unlink()
+    assert "has been deleted" in refusal(done)
 
 
 def test_the_same_item_of_two_different_calls_is_two_observations(tmp_path: Path) -> None:

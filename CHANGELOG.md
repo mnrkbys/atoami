@@ -134,6 +134,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- `record_investigation` refuses an observation that cites an ad-hoc result row (`adhoc_row`) of a job that is not a
+  completed one of the case, whose result was deleted, or beyond its row count. Before, neither was checked.
 - The investigation guide explains how to match RDP cache tiles to connection logs, read long VBA modules
   in chunks, and interpret empty macro results.
 - `lnk_dir` keeps each shortcut at its path on the volume (`Users/<user>/...`) instead of

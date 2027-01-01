@@ -18,6 +18,7 @@ import pytest
 
 from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
+from atoami.core.operation_log import append_operation_accepted, record_case_operation
 from atoami.mcp import row_value
 from atoami.report import collect, page
 from atoami.report.location import location
@@ -103,6 +104,24 @@ def _cite(observation_id: str, tool: str, arguments: dict[str, Any], locator: di
     return {**obs(observation_id), "tool": tool, "arguments": arguments, "locator": locator}
 
 
+def _completed_job(case_dir: Path, lines: str) -> None:
+    """The ad-hoc job ``op-1`` of the case, accepted and ended with ``lines`` as its stored rows."""
+    job = case_dir / "adhoc" / "op-1"
+    job.mkdir(parents=True)
+    (job / "job.json").write_text(json.dumps({"operation_id": "op-1", "result_count": lines.count("\n")}), encoding="utf-8")
+    result_jsonl_path(case_dir, "op-1").write_text(lines, encoding="utf-8")
+    append_operation_accepted(case_dir=case_dir, case_id=CASE, operation="adhoc_analysis", operation_id="op-1", actor_username="u")
+    record_case_operation(
+        case_dir=case_dir,
+        case_id=CASE,
+        event_type="adhoc_analysis_finish",
+        result_status="success",
+        actor_username="u",
+        actor_origin="mcp_stdio",
+        operation_id="op-1",
+    )
+
+
 def _publish(investigation: Investigation, *sections: dict[str, Any]) -> None:
     numbered = [{"position": position, **item} for position, item in enumerate(sections, start=1)]
     investigation.write("draft", [{"op": "publish_report", "sections": numbered}])
@@ -164,10 +183,7 @@ def test_hidden_characters_are_written_visibly(tmp_path: Path) -> None:
 def test_row_citations_carry_the_row_and_others_the_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """RPH-004: ``row`` and ``adhoc_row`` carry every column of the row; ``hit`` and ``call`` the call and the place. Nothing runs."""
     context, case_dir = _case(tmp_path, [_event(1, rule_title="first row title"), _event(2)])
-    job = case_dir / "adhoc" / "op-1"
-    job.mkdir(parents=True)
-    (job / "job.json").write_text(json.dumps({"operation_id": "op-1"}), encoding="utf-8")
-    result_jsonl_path(case_dir, "op-1").write_text('{"pid": 4, "name": "zero"}\n{"pid": 5, "name": "one-row"}\n', encoding="utf-8")
+    _completed_job(case_dir, '{"pid": 4, "name": "zero"}\n{"pid": 5, "name": "one-row"}\n')
     investigation = Investigation(context)
     adhoc = _cite("o2", "get_adhoc_result", {"case_id": CASE, "operation_id": "op-1"}, {"kind": "adhoc_row", "row": 1})
     hit = _cite(
@@ -202,10 +218,7 @@ def test_row_citations_carry_the_row_and_others_the_call(tmp_path: Path, monkeyp
 def test_a_row_that_cannot_be_read_says_why(tmp_path: Path) -> None:
     """RPH-005: a reanalysis and a deleted job result; the export still succeeds."""
     context, case_dir = _case(tmp_path, [_event(1, rule_title="old title")])
-    job = case_dir / "adhoc" / "op-1"
-    job.mkdir(parents=True)
-    (job / "job.json").write_text("{}", encoding="utf-8")
-    result_jsonl_path(case_dir, "op-1").write_text('{"pid": 4}\n', encoding="utf-8")
+    _completed_job(case_dir, '{"pid": 4}\n')
     investigation = Investigation(context)
     adhoc = _cite("o2", "get_adhoc_result", {"case_id": CASE, "operation_id": "op-1"}, {"kind": "adhoc_row", "row": 0})
     investigation.start(_row_observation(context, "o1", 1), adhoc)
