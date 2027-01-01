@@ -882,7 +882,7 @@ class _Writer:
                 message = f"ops[{op.index}]: section {section_id!r}, row mark {item['mark']!r}: {reason}; nothing was written"
                 raise invalid(message=message, op=op.index, field="rows", section_id=section_id, mark=item["mark"])
 
-    def _named_row_problem(self, ref_text: str, where: dict[str, Any]) -> str | None:
+    def _named_row_problem(self, ref_text: str, where: dict[str, Any]) -> str | None:  # noqa: PLR0911 -- one return per reason
         """Why the row of a report cannot be named by ``ref_text`` and ``where``, or ``None``."""
         try:
             ref = row_target(ref_text, where)
@@ -898,7 +898,9 @@ class _Writer:
         for column, spec in where.items():
             operators = spec if isinstance(spec, dict) else {"in" if isinstance(spec, list) else "eq": spec}
             expected = operators.get("eq")
-            if row.get(column) != expected:
+            if column not in row:  # an older store without the column: nothing says it is null there
+                return f"where names {column}, which the store of the row does not hold"
+            if row[column] != expected:
                 return f"where says {column} is {expected!r}, but the row the ref names has {row.get(column)!r}"
         return None
 

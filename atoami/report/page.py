@@ -351,14 +351,17 @@ class _Page:
                     f"{label} {_value(value)}"
                     for label, value in (("host", target.host_id), ("artifact", target.artifact_id), ("capability", target.capability))
                 )
-                folded = _pairs([("Source", _value(target.source)), ("Row id", _value(target.row_id)), ("Named by", _value(item["where"]))])
+                child = [] if target.child_id is None else [("Child id", _value(target.child_id))]
+                folded = _pairs(
+                    [("Source", _value(target.source)), ("Row id", _value(target.row_id)), *child, ("Store generation", _value(target.generation))]
+                )
                 row = "" if self.named_row is None else self.rows.add(self.named_row(ref))
-                using = [(s, i["mark"]) for s, other in enumerate(self.report.sections) for i in other.rows if i["ref"] == ref]
-                back = ", ".join(f"{text(mark)} in {self.links([s])}" for s, mark in using)
-                marks = ", ".join(dict.fromkeys(mark for _, mark in using))
+                using = [(s, i) for s, other in enumerate(self.report.sections) for i in other.rows if i["ref"] == ref]
+                # Each mark keeps its own ``where``: two sections may name one row by different values.
+                named_by = "".join(f'<p class="place">{text(i["mark"])} in {self.links([s])}: named by {_value(i["where"])}</p>' for s, i in using)
+                marks = ", ".join(dict.fromkeys(i["mark"] for _, i in using))
                 written[ref] = (
-                    f'<div class="observation" id="row-{self.row_numbers[ref]}"><p class="muted">{back}</p>'
-                    f'<p class="place">{place} · {_value(item["where"])}</p>'
+                    f'<div class="observation" id="row-{self.row_numbers[ref]}"><p class="place">{place}</p>{named_by}'
                     f"<details><summary>Row {text(marks)}</summary>{folded}{row}</details></div>"
                 )
         return "".join(written.values())

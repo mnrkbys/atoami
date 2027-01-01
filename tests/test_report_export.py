@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import stat
+from dataclasses import replace
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +20,8 @@ import pytest
 
 from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
-from atoami.mcp import row_value
+from atoami.mcp import investigation_ops, row_value
+from atoami.mcp.row_ref import decode_row_ref, encode_row_ref
 from atoami.report import collect, page
 from atoami.report.location import location
 from atoami.report.markup import Target, markdown, markers
@@ -27,6 +29,7 @@ from tests.mcp_harness import host_entry, make_context, ok, write_case, write_st
 from tests.test_mcp_investigation_record import Investigation, finding, obs
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from atoami.mcp.context import McpContext
@@ -648,7 +651,8 @@ def test_a_named_row_is_written_and_linked_without_an_observation(tmp_path: Path
     assert '<a href="#row-1">[row:a]</a>' in bare
     assert 'id="row-1"' in bare
     assert "first row" not in bare
-    assert "Named by" in bare
+    assert "named by" in bare
+    assert "Store generation" in bare
 
 
 def test_a_row_that_is_not_what_was_said_refuses_the_save(tmp_path: Path) -> None:
@@ -698,3 +702,55 @@ def test_named_rows_are_read_back_staged_and_survive_an_older_record(tmp_path: P
 
     write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1)], source=EVTX)
     assert "Row not written: the store is being written, or was analyzed again" in _exported(context, tmp_path)
+
+
+def test_each_mark_keeps_its_own_condition_and_a_child_is_told_apart(tmp_path: Path) -> None:
+    """RPR-006: one row named by two conditions, and the child of a pattern-B parent."""
+    context, _ = _case(tmp_path, [_event(1, rule_title="t")])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one = _named(context, "a", 1)
+    more = {**one, "mark": "b", "where": {**one["where"], "rule_title": {"eq": "t"}}}
+    _publish(investigation, _section("s1", "[row:a]", rows=[one]), _section("s2", "[row:b]", rows=[more]))
+    document = _exported(context, tmp_path, "--without-records")
+    block = document.split('id="row-1"')[1].split("</details>")[0]
+
+    assert block.count("named by") == 2
+    assert "rule_title" in block.split("b in ")[1]
+    assert "rule_title" not in block.split("a in ")[1].split("b in ")[0]
+    ref = decode_row_ref(one["ref"])
+    assert f"<code>{ref.generation}</code>" in block
+    child = replace(ref, capability="srum_network_usage", child_id=7)
+    written = page.render(
+        collect.Report("IR-1", "inv-1", "t", 1, None, "now", [collect.Section("h", "x", [], [], [{**one, "ref": encode_row_ref(child)}])], [], {}),
+        exported_at="now",
+        version="v",
+        row_of=None,
+    )
+    assert "<th>Child id</th><td><code>7</code>" in written
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (lambda row: {**row, "ref": row["ref"].replace("event_timeline", "no_such").replace("EvtxDumpRunner", "a.b.C")}, "unknown capability"),
+        (lambda row: {**row, "where": {**row["where"], "target_resource": {"is_null": True}}}, "does not hold"),
+    ],
+)
+def test_a_ref_or_condition_that_cannot_be_checked_refuses_the_save(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[[dict[str, Any]], dict[str, Any]],
+    said: str,
+) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    bad = change(_named(context, "a", 1))
+    # A store written before a column existed: the read gives no key for it.
+    monkeypatch.setattr(investigation_ops, "read_row", lambda *args: {k: v for k, v in row_value.read_row(*args).items() if k != "target_resource"})
+    failure = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[bad])}]}])
+
+    assert failure.error_object.error_code == "E_RECORD_INVALID"
+    assert "row mark 'a'" in failure.error_object.message
+    assert said in failure.error_object.message

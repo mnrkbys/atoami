@@ -175,7 +175,11 @@ def _field_and_pointer(locator: dict[str, Any], columns: tuple[str, ...] | None)
 def row_target(ref_text: str, where: Any) -> RowRef:  # noqa: ANN401 -- the caller's JSON
     """The row a report names (ADR-0318): a ``_ref``, and the condition of a ``row`` locator that says which row was meant."""
     ref = decode_row_ref(ref_text)
-    _store_where(query_profile(ref.capability), ref.capability, where, single_row=True)
+    try:
+        profile = query_profile(ref.capability)
+    except (KeyError, ToolFailure) as exc:
+        raise _invalid(message=f"the ref names an unknown capability {ref.capability!r}", locator_field="ref") from exc
+    _store_where(profile, ref.capability, where, single_row=True)
     return ref
 
 
