@@ -27,6 +27,7 @@ from atoami.cli.case_commands import (
     status_case,
     unlock_case,
 )
+from atoami.cli.export_report_command import export_report
 from atoami.cli.extract_command import extract as extract_handler
 from atoami.cli.host_commands import add_host, delete_host
 from atoami.cli.prune_command import prune_extracted as prune_extracted_handler
@@ -76,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         "extract": extract_handler,
         "prune-extracted": prune_extracted_handler,
         "verify-artifact": verify_artifact,
+        "export-report": export_report,
         "run": run_case,
         "status": status_case,
         "cancel": cancel_case,
