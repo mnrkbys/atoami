@@ -320,6 +320,7 @@
 | 0312 | [Serve Ad-hoc Tool Notes With the Calls That Need Them](0312-serve-ad-hoc-tool-notes-with-the-calls-that-need-them.md) |
 | 0313 | [Export a Saved Report as One Inert HTML File](0313-export-a-saved-report-as-one-inert-html-file.md) |
 | 0315 | [Link Observation Markers of a Report to Their Sources](0315-link-observation-markers-of-a-report-to-their-sources.md) |
+| 0318 | [Name Rows in a Report Without Recording Observations](0318-name-rows-in-a-report-without-recording-observations.md) |
 
 - 目的: 設計書は「あるべき姿の最終形態」を書く場であり、選定の経緯・却下した代替案・その根拠を残す場を持たない。ADRはその履歴を担う。
 - 使い分け: 現在の仕様は`design/`が正本。ADRは決定時点の記録であり、現在の仕様の説明としては読まない。
