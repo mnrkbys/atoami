@@ -11,11 +11,14 @@ from __future__ import annotations
 import html
 import itertools
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from markdown_it import MarkdownIt
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
     from markdown_it.token import Token
 
 #: Control characters but the newline, the characters that change the direction of the text around them, the line and paragraph
@@ -33,6 +36,8 @@ _LEVELS = {
     for level, words in (("high", ("高", "High", "高（High）")), ("medium", ("中", "Medium", "中（Medium）")), ("low", ("低", "Low", "低（Low）")))  # noqa: RUF001 -- the report format's own words
     for word in words
 }
+#: A mark after a source in a section's text that names an observation (ADR-0315); the ids are those the record accepts.
+_MARKER = re.compile(r"\[obs:([A-Za-z0-9_.:@+-]{1,128})\]")
 _EMPHASIS = frozenset({"strong_open", "strong_close", "em_open", "em_close"})
 
 #: ``zero`` starts from nothing but paragraphs and text: raw HTML, images, links, autolinks and reference definitions stay off.
@@ -56,8 +61,33 @@ def code_block(value: str) -> str:
     return f"<pre><code>{text(value)}</code></pre>"
 
 
-def markdown(source: str) -> str:
-    """The HTML of one section's text."""
+@dataclass(frozen=True, slots=True)
+class Target:
+    """Where the marker of one observation leads."""
+
+    #: The number of the observation in the page; the link is built from it alone.
+    number: int
+    withdrawn: bool
+
+
+def _texts(tokens: list[Token]) -> Iterator[Token]:
+    """The text tokens a marker can be a link in: not those of code, which have another type, nor those of a heading."""
+    heading = False
+    for token in tokens:
+        if token.type in {"heading_open", "heading_close"}:
+            heading = token.type == "heading_open"
+        elif token.type == "inline" and not heading:
+            yield from (child for child in token.children or [] if child.type == "text")
+
+
+def markers(source: str) -> list[str]:
+    """The observation ids of the markers of one section's text, in order and without repeats."""
+    tokens = _PARSER.parse(source.replace("\r\n", "\n"))
+    return list(dict.fromkeys(found for token in _texts(tokens) for found in _MARKER.findall(token.content)))
+
+
+def markdown(source: str, targets: Mapping[str, Target] | None = None) -> str:
+    """The HTML of one section's text. A marker of an observation in ``targets`` becomes a link; any other stays text."""
     source = source.replace("\r\n", "\n")
     # The parser rewrites a NUL and a lone CR and trims some other controls, so each hidden character but the tab goes through it as a
     # private-use character the text does not hold, and is written visibly only afterwards. A visible form put in beforehand would be
@@ -68,6 +98,8 @@ def markdown(source: str) -> str:
     stand_ins = dict(zip(hidden, free, strict=False))
     tokens = _PARSER.parse(source.translate(str.maketrans(stand_ins)))
     _mark_levels(tokens)
+    for token in _texts(tokens):
+        token.meta = {"targets": targets or {}}
     written = _render(tokens)
     return written.translate(str.maketrans({stand_in: _written(character) for character, stand_in in stand_ins.items()}))
 
@@ -123,9 +155,24 @@ def _token(token: Token) -> str:
             written = code_block(token.content)
         case "hr":
             written = "<hr>"
+        case "text" if token.meta:
+            written = _linked(token.content, token.meta["targets"])
         case _:
             written = text(token.content)
     return written
+
+
+def _linked(content: str, targets: Mapping[str, Target]) -> str:
+    """``content`` as HTML text, each marker with a target inside a link."""
+    written, end = [], 0
+    for found in _MARKER.finditer(content):
+        target = targets.get(found[1])
+        if target is None:
+            continue
+        state = " (withdrawn)" if target.withdrawn else ""
+        written.append(f'{text(content[end : found.start()])}<a href="#observation-{target.number}">{text(found[0])}</a>{state}')
+        end = found.end()
+    return "".join(written) + text(content[end:])
 
 
 def _tag(token: Token, kind: str, slash: str) -> str:

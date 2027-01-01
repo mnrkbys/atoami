@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Minoru Kobayashi <unknownbit@gmail.com>
 # ruff: noqa: RUF001 -- the confidence levels as the report format writes them, with full-width parentheses
-"""``export-report``: a saved report as one inert HTML file (14.110 RPH-001 to RPH-010; ADR-0313). All data is synthetic."""
+"""``export-report``: a saved report as one inert HTML file (14.110, 14.112; ADR-0313, ADR-0315). All data is synthetic."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from atoami.core.adhoc_jobs import result_jsonl_path
 from atoami.mcp import row_value
 from atoami.report import collect, page
 from atoami.report.location import location
-from atoami.report.markup import markdown
+from atoami.report.markup import Target, markdown, markers
 from tests.mcp_harness import host_entry, make_context, ok, write_case, write_store
 from tests.test_mcp_investigation_record import Investigation, finding, obs
 
@@ -535,3 +535,63 @@ def test_an_observation_written_under_a_finding_links_to_the_section_that_cites_
 
     assert document.count('<div class="observation"') == 1
     assert 'o1 · Cited in <a href="#section-2">' in document.split('<div class="observation"')[1]
+
+
+def test_a_marker_links_where_the_text_is_prose() -> None:
+    """RPL-001, RPL-002, RPL-005: paragraphs, cells, lists and emphasis link; code, headings and other forms stay text."""
+    targets = {"o2": Target(1, withdrawn=False), "a_b.c:d@e+f-1": Target(2, withdrawn=True)}
+    linked = '<a href="#observation-1">[obs:o2]</a>'
+    written = markdown('Security 7495 [obs:o2] [obs:a_b.c:d@e+f-1]\n\n| a |\n|---|\n| **[obs:o2]** |\n\n- *<"[obs:o2]"\x07*', targets)
+
+    assert written.count(linked) == 3
+    assert '<a href="#observation-2">[obs:a_b.c:d@e+f-1]</a> (withdrawn)' in written
+    assert f"&lt;&quot;{linked}&quot;\\u0007" in written
+
+    plain = "`[obs:o2]`\n\n# [obs:o2]\n\nsetext [obs:o2]\n===\n\n```\n[obs:o2]\n```\n\n    [obs:o2]\n\n[obs:o2, o3] [OBS:o2] [obs:O2] [o2]"
+    assert markdown(plain, targets) == markdown(plain)
+    assert markers(plain) == ["O2"]
+    assert markdown('[obs:"><x>] [obs:' + "a" * 129 + "]", targets) == markdown('[obs:"><x>] [obs:' + "a" * 129 + "]")
+
+
+def test_only_what_a_section_cites_is_linked_and_the_rest_is_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """RPL-003, RPL-004, RPL-006: the export and the check judge the same markers the same way."""
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(*(obs(f"o{n}") for n in range(1, 6)), finding("F1", observation_ids=["o1"]), finding("F2", observation_ids=["o4"]))
+    investigation.write(
+        "correction",
+        [
+            {**finding("F1", observation_ids=["o2"]), "op": "revise_finding", "change": {"kind": "correct", "reason": "r", "evidence_ids": ["o2"]}},
+            {"op": "withdraw_observation", "id": "o3", "reason": "r", "change": {"reason": "r"}},
+        ],
+    )
+    body = "[obs:o1] [obs:o2] [obs:o3] [obs:o4] [obs:o5] [obs:o9] `[obs:o8]`"
+    refs = [{"id": "F1", "version": 1, "role": "note"}, {"id": "F1", "version": 2, "role": "assert"}]
+    first = _section("s1", body, finding_refs=refs, observation_ids=["o3"])
+    second = _section("s2", "[obs:o5]", observation_ids=["o5"], finding_refs=[{"id": "F2", "version": 1, "role": "assert"}])
+    _publish(investigation, first, second)
+    capsys.readouterr()
+    document = _exported(context, tmp_path)
+    one, two = (part.split("</section>")[0] for part in document.split("<section ")[1:3])
+
+    text = one.split("</aside>")[1]
+    assert re.findall(r'<a href="#observation-\d+">\[obs:(o\d)\]</a>( \(withdrawn\))?', text) == [("o1", ""), ("o2", ""), ("o3", " (withdrawn)")]
+    assert all(f'id="observation-{number}"' in document for number in re.findall(r'href="#observation-(\d+)"', document))
+    assert ">[obs:o5]</a>" in two
+    left = [line for line in capsys.readouterr().err.splitlines() if line.startswith("Left as text")]
+    assert [re.search(r"\[obs:(\w+)\] in section '([^']+)'", line).groups() for line in left] == [  # type: ignore[union-attr]
+        ("o4", "Heading s1"),
+        ("o5", "Heading s1"),
+        ("o9", "Heading s1"),
+    ]
+
+    expected = [
+        {"section_id": "s1", "observation_id": "o4", "reason": "not_cited"},
+        {"section_id": "s1", "observation_id": "o5", "reason": "not_cited"},
+        {"section_id": "s1", "observation_id": "o9", "reason": "not_recorded"},
+    ]
+    draft = [{key: value for key, value in section.items() if key != "heading"} for section in (first, second)]
+    for arguments in ({"report_no": 1}, {"sections": draft}):
+        check = investigation.read("check", **arguments)["items"][0]
+        assert check["diagnostics"]["unresolved_marker"] == {"total": 3, "examples": expected}
+        assert "unresolved_marker" not in check["not_checked"]

@@ -11,12 +11,12 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from atoami.report.location import location
-from atoami.report.markup import markdown, text
+from atoami.report.markup import Target, markdown, markers, text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from atoami.report.collect import Judgment, Observation, Report, Row
+    from atoami.report.collect import Judgment, Observation, Report, Row, Section
 
 #: A longer value is cut, and the page says so.
 MAX_VALUE_CHARS = 4000
@@ -125,6 +125,16 @@ def notice(report: Report, *, rows: bool) -> str:
     if not cites(report):
         return NOTICE_TEXT_ONLY
     return NOTICE_WITH_ROWS if rows else NOTICE_WITHOUT_ROWS
+
+
+def _cited(section: Section) -> set[str]:
+    """The observations ``section`` cites, itself or through a finding or candidate version it names."""
+    return set(section.observation_ids).union(*(judgment.observation_ids for judgment in section.judgments))
+
+
+def unresolved_markers(report: Report) -> list[tuple[str, str]]:
+    """The ``(section heading, observation id)`` of the markers the page leaves as text."""
+    return [(section.heading, found) for section in report.sections for found in markers(section.text) if found not in _cited(section)]
 
 
 def _cut(value: Any) -> tuple[str, str]:  # noqa: ANN401 -- any stored value
@@ -290,6 +300,11 @@ class _Page:
             f'<p class="muted">{text(self.name(judgment))}</p>{state}{_pairs(pairs)}{record}<p>{rested}:</p>{observations}</article>'
         )
 
+    def text(self, section: Section) -> str:
+        """A section's own text, its markers linked to the observations it cites."""
+        targets = {item: Target(self.numbers[item], self.report.observations[item].withdrawn) for item in _cited(section)}
+        return markdown(section.text, targets)
+
     def index(self, section_number: int) -> str:
         """What a section rests on, before its text."""
         section = self.report.sections[section_number]
@@ -346,7 +361,7 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
     language = ' lang="ja"' if any(_KANA.search(part) for part in written) else ""
     page = _Page(report, row_of)
     sections = [
-        f'<section id="section-{number}">\n<h2>{text(section.heading)}</h2>\n{page.index(number - 1)}\n{markdown(section.text)}\n</section>\n'
+        f'<section id="section-{number}">\n<h2>{text(section.heading)}</h2>\n{page.index(number - 1)}\n{page.text(section)}\n</section>\n'
         for number, section in enumerate(report.sections, start=1)
     ]
     legend = f'<p class="muted">{_LEVEL_NOTE}</p>\n' if any('<span class="level ' in section for section in sections) else ""
