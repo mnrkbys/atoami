@@ -393,8 +393,22 @@ $forensic-triage Resume investigation <investigation-id> of case demo from its r
 ```
 
 You can also ask for an earlier report or for the changes after a given report.
-There is currently no command or tool that exports a record to an HTML or Word
-file.
+
+#### Export a saved report as HTML
+
+To hand a saved report to a reader, write it as one HTML file with an appendix
+of the observations it cites and the rows they name:
+
+```bash
+uv run atoami export-report --case-id demo --investigation-id <investigation-id> --output demo-report.html
+```
+
+It takes the latest report unless you give `--report <n>`, and `--cases-dir` if
+the case is not under `./cases`. It does not overwrite a file and does not write
+under a case directory. The rows can contain secrets, such as passwords on a
+command line. `--without-records` leaves them out, but the facts, tool arguments
+and cited values remain: check the file before you pass it on. Only saved
+reports can be exported, and there is no Word output.
 
 See [`record_investigation`](docs/mcp/07-tool-catalog.md#record_investigation)
 and [`get_investigation_record`](docs/mcp/07-tool-catalog.md#get_investigation_record),

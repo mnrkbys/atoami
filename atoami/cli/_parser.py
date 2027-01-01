@@ -258,6 +258,22 @@ def _add_verify_artifact_parser(subparsers: argparse._SubParsersAction) -> None:
     _add_background_options(verify_p, help_text="Run the verification in the background")
 
 
+def _add_export_report_parser(subparsers: argparse._SubParsersAction) -> None:
+    export_p = subparsers.add_parser(
+        "export-report",
+        help="Write a saved report of the investigation record as one self-contained HTML file with its cited observations.",
+    )
+    _add_case_target(export_p)
+    export_p.add_argument("--investigation-id", required=True, help="Investigation whose report is written")
+    export_p.add_argument("--report", type=int, default=None, help="Report number; the latest saved report if omitted")
+    export_p.add_argument(
+        "--output",
+        required=True,
+        help="HTML file to create; an existing file is not overwritten. On Windows it inherits the folder's permissions, so others who can read the folder can read it",
+    )
+    export_p.add_argument("--without-records", action="store_true", help="Leave the stored rows of the cited observations out")
+
+
 def _add_scope_options(parser: argparse.ArgumentParser) -> None:
     """``--host-id`` / ``--artifact-id``: narrow ``run`` and ``reanalyze`` to one host or one artifact."""
     parser.add_argument("--host-id", default=None, help="Optional host filter; narrowing scope to a single host.")
@@ -608,6 +624,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_extract_parser(subparsers)
     _add_prune_extracted_parser(subparsers)
     _add_verify_artifact_parser(subparsers)
+    _add_export_report_parser(subparsers)
     _add_run_parser(subparsers)
     _add_reanalyze_parser(subparsers)
     _add_status_parser(subparsers)

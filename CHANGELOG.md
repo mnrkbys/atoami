@@ -12,6 +12,12 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- `export-report` writes a saved report of the investigation record as one self-contained HTML file. It ends with the
+  cited observations grouped under the findings that rest on them, in time order, with the tool call and stored row of
+  each folded. It runs no script and loads nothing from outside. Rows can
+  contain secrets; `--without-records` leaves them out, and the facts, tool arguments and locators remain
+  ([ADR-0313](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0313-export-a-saved-report-as-one-inert-html-file.md)).
+  It adds the dependency `markdown-it-py`; run `uv sync` after updating.
 - `setup-tools` installs Tesseract 5.5.6 with English and Japanese `tessdata_fast` 4.1.0 on Windows x64 and Linux
   x86_64, so `rdp_cache_text` needs no manual installation
   ([ADR-0310](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0310-install-tesseract-with-setup-tools.md)).

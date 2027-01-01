@@ -156,4 +156,5 @@ Python dependencies are installed by the package manager and are not part of
 this repository. Their licenses are in the installed packages. They include
 `dissect.target` and `flow.record` (AGPL-3.0-or-later), `yarp` (GPL-3.0),
 `libfwsi-python` and `libfwps-python` (LGPL-3.0-or-later), and packages under
-the MIT, BSD-3-Clause and Apache-2.0 licenses.
+the MIT, BSD-3-Clause and Apache-2.0 licenses, among them `markdown-it-py` and
+`mdurl` (MIT).
