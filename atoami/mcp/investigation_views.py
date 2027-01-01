@@ -670,8 +670,9 @@ def _check(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]:
         update_no = request.as_of
         previous = latest_report(conn, inv, update_no)
         sections = parse_draft_sections(request.sections)
-        hashes = None
+        hashes = texts = None
         if sections and all(isinstance(section.get("text"), str) for section in sections):
+            texts = {section["section_id"]: section["text"] for section in sections}
             hashes = {section["section_id"]: hashlib.sha256(section["text"].encode("utf-8", "surrogatepass")).hexdigest() for section in sections}
         report_no = None
     else:
@@ -712,9 +713,23 @@ def _check(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]:
                 "SELECT section_id, text_sha256 FROM report_section WHERE investigation_id=? AND report_no=?", (inv, report["report_no"])
             )
         }
+        texts = {
+            row["section_id"]: row["text"]
+            for row in conn.execute(
+                "SELECT section_id, text FROM report_section WHERE investigation_id=? AND report_no=?", (inv, report["report_no"])
+            )
+        }
         report_no = int(report["report_no"])
     result = run_check(
-        conn, inv, update_no=update_no, previous=previous, sections=sections, text_hashes=hashes, saved_report_no=report_no, later_until=request.as_of
+        conn,
+        inv,
+        update_no=update_no,
+        previous=previous,
+        sections=sections,
+        text_hashes=hashes,
+        texts=texts,
+        saved_report_no=report_no,
+        later_until=request.as_of,
     )
     diagnostics = result["diagnostics"]
     if request.category is not None:

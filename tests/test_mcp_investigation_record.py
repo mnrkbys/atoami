@@ -759,7 +759,7 @@ def test_a_check_without_text_says_what_it_did_not_check(tmp_path: Path) -> None
     investigation = Investigation(make_case(tmp_path))
     investigation.start(obs("o1"), finding("F1", observation_ids=["o1"]))
     result = investigation.read("check", sections=[{"section_id": "a", "finding_refs": [{"id": "F1", "version": 1, "role": "assert"}]}])["items"][0]
-    assert result["not_checked"] == ["undeclared_change"]
+    assert result["not_checked"] == ["undeclared_change", "unresolved_marker"]
     assert result["report_no"] is None
     with_text = investigation.read(
         "check", sections=[{"section_id": "a", "text": "x", "finding_refs": [{"id": "F1", "version": 1, "role": "assert"}]}]

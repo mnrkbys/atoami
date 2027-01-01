@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- In an exported report, `[obs:<observation id>]` written after a source in a section's text links to that observation
+  at the end of the file, when the section cites it. Other markers stay text: `export-report` names them on standard
+  error, and `get_investigation_record` `view: check` lists them as `unresolved_marker`
+  ([ADR-0315](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0315-link-observation-markers-of-a-report-to-their-sources.md)).
 - `export-report` writes a saved report of the investigation record as one self-contained HTML file. It ends with the
   cited observations grouped under the findings that rest on them, in time order, with the tool call and stored row of
   each folded. It runs no script and loads nothing from outside. Rows can
