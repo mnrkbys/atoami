@@ -55,6 +55,7 @@ ALLOWED |= {
     "article",
     "details",
     "summary",
+    "b",
 }
 ATTRIBUTES = {"charset", "http-equiv", "content", "class", "id", "href", "start", "lang", "name"}
 
@@ -310,15 +311,15 @@ def test_sources_come_from_the_named_versions_and_appear_once(tmp_path: Path) ->
     document = _exported(context, tmp_path)
     old, new, direct = document.split("<section ")[1:4]
 
-    assert "finding F1 version 1</a>" in old
-    assert "(not current)" in old
-    assert "finding F1 version 2</a>" in new
-    assert "(not current)" not in new
+    assert "finding F1 (not current, version 1)</a>" in old
+    assert "finding F1 (revised, version 2)</a>" in new
+    assert "not current" not in new
     assert ">o1</a>" in direct
     assert document.count('<div class="observation"') == 2
     appendix = document.split('<h2 id="sources">')[1]
     assert appendix.index("sources-findings") < appendix.index("sources-earlier")
     assert "sources-direct" not in appendix  # o1 is already under the earlier version
+    assert page._DIRECT_NOTE not in document
     assert "Observations this version rested on (not the grounds for replacing or withdrawing it)" in appendix.split('id="sources-earlier"')[1]
 
 
@@ -356,7 +357,7 @@ def test_the_markdown_subset() -> None:
     written = markdown("# T\n\n- a\n  - **b** *c*\n\n3. d\n\n| h |\n|---|\n| `x\\|y` |\n\n---\n\n    code\n\nC:\\Users\\a &lt; [l](u)")
     assert written == (
         "<h3>T</h3><ul><li>a<ul><li><strong>b</strong> <em>c</em></li></ul></li></ul>"
-        '<ol start="3"><li>d</li></ol><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table>'
+        '<ol start="3"><li>d</li></ol><div class="scroll"><table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table></div>'
         "<hr><pre><code>code\n</code></pre><p>C:\\Users\\a &amp;lt; [l](u)</p>"
     )
 
@@ -438,9 +439,11 @@ def test_the_marks_are_grey_words_and_every_link_lands(tmp_path: Path) -> None:
         assert f"Basis: {confidence}</span>" in document
     assert "<td>高</td>" in document
     style = document.split("<style>")[1].split("</style>")[0]
-    for colour in re.findall(r"#([0-9a-fA-F]{3,6})\b", style):
+    marks = [rule for rule in style.split("}") if rule.lstrip().startswith(".basis")]
+    assert len(marks) == 4
+    for colour in re.findall(r"#([0-9a-fA-F]{3,6})\b", "".join(marks)):
         digits = colour if len(colour) == 6 else "".join(c * 2 for c in colour)
-        assert digits[0:2] == digits[2:4] == digits[4:6] or digits.lower() in {"5b2d8e", "e3d5f2"}
+        assert digits[0:2] == digits[2:4] == digits[4:6]
     parsed = _Page(document)
     anchors = {attributes["id"] for _, attributes in parsed.tags if "id" in attributes}
     assert {attributes["href"][1:] for tag, attributes in parsed.tags if tag == "a"} <= anchors
@@ -457,8 +460,8 @@ def test_only_a_level_in_a_confidence_column_is_shaded() -> None:
         ("level-medium", "<strong>Medium</strong>"),
         ("level-low", "低（Low）"),
     ]
-    assert written.count("class=") == 3
-    assert "class=" not in markdown("| 信頼度 |\n|---|\n| 高 |\n\n高")
+    assert written.count('class="level ') == 3
+    assert 'class="level' not in markdown("| 信頼度 |\n|---|\n| 高 |\n\n高")
 
 
 def test_the_shade_is_explained_only_where_there_is_one(tmp_path: Path) -> None:
@@ -481,5 +484,54 @@ def test_a_withdrawn_observation_says_so_where_it_is_only_named(tmp_path: Path) 
     _publish(investigation, _section("s1", finding_refs=[{"id": f"F{n}", "version": 1, "role": "assert"} for n in (1, 2)], observation_ids=["o1"]))
     document = _exported(context, tmp_path)
 
-    assert document.count(">o1</a> (withdrawn): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
-    assert stored in document.split("<details>")[1]
+    assert document.count(">o1</a> (withdrawn, version 2): 2026-01-01T00:00:00.12Z") == 2  # the section's list and the second finding
+    assert stored in document.split("<summary>Source of o1</summary>")[1]
+    assert "This observation was withdrawn (version 2)." in document.split("<details><summary>Source of o1")[0]
+
+
+def test_a_first_version_is_not_numbered_and_the_text_links_back(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), obs("o2"), finding("F1", observation_ids=["o1"], target="host-a", period="03:00"))
+    _publish(investigation, _section("s1", finding_refs=[{"id": "F1", "version": 1, "role": "assert"}], observation_ids=["o2"]))
+    document = _exported(context, tmp_path)
+    shown = re.sub(r"<details>.*?</details>", "", document.split("</style>")[1], flags=re.DOTALL)
+
+    assert "version" not in shown.split('<div class="facts">')[1].split("</div>", 1)[1]
+    assert "<tr><th>Version</th><td>1</td></tr>" in document
+    assert '<p class="muted">finding F1</p>' in shown
+    assert re.findall(r"<th>([^<]+)</th>", shown.split('<p class="muted">finding F1</p>')[1].split("</table>")[0])[:3] == [
+        "Target",
+        "Period",
+        "Cited in",
+    ]
+    assert 'o2 · Cited in <a href="#section-1">' in shown
+    assert page._DIRECT_NOTE in shown.split('id="sources-direct"')[1]
+    assert '<p class="fact">fact of o1</p>' in shown
+
+
+def test_a_report_that_cites_nothing_has_no_sources_part(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    _publish(investigation, _section("s1", "text alone"))
+    capsys.readouterr()
+    document = _exported(context, tmp_path)
+    body = document.split("</style>")[1]
+
+    for absent in ('class="index"', "#sources", "Findings and evidence", "Basis:", "observations", "<details>"):
+        assert absent not in body.replace("no recorded finding or observation", "")
+    assert "cites no recorded finding or observation" in body
+    assert "the report text alone" in body
+    assert "the report text alone" in capsys.readouterr().err
+
+
+def test_an_observation_written_under_a_finding_links_to_the_section_that_cites_it_directly(tmp_path: Path) -> None:
+    context, _ = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"), finding("F1", observation_ids=["o1"]))
+    _publish(investigation, _section("s1", finding_refs=[{"id": "F1", "version": 1, "role": "assert"}]), _section("s2", observation_ids=["o1"]))
+    document = _exported(context, tmp_path)
+
+    assert document.count('<div class="observation"') == 1
+    assert 'o1 · Cited in <a href="#section-2">' in document.split('<div class="observation"')[1]

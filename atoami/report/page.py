@@ -28,43 +28,64 @@ MAX_PLACE_CHARS = 200
 #: Hiragana and katakana: only Japanese is written with them, so their presence says the report is Japanese.
 _KANA = re.compile("[\u3041-\u3096\u30a1-\u30fa\u31f0-\u31ff\uff66-\uff9f]")
 
-# Greys, and one purple for the confidence cells of the report text: another colour would read as safe or dangerous.
+# The marks stay apart from the page's colours: a finding's Basis is grey and a confidence level purple, and neither is red, green or
+# blue, which would read as safe or dangerous. The Japanese fonts apply to a page marked Japanese only.
 _STYLE = """
 * { box-sizing: border-box; }
-body { font-family: system-ui, sans-serif; line-height: 1.7; margin: 0; color: #222; }
-a { color: #222; }
+body { margin: 0; color: #1c2430; background: #f6f7f9; font: 16px/1.75 system-ui, sans-serif; }
+:lang(ja) body { font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", sans-serif; }
+a { color: #1f5fa8; }
 .layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); max-width: 92rem; margin: auto; }
-nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 1.5rem 1rem; font-size: 0.9rem; }
+nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 2rem 1.25rem; font-size: 0.9rem; }
 nav ul { list-style: none; padding: 0; margin: 0; }
 nav ul ul { padding-left: 1rem; }
-main { padding: 1.5rem 2rem; min-width: 0; border-left: 1px solid #ccc; }
+nav li { margin: 0.35rem 0; }
+nav a { text-decoration: none; }
+main { background: #fff; padding: 2.5rem 3rem; min-width: 0; border-left: 1px solid #d9dee5; border-right: 1px solid #d9dee5; }
 nav, main { overflow-wrap: anywhere; }
-h2 { border-bottom: 2px solid #222; margin-top: 2.5rem; }
-table { border-collapse: collapse; display: block; overflow-x: auto; margin: 0.5rem 0; }
-th, td { border: 1px solid #bbb; padding: 0.25rem 0.6rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
-th { background: #f2f2f2; }
-code, pre { font-family: ui-monospace, monospace; background: #f2f2f2; }
-code { overflow-wrap: anywhere; }
-pre { padding: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-pre code { background: none; }
-.notice { border: 2px solid #222; padding: 0.5rem 1rem; }
-.index { background: #f7f7f7; border: 1px solid #ccc; padding: 0.5rem 1rem; }
-.judgment { border: 1px solid #bbb; border-radius: 6px; padding: 0.5rem 1rem; margin: 1rem 0; }
-.basis { display: inline-block; border: 1px solid #222; border-radius: 4px; padding: 0 0.4rem; font-size: 0.85rem; font-weight: 600; }
+h1 { font-size: 1.8rem; line-height: 1.35; margin: 0.2rem 0 1rem; }
+h2 { font-size: 1.4rem; margin: 3rem 0 1rem; padding-bottom: 0.4rem; border-bottom: 2px solid #1c2430; }
+h3, h4, h5 { font-size: 1.08rem; line-height: 1.5; margin: 2rem 0 0.6rem; }
+h6 { font-size: 1rem; margin: 1.4rem 0 0.4rem; }
+.scroll { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; line-height: 1.55; }
+th, td { border-bottom: 1px solid #d9dee5; padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; overflow-wrap: normal; }
+thead th { background: #f6f7f9; border-bottom: 2px solid #b9c1cc; }
+tbody th { font-weight: 500; color: #5b6675; }
+code, pre { font-family: ui-monospace, Consolas, monospace; background: #eef1f5; }
+code { font-size: 0.92em; padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+pre { padding: 0.8rem; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre code { background: none; padding: 0; }
+hr { border: 0; border-top: 1px solid #d9dee5; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.4rem 2rem; color: #5b6675; font-size: 0.9rem; }
+.facts b { color: #1c2430; font-weight: 600; }
+.notice { background: #fff6e5; border: 1px solid #e8c277; border-radius: 6px; padding: 0.6rem 1rem; font-size: 0.9rem; margin: 1.25rem 0; }
+.index { background: #f6f7f9; border: 1px solid #d9dee5; border-radius: 6px; padding: 0.8rem 1.1rem; font-size: 0.92rem; margin: 0 0 1.5rem; }
+.index p { margin: 0; font-weight: 600; }
+.index ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+.judgment { border: 1px solid #d9dee5; border-radius: 8px; padding: 1.1rem 1.4rem; margin: 1.25rem 0; }
+.judgment h4 { margin: 0; }
+.basis { display: inline-block; border: 1.5px solid #333; border-radius: 4px; padding: 0 0.5rem; font-size: 0.8rem; font-weight: 600;
+  white-space: nowrap; }
 .basis-observed { background: #333; color: #fff; }
-.basis-supported { background: #ddd; }
-.basis-hypothesis { border-style: dashed; }
-.observation, .reference { border-left: 3px solid #ccc; padding-left: 0.8rem; margin: 0.8rem 0; }
+.basis-supported { background: #ddd; color: #222; }
+.basis-hypothesis { background: #fff; color: #333; border-style: dashed; }
 .level { display: inline-block; border: 1px solid #5b2d8e; border-radius: 4px; padding: 0 0.4rem; white-space: nowrap; }
 .level-high { background: #5b2d8e; color: #fff; }
 .level-medium { background: #e3d5f2; }
 .level-low { border-style: dashed; }
+.observation, .reference { border-left: 2px solid #d9dee5; padding-left: 1.1rem; margin: 1.1rem 0; }
 .fact { font-weight: 600; margin: 0.1rem 0; }
-.when, .place, .muted, .cut { color: #555; font-size: 0.9rem; margin: 0.1rem 0; }
-summary { cursor: pointer; font-size: 0.9rem; }
-:target { outline: 3px solid #777; outline-offset: 3px; }
-@media (max-width: 60rem) { .layout { display: block; } nav { position: static; max-height: none; } main { border: 0; padding: 1rem; } }
-@media print { nav { display: none; } .layout { display: block; } main { border: 0; padding: 0; } table { display: table; } }
+.when, .place, .muted, .cut { color: #5b6675; font-size: 0.88rem; margin: 0.2rem 0; }
+.when { font-variant-numeric: tabular-nums; }
+details { margin: 0.3rem 0; }
+summary { cursor: pointer; color: #1f5fa8; font-size: 0.9rem; }
+details table { width: auto; }
+:target { outline: 3px solid #f0b429; outline-offset: 4px; }
+@media (max-width: 60rem) { .layout { display: block; } nav { position: static; max-height: none; padding: 1rem; } main { border: 0;
+  padding: 1.25rem; } }
+@media print { nav { display: none; } .layout { display: block; } body { background: #fff; font-size: 10.5pt; }
+  main { border: 0; padding: 0; } .scroll { overflow: visible; } }
 """
 
 _BASIS = {
@@ -90,21 +111,52 @@ NOTICE_WITHOUT_ROWS = (
     "This file holds the report and the facts, tool arguments and locators (including the values a row was cited by) of its observations, "
     "without the stored rows. They can still contain sensitive values. Check the contents before you pass the file on."
 )
+NOTICE_TEXT_ONLY = "This file holds the report text alone. It can contain sensitive values. Check the contents before you pass the file on."
+_NOTHING_CITED = "This report cites no recorded finding or observation: its only sources are those its text names."
 
 
-def _value(value: Any) -> str:  # noqa: ANN401 -- any stored value
-    """One value of evidence as a code span, cut at :data:`MAX_VALUE_CHARS`."""
+def cites(report: Report) -> bool:
+    """Whether any section of ``report`` cites a finding, a candidate or an observation."""
+    return any(section.judgments or section.observation_ids for section in report.sections)
+
+
+def notice(report: Report, *, rows: bool) -> str:
+    """What the file holds, said at its top and on standard error."""
+    if not cites(report):
+        return NOTICE_TEXT_ONLY
+    return NOTICE_WITH_ROWS if rows else NOTICE_WITHOUT_ROWS
+
+
+def _cut(value: Any) -> tuple[str, str]:  # noqa: ANN401 -- any stored value
+    """``value`` as escaped text of at most :data:`MAX_VALUE_CHARS`, and the note saying it was cut."""
     shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     note = ""
     if len(shown) > MAX_VALUE_CHARS:
         note = f' <span class="cut">(cut: {MAX_VALUE_CHARS:,} of {len(shown):,} characters)</span>'
         shown = shown[:MAX_VALUE_CHARS]
-    return f"<code>{text(shown)}</code>{note}"
+    return text(shown), note
+
+
+def _value(value: Any) -> str:  # noqa: ANN401 -- any stored value
+    """One value of evidence as a code span."""
+    shown, note = _cut(value)
+    return f"<code>{shown}</code>{note}"
+
+
+def _prose(value: Any) -> str:  # noqa: ANN401 -- any stored value
+    """What the investigator wrote, in the page's own type."""
+    return "".join(_cut(value))
+
+
+def _revised(version: int) -> str:
+    """Said only of a record that was corrected; the folded part always has the version."""
+    return f" (revised, version {version})" if version > 1 else ""
 
 
 def _pairs(pairs: list[tuple[str, str]]) -> str:
     """A two-column table; the second item of each pair is HTML already."""
-    return "<table>" + "".join(f"<tr><th>{text(name)}</th><td>{cell}</td></tr>" for name, cell in pairs) + "</table>"
+    rows = "".join(f"<tr><th>{text(name)}</th><td>{cell}</td></tr>" for name, cell in pairs)
+    return f'<div class="scroll"><table>{rows}</table></div>'
 
 
 def _row_html(row: Row) -> str:
@@ -148,6 +200,9 @@ def _time(utc: str) -> str:
     return re.sub(r"\.(\d*?)0+Z$", lambda found: f".{found[1]}Z" if found[1] else "Z", utc)
 
 
+_DIRECT_NOTE = "Facts that a section of the report cites directly and that no finding or candidate cited here rests on."
+
+
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
@@ -160,7 +215,8 @@ class _Page:
         self.written: set[str] = set()
 
     def name(self, judgment: Judgment) -> str:
-        return f"{judgment.kind} {judgment.entity_id} version {judgment.version}"
+        state = f" (not current, version {judgment.version})" if judgment.role == "note" else _revised(judgment.version)
+        return f"{judgment.kind} {judgment.entity_id}{state}"
 
     def title(self, judgment: Judgment) -> str:
         key = "statement" if judgment.kind == "finding" else "counterpart"
@@ -174,9 +230,12 @@ class _Page:
         body = self.report.observations[observation_id].body
         link = f'<a href="#observation-{self.numbers[observation_id]}">{text(observation_id)}</a>'
         observation = self.report.observations[observation_id]
-        withdrawn = " (withdrawn)" if observation.withdrawn else ""
+        state = f" (withdrawn, version {observation.version})" if observation.withdrawn else _revised(observation.version)
         when = "no time" if body["utc"] is None else _time(body["utc"])
-        return f"{link}{withdrawn}: {text(when)} — {_value(body['fact'])}"
+        return f"{link}{state}: {text(when)} — {_prose(body['fact'])}"
+
+    def links(self, sections: list[int]) -> str:
+        return ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in sections)
 
     def observation(self, observation_id: str) -> str:
         if observation_id in self.written:
@@ -195,44 +254,53 @@ class _Page:
         row = None if self.row_of is None else self.row_of(observation)
         written = "" if row is None else self.rows.add(row)
         when = f"{text(_time(body['utc']))} (UTC)" if body["utc"] is not None else "No time"
-        withdrawn = '<p class="muted">This observation was withdrawn.</p>' if observation.withdrawn else ""
+        withdrawn = f'<p class="muted">This observation was withdrawn (version {observation.version}).</p>' if observation.withdrawn else ""
+        sections = [index for index, section in enumerate(self.report.sections) if observation_id in section.observation_ids]
+        back = "" if not sections else f'<p class="muted">{text(observation_id)} · Cited in {self.links(sections)}</p>'
+        revised = (
+            ""
+            if observation.withdrawn or observation.version == 1
+            else f'<p class="muted">{_revised(observation.version).strip(" ()").capitalize()}.</p>'
+        )
         return (
-            f'<div class="observation" id="observation-{self.numbers[observation_id]}">'
-            f'<p class="when">{when} · {text(body["time_meaning"])}</p><p class="fact">{_value(body["fact"])}</p>'
-            f'<p class="place">{_value(body["host_id"])} · {_place(body)}</p>{withdrawn}'
+            f'<div class="observation" id="observation-{self.numbers[observation_id]}">{back}'
+            f'<p class="when">{when} · {text(body["time_meaning"])}</p><p class="fact">{_prose(body["fact"])}</p>'
+            f'<p class="place">{_value(body["host_id"])} · {_place(body)}</p>{withdrawn}{revised}'
             f"<details><summary>Source of {text(observation_id)}</summary>{_pairs(folded)}{written}</details></div>"
         )
 
     def judgment(self, judgment: Judgment) -> str:
         body = judgment.body
-        fields = [("Question", "question"), ("Target", "target"), ("Period", "period"), ("Another explanation", "alternative")]
+        # The links back to the text come near the top of the table, so a long row below does not bury them.
+        before, after = [("Target", "target"), ("Period", "period")], [("Another explanation", "alternative"), ("Question", "question")]
         if judgment.kind == "candidate":
-            fields = [("Why a candidate", "reason"), ("Next check", "next_check")]
-        pairs = [(label, _value(body[key])) for label, key in fields if body.get(key)]
+            before, after = [], [("Why a candidate", "reason"), ("Next check", "next_check")]
+        pairs = [(label, _prose(body[key])) for label, key in before if body.get(key)]
+        pairs.append(("Cited in", self.links(judgment.sections)))
         if body.get("hosts"):
-            pairs.append(("Hosts", ", ".join(_value(host) for host in body["hosts"])))
-        cited = ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in judgment.sections)
-        pairs.append(("Cited in", cited))
+            pairs.append(("Hosts", ", ".join(_prose(host) for host in body["hosts"])))
+        pairs.extend((label, _prose(body[key])) for label, key in after if body.get(key))
+        record = f"<details><summary>Record of {text(judgment.entity_id)}</summary>{_pairs([('Version', str(judgment.version))])}</details>"
         note = judgment.role == "note"
         state = '<p class="muted">Not a current judgment: this version had been replaced or withdrawn.</p>' if note else ""
         rested = "Observations this version rested on (not the grounds for replacing or withdrawing it)" if note else "Observations"
         observations = "".join(self.observation(item) for item in judgment.observation_ids) or '<p class="muted">None.</p>'
         return (
-            f'<article class="judgment" id="{self.anchors[id(judgment)]}"><h4>{_value(self.title(judgment))}{self.mark(judgment)}</h4>'
-            f'<p class="muted">{text(self.name(judgment))}</p>{state}{_pairs(pairs)}<p>{rested}:</p>{observations}</article>'
+            f'<article class="judgment" id="{self.anchors[id(judgment)]}"><h4>{_prose(self.title(judgment))}{self.mark(judgment)}</h4>'
+            f'<p class="muted">{text(self.name(judgment))}</p>{state}{_pairs(pairs)}{record}<p>{rested}:</p>{observations}</article>'
         )
 
     def index(self, section_number: int) -> str:
         """What a section rests on, before its text."""
         section = self.report.sections[section_number]
+        if not section.judgments and not section.observation_ids:
+            return ""
         items = [
-            f'<li><a href="#{self.anchors[id(judgment)]}">{text(self.name(judgment))}</a>: {_value(self.title(judgment))}'
-            f"{self.mark(judgment)}{' (not current)' if judgment.role == 'note' else ''}</li>"
+            f'<li><a href="#{self.anchors[id(judgment)]}">{text(self.name(judgment))}</a>: {_prose(self.title(judgment))}{self.mark(judgment)}</li>'
             for judgment in section.judgments
         ]
         items.extend(f"<li>{self.line(item)}</li>" for item in section.observation_ids)
-        listed = f"<ul>{''.join(items)}</ul>" if items else "<p>None.</p>"
-        return f'<aside class="index"><p>Findings and evidence of this section</p>{listed}</aside>'
+        return f'<aside class="index"><p>Findings and evidence of this section</p><ul>{"".join(items)}</ul></aside>'
 
     def sources(self) -> tuple[str, list[tuple[str, str]]]:
         """The closing part, and the ``(anchor, title)`` of each of its groups."""
@@ -255,7 +323,8 @@ class _Page:
                 dict.fromkeys(direct),
                 key=lambda item: (self.report.observations[item].body["utc"] is None, self.report.observations[item].body["utc"] or "", item),
             )
-            parts.append('<h3 id="sources-direct">Observations cited directly</h3>' + "".join(self.observation(item) for item in ordered))
+            heading = f'<h3 id="sources-direct">Observations cited directly</h3><p class="muted">{_DIRECT_NOTE}</p>'
+            parts.append(heading + "".join(self.observation(item) for item in ordered))
         legend = "".join(f'<li><span class="basis basis-{name}">Basis: {name}</span> {meaning}</li>' for name, meaning in _BASIS.items())
         head = f'<h2 id="sources">Findings and evidence</h2><p>{_BASIS_NOTE}</p><ul>{legend}</ul>'
         return head + "".join(parts), headings
@@ -263,16 +332,16 @@ class _Page:
 
 def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[Observation], Row | None] | None) -> str:
     """The whole document. ``row_of`` reads a citation's row; ``None`` leaves the rows out."""
-    notice = NOTICE_WITHOUT_ROWS if row_of is None else NOTICE_WITH_ROWS
     style_hash = base64.b64encode(hashlib.sha256(_STYLE.encode("utf-8")).digest()).decode("ascii")
     header = [
-        ("Case", _value(report.case_id)),
-        ("Investigation", _value(report.investigation_id)),
-        ("Report", f"{report.report_no}{f' ({text(report.label)})' if report.label else ''}"),
-        ("Saved (UTC)", text(report.saved_at)),
-        ("Exported (UTC)", text(exported_at)),
-        ("AtoAmi", text(version)),
+        ("Case", report.case_id),
+        ("Investigation", report.investigation_id),
+        ("Report", f"{report.report_no}{f' ({report.label})' if report.label else ''}"),
+        ("Saved (UTC)", report.saved_at),
+        ("Exported (UTC)", exported_at),
+        ("AtoAmi", version),
     ]
+    facts = "".join(f"<span>{name} <b>{text(value)}</b></span>" for name, value in header)
     written = [report.title, *(part for section in report.sections for part in (section.heading, section.text))]
     language = ' lang="ja"' if any(_KANA.search(part) for part in written) else ""
     page = _Page(report, row_of)
@@ -281,17 +350,19 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
         for number, section in enumerate(report.sections, start=1)
     ]
     legend = f'<p class="muted">{_LEVEL_NOTE}</p>\n' if any('<span class="level ' in section for section in sections) else ""
-    sources, groups = page.sources()
+    cited = cites(report)
+    sources, groups = page.sources() if cited else ("", [])
     contents = "".join(f'<li><a href="#section-{number}">{text(section.heading)}</a></li>' for number, section in enumerate(report.sections, 1))
     inner = "".join(f'<li><a href="#{anchor}">{title}</a></li>' for anchor, title in groups)
-    contents += f'<li><a href="#sources">Findings and evidence</a><ul>{inner}</ul></li>'
+    if cited:
+        contents += f'<li><a href="#sources">Findings and evidence</a><ul>{inner}</ul></li>'
     return "".join(
         [
             f'<!DOCTYPE html>\n<html{language}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n',
             f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'sha256-{style_hash}'\">\n",
             f'<title>{text(report.title)}</title>\n<style>{_STYLE}</style>\n</head>\n<body>\n<div class="layout">\n',
             f"<nav><ul>{contents}</ul></nav>\n<main>\n",
-            f'<h1>{text(report.title)}</h1>\n<p class="notice">{text(notice)}</p>\n{_pairs(header)}\n<p class="muted">{_PRINT_NOTE}</p>\n{legend}',
+            f'<h1>{text(report.title)}</h1>\n<p class="notice">{text(notice(report, rows=row_of is not None))}</p>\n<div class="facts">{facts}</div>\n<p class="muted">{_PRINT_NOTE if cited else _NOTHING_CITED}</p>\n{legend}',
             *sections,
             sources,
             "\n</main>\n</div>\n</body>\n</html>\n",

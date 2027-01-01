@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from atoami.cli._common import _case_dir, print_json
 from atoami.core.file_stamp import utc_text
 from atoami.report.collect import Observation, Row, cited_row, load_report
-from atoami.report.page import NOTICE_WITH_ROWS, NOTICE_WITHOUT_ROWS, render
+from atoami.report.page import notice, render
 from atoami.version import get_version
 
 if TYPE_CHECKING:
@@ -62,6 +62,6 @@ def export_report(args: argparse.Namespace) -> int:
     exported_at = utc_text(datetime.now(UTC))
     content = render(report, exported_at=exported_at, version=get_version(), row_of=None if args.without_records else row_of)
     _write_new(output, content)
-    print(NOTICE_WITHOUT_ROWS if args.without_records else NOTICE_WITH_ROWS, file=sys.stderr)
+    print(notice(report, rows=not args.without_records), file=sys.stderr)
     print_json({"case_id": args.case_id, "investigation_id": args.investigation_id, "report_no": report.report_no, "output": str(output)})
     return 0
