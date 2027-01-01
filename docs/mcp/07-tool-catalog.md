@@ -1534,9 +1534,12 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `evidence_missing` | `confidence: observed`で、生きている観測を1件も引いていない所見（観測が無い、または観測がすべて撤回された） |
 | `undeclared_change`（**注意の区分**。判断の変更とは断定しない） | 前の報告と本文が違う節のうち、**前の報告の更新番号より後で、この報告の更新番号まで（保存前の案は`as_of`まで）の間に、その節を`sections`に挙げる`change`が1件も無いもの**（`change`が0件でも、別の節だけを挙げる`change`だけでも該当する）（節の追加・削除を含む）。訂正と影響する節を更新2で記録し、更新3で節を`staging`に送り、更新4で公開する分割した作業でも、訂正が節を挙げていれば警告しない。本文を読まずに、**宣言のない本文・構成の差**を示す。**既知の偽陽性**: 意味を変えずに節IDだけを改名する（旧節の削除と新節の追加の2件）、1つの節を本文が連結して同じになる2つに分ける・2つの節を1つに統合する（各2件）。見出しだけの変更で本文が同じなら出ない。節IDはできる限り維持し、警告を消すために無関係な`change`を作らない（スキルの規則）。**この検査が捕えない限界**: 正しい所見IDを無関係な節に付け替えても、新しい診断は出ない。本文と参照の突合は、本文を読み比べる手順だけが捕える |
 | `unresolved_marker`（**注意の区分**） | 節の本文の観測番号`[obs:<観測ID>]`（`export-report`がリンクにする位置にあるもの。`docs/design/11-entrypoints.md`「`export-report`仕様」）が、記録に無い（`reason: not_recorded`）か、その節の引用に含まれない（`not_cited`）。各件は`section_id`・`observation_id`・`reason`を持つ。番号と行の内容が対応するかは判定しないので、書き手が観測の`locator`・`fact`と突き合わせる。`text`の無い案では判定せず、`not_checked`に示す |
-
-行の印（ADR-0318、未実装）: `publish_report`・`stage_section`の節は`rows`（`{mark, ref, where}`の配列）を持てる。`where`は`row`の`locator`と同じ規則（識別する列を`eq`か`is_null`で）。保存時に行を読み、世代が変わった・行が無い・`where`が行と合わない場合は、`mark`を示して保存全体を拒否する。`check`の`unresolved_marker`は、`rows`に無い`[row:<mark>]`も返す。保存時の確認は行が`where`のとおりであることまでで、印の横の文章を支えるかは判定しない。
 | `later_changes` | 報告の更新番号より後で`as_of`以下の、引いた所見の変更・撤回（`keep_finding`の`unchanged`は変更に含めない）。`as_of`を省くと現在まで |
+
+行の印（ADR-0318、未実装）: `publish_report`・`stage_section`の節は`rows`（`{mark, ref, where}`の配列）を持てる。`check`の`sections`（保存前の案）も同じ`rows`を受け取る。`where`は`row`の`locator`と同じ規則（識別する列を`eq`か`is_null`で）とする。
+
+- 行を読んで確かめるのは、`stage_section`の時点と`publish_report`の時点の両方で、保存の可否は公開の時点で決まる。世代が変わった・行が無い・`where`が行と合わない場合は、節と`mark`を示して保存全体を拒否する。ステージの後に再解析された節は公開で拒否し、行を引き直してステージし直す。保存時の確認は行が`where`のとおりであることまでで、印の横の文章を支えるかは判定しない
+- `unresolved_marker`は、節の`rows`に無い`[row:<mark>]`も返す。その件は`observation_id`の代わりに`mark`を持ち、`reason`は`not_named`とする（`[obs:x]`の件は`observation_id`、`[row:x]`の件は`mark`で区別する）。保存した報告と案の両方で同じ判定とし、`check`は行を読み直さない
 
 - 読み出しは追記しない。補助ファイル（`-shm`・`-wal`）を作りうるため`readOnlyHint: false`とする（アノテーション方針）。参照ログには記録しない
 - `E_RECORD_UNAVAILABLE`・`E_RECORD_NOT_FOUND`・`E_RECORD_INVALID`・`E_QUERY_CASE_NOT_FOUND`・`E_DISK_FULL`
