@@ -200,6 +200,9 @@ def _time(utc: str) -> str:
     return re.sub(r"\.(\d*?)0+Z$", lambda found: f".{found[1]}Z" if found[1] else "Z", utc)
 
 
+_DIRECT_NOTE = "Facts that a section of the report cites directly and that no finding or candidate cited here rests on."
+
+
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
@@ -320,7 +323,8 @@ class _Page:
                 dict.fromkeys(direct),
                 key=lambda item: (self.report.observations[item].body["utc"] is None, self.report.observations[item].body["utc"] or "", item),
             )
-            parts.append('<h3 id="sources-direct">Observations cited directly</h3>' + "".join(self.observation(item) for item in ordered))
+            heading = f'<h3 id="sources-direct">Observations cited directly</h3><p class="muted">{_DIRECT_NOTE}</p>'
+            parts.append(heading + "".join(self.observation(item) for item in ordered))
         legend = "".join(f'<li><span class="basis basis-{name}">Basis: {name}</span> {meaning}</li>' for name, meaning in _BASIS.items())
         head = f'<h2 id="sources">Findings and evidence</h2><p>{_BASIS_NOTE}</p><ul>{legend}</ul>'
         return head + "".join(parts), headings

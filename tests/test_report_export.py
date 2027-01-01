@@ -319,6 +319,7 @@ def test_sources_come_from_the_named_versions_and_appear_once(tmp_path: Path) ->
     appendix = document.split('<h2 id="sources">')[1]
     assert appendix.index("sources-findings") < appendix.index("sources-earlier")
     assert "sources-direct" not in appendix  # o1 is already under the earlier version
+    assert page._DIRECT_NOTE not in document
     assert "Observations this version rested on (not the grounds for replacing or withdrawing it)" in appendix.split('id="sources-earlier"')[1]
 
 
@@ -505,6 +506,7 @@ def test_a_first_version_is_not_numbered_and_the_text_links_back(tmp_path: Path)
         "Cited in",
     ]
     assert 'o2 · Cited in <a href="#section-1">' in shown
+    assert page._DIRECT_NOTE in shown.split('id="sources-direct"')[1]
     assert '<p class="fact">fact of o1</p>' in shown
 
 
