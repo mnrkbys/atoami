@@ -82,12 +82,15 @@ def _texts(tokens: list[Token]) -> Iterator[Token]:
 
 def markers(source: str) -> list[str]:
     """The observation ids of the markers of one section's text, in order and without repeats."""
-    tokens = _PARSER.parse(source.replace("\r\n", "\n"))
+    tokens, _ = _parse(source)
     return list(dict.fromkeys(found for token in _texts(tokens) for found in _MARKER.findall(token.content)))
 
 
-def markdown(source: str, targets: Mapping[str, Target] | None = None) -> str:
-    """The HTML of one section's text. A marker of an observation in ``targets`` becomes a link; any other stays text."""
+def _parse(source: str) -> tuple[list[Token], dict[str, str]]:
+    """The tokens of one section's text, and what stands in them for each hidden character of it.
+
+    The export and :func:`markers` both read the text through here, so they find the same headings, code and prose.
+    """
     source = source.replace("\r\n", "\n")
     # The parser rewrites a NUL and a lone CR and trims some other controls, so each hidden character but the tab goes through it as a
     # private-use character the text does not hold, and is written visibly only afterwards. A visible form put in beforehand would be
@@ -96,7 +99,12 @@ def markdown(source: str, targets: Mapping[str, Target] | None = None) -> str:
     hidden = sorted(character for character in present if character != "\t" and _HIDDEN.match(character))
     free = (chr(code) for code in itertools.count(_PRIVATE_USE) if chr(code) not in present)
     stand_ins = dict(zip(hidden, free, strict=False))
-    tokens = _PARSER.parse(source.translate(str.maketrans(stand_ins)))
+    return _PARSER.parse(source.translate(str.maketrans(stand_ins))), stand_ins
+
+
+def markdown(source: str, targets: Mapping[str, Target] | None = None) -> str:
+    """The HTML of one section's text. A marker of an observation in ``targets`` becomes a link; any other stays text."""
+    tokens, stand_ins = _parse(source)
     _mark_levels(tokens)
     for token in _texts(tokens):
         token.meta = {"targets": targets or {}}

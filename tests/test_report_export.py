@@ -595,3 +595,13 @@ def test_only_what_a_section_cites_is_linked_and_the_rest_is_named(tmp_path: Pat
         check = investigation.read("check", **arguments)["items"][0]
         assert check["diagnostics"]["unresolved_marker"] == {"total": 3, "examples": expected}
         assert "unresolved_marker" not in check["not_checked"]
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [("x\r# [obs:o1]", ["o1"]), ("# title\r[obs:o1]", []), ("x\x00# [obs:o1]", ["o1"]), ("\x0c    [obs:o1]", ["o1"])],
+)
+def test_the_markers_found_are_those_the_page_links(source: str, found: list[str]) -> None:
+    """RPL-005, RPL-006: a control character moves no marker between prose and a heading for one reader only."""
+    assert markers(source) == found
+    assert ("<a href=" in markdown(source, {"o1": Target(1, withdrawn=False)})) is bool(found)
