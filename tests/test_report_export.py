@@ -498,7 +498,12 @@ def test_a_first_version_is_not_numbered_and_the_text_links_back(tmp_path: Path)
 
     assert "version" not in shown.split('<div class="facts">')[1].split("</div>", 1)[1]
     assert "<tr><th>Version</th><td>1</td></tr>" in document
-    assert 'finding F1 · Target host-a · Period 03:00 · Cited in <a href="#section-1">' in shown
+    assert '<p class="muted">finding F1</p>' in shown
+    assert re.findall(r"<th>([^<]+)</th>", shown.split('<p class="muted">finding F1</p>')[1].split("</table>")[0])[:3] == [
+        "Target",
+        "Period",
+        "Cited in",
+    ]
     assert 'o2 · Cited in <a href="#section-1">' in shown
     assert '<p class="fact">fact of o1</p>' in shown
 

@@ -200,10 +200,6 @@ def _time(utc: str) -> str:
     return re.sub(r"\.(\d*?)0+Z$", lambda found: f".{found[1]}Z" if found[1] else "Z", utc)
 
 
-#: The fields of a judgment shown in the line under its heading rather than in its table.
-_ABOVE = ("target", "period")
-
-
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
@@ -235,9 +231,8 @@ class _Page:
         when = "no time" if body["utc"] is None else _time(body["utc"])
         return f"{link}{state}: {text(when)} — {_prose(body['fact'])}"
 
-    def cited(self, sections: list[int]) -> str:
-        links = ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in sections)
-        return f"Cited in {links}"
+    def links(self, sections: list[int]) -> str:
+        return ", ".join(f'<a href="#section-{index + 1}">{text(self.report.sections[index].heading)}</a>' for index in sections)
 
     def observation(self, observation_id: str) -> str:
         if observation_id in self.written:
@@ -258,7 +253,7 @@ class _Page:
         when = f"{text(_time(body['utc']))} (UTC)" if body["utc"] is not None else "No time"
         withdrawn = f'<p class="muted">This observation was withdrawn (version {observation.version}).</p>' if observation.withdrawn else ""
         sections = [index for index, section in enumerate(self.report.sections) if observation_id in section.observation_ids]
-        back = "" if not sections else f'<p class="muted">{text(observation_id)} · {self.cited(sections)}</p>'
+        back = "" if not sections else f'<p class="muted">{text(observation_id)} · Cited in {self.links(sections)}</p>'
         revised = (
             ""
             if observation.withdrawn or observation.version == 1
@@ -273,14 +268,15 @@ class _Page:
 
     def judgment(self, judgment: Judgment) -> str:
         body = judgment.body
-        fields = [("Question", "question"), ("Target", "target"), ("Period", "period"), ("Another explanation", "alternative")]
+        # The links back to the text come near the top of the table, so a long row below does not bury them.
+        before, after = [("Target", "target"), ("Period", "period")], [("Another explanation", "alternative"), ("Question", "question")]
         if judgment.kind == "candidate":
-            fields = [("Why a candidate", "reason"), ("Next check", "next_check")]
-        above = [f"{label} {_prose(body[key])}" for label, key in fields if key in _ABOVE and body.get(key)]
-        pairs = [(label, _prose(body[key])) for label, key in fields if key not in _ABOVE and body.get(key)]
+            before, after = [], [("Why a candidate", "reason"), ("Next check", "next_check")]
+        pairs = [(label, _prose(body[key])) for label, key in before if body.get(key)]
+        pairs.append(("Cited in", self.links(judgment.sections)))
         if body.get("hosts"):
             pairs.append(("Hosts", ", ".join(_prose(host) for host in body["hosts"])))
-        meta = " · ".join([text(self.name(judgment)), *above, self.cited(judgment.sections)])
+        pairs.extend((label, _prose(body[key])) for label, key in after if body.get(key))
         record = f"<details><summary>Record of {text(judgment.entity_id)}</summary>{_pairs([('Version', str(judgment.version))])}</details>"
         note = judgment.role == "note"
         state = '<p class="muted">Not a current judgment: this version had been replaced or withdrawn.</p>' if note else ""
@@ -288,7 +284,7 @@ class _Page:
         observations = "".join(self.observation(item) for item in judgment.observation_ids) or '<p class="muted">None.</p>'
         return (
             f'<article class="judgment" id="{self.anchors[id(judgment)]}"><h4>{_prose(self.title(judgment))}{self.mark(judgment)}</h4>'
-            f'<p class="muted">{meta}</p>{state}{_pairs(pairs) if pairs else ""}{record}<p>{rested}:</p>{observations}</article>'
+            f'<p class="muted">{text(self.name(judgment))}</p>{state}{_pairs(pairs)}{record}<p>{rested}:</p>{observations}</article>'
         )
 
     def index(self, section_number: int) -> str:
