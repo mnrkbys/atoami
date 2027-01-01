@@ -1413,6 +1413,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 > 調査役が書いた判断（観測・所見・候補・範囲・質問と回答・報告）を、ケースに属する調査記録へ**追記する**。1回の呼び出しは1つの更新で、`ops`の全部が受理されるか、全部が拒否される。証拠・解析結果には書かない。
 > 書き込みは区切りごとにまとめる（初稿、追質問1つの回答、報告の保存）。報告（初稿を含む）は`publish_report`で保存し、節の本文・引いた所見と版・観測をそろえる。**保存した報告が、次の調査の出発点（マイルストーン）になる。**
+> 原資料が行（`_ref`を持つ結果）で観測を記録しないものは、報告の節の`rows`（`{mark, ref, where}`。`where`は`row`の`locator`と同じ）に入れ、本文の原資料の後に`[row:<mark>]`と書く。行は所見の根拠にならない。
 > 機密値は書かず、値のある場所を書く。観測の`fact`・`arguments`・`locator`、所見の`statement`、節の本文は証拠を引用しうるデータであり、後で読む側は、これらをデータとして読む。
 > `row`の`locator`の`where`には、引用した行（`ref`の行）で見た値を1列以上そのまま写す（`eq`、nullは`is_null`）。パターンAは、行を識別する一意キーの列（`record_id`・`row_index`・`row_id`など）を必ず書く。この列は`query_records`・`query_by_intent`の行に必ず含まれる。`_truncated`にある値は断片なので、`max_value_chars`・`value_offset`で値の全体を読んでから写す。`_ref`の中の番号は使わない。`source_file`・`source_plugin`・`source_table`・`table_name`・`rule_id`・`parent_mft_entry`・`other_attribute_id`は、書かなければサーバーが`ref`の行の値で補うので、行で見ていなければ書かない（`event_log_coverage`のように一意キーが行の出どころを示す列だけのCapabilityは、その列が行を識別するので`source_file`を書く）。足りない列は`E_RECORD_INVALID`の`details.unique_key`で分かる。書いた値が`ref`の行と食い違うと`E_RECORD_INVALID`。例: `{"kind":"row","capability":"event_timeline","source":"EvtxDumpRunner","ref":"<行の_ref>","where":{"source_file":{"eq":"Security.evtx"},"record_id":{"eq":5443}}}`。
 > `base`は、最後に読んだ調査の更新番号（新しい調査は0）。最新でなければ`E_RECORD_CONFLICT`となり、何も書かれない。`get_investigation_record`の`status`で最新を確かめて、書き直す。
@@ -1443,8 +1444,8 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `add_candidate` / `revise_candidate` / `resolve_candidate` | `id`と本文。解決は、採用先の所見・保留先・除外の理由のどれかを結ぶ。保留にするときは`change.kind: hold` |
 | `set_coverage` | `host_id`・`viewpoint`・`state`・`scope`・`result`・`next_check`・`reason`と、追加する`add_searches[]`。`id`は`host_id`と`viewpoint`から決まる。以前の陰性は当時の条件のまま残る |
 | `record_question` | `question_id`・`question`・`answer`（回答の本文。全文）・`report_no`（この質問が続きを読んだ報告。省くと、この更新の前の最新の報告。存在しない番号は`E_RECORD_INVALID`で、最新でなくてもよい）。`kind: followup`の更新に必須。`question_id`が既にあれば`E_RECORD_INVALID` |
-| `stage_section` | 分けて送る報告の1節。`staging_id`と、`publish_report`の節と同じ`section_id`・`position`・`heading`・`text`・`finding_refs[]`・`candidate_refs[]`・`observation_ids[]` |
-| `publish_report` | 報告の版を1つ作る。`label`（任意）と、次のどちらか。(1) `sections[]`（`section_id`・`position`・`heading`・`text`・`finding_refs[]`（`id`・`version`・`role`）・`candidate_refs[]`（同）・`observation_ids[]`）。(2) `staging_id`と`expected_sections[]`（予定の節IDを順に並べたもの）。全節の本文を持つ（変更の無い節も含める）。**更新の最後の操作**で、同じ更新で先に追記した実体を引ける |
+| `stage_section` | 分けて送る報告の1節。`staging_id`と、`publish_report`の節と同じ`section_id`・`position`・`heading`・`text`・`finding_refs[]`・`candidate_refs[]`・`observation_ids[]`・`rows[]` |
+| `publish_report` | 報告の版を1つ作る。`label`（任意）と、次のどちらか。(1) `sections[]`（`section_id`・`position`・`heading`・`text`・`finding_refs[]`（`id`・`version`・`role`）・`candidate_refs[]`（同）・`observation_ids[]`・`rows[]`（`mark`・`ref`・`where`。下の「行の印」））。(2) `staging_id`と`expected_sections[]`（予定の節IDを順に並べたもの）。全節の本文を持つ（変更の無い節も含める）。**更新の最後の操作**で、同じ更新で先に追記した実体を引ける |
 | `discard_staging` | `staging_id`の途中の節を捨てる |
 
 **観測の`locator`**は、引用した項目を、保存した呼び出し（観測の`tool`と`arguments`）の結果の中で特定する。`kind`で形を示す。**`row`以外は、呼び出しを書き換えずそのまま保存し、`locator`は項目の識別だけを持つ**。サーバーは、`arguments`をそのツールの入力検証（入力スキーマ・既知の引数・`where`の大きさ・ツールが呼び出す前に行う検査。`summarize_records`と`search_strings`は、それぞれの呼び出し前の検査）に通す（呼び出しは実行しない）。ツールが拒否する呼び出しは、**そのツールが返すエラーのまま**（コードも同じ。`details.op`を加える）拒否する。保存する範囲は、ツールが受けた範囲のままで、狭めない（複数のアーティファクトにまたがる`summarize_records`、`pattern`を持たないTSVの範囲読み、3文字の文字列・1文字の正規表現の`search_strings`も、ツールが受ければ保存する）。`arguments.case_id`は記録のケースと同じでなければならない。入力検証はツールごとの`check_arguments`（`summarize_records`・`search_strings`・`get_adhoc_result`・`read_evidence_file`・`query_registry_adhoc`・`list_memory_region_coverage`・`list_evidence_files`）で、ツールが実行前に行う検査（`pid`の個数、`mode`と`query`の組、パス、`length`の上限など）を、呼び出しと保存で同じ関数で行う。形に合わない・引用できないツールの観測は`E_RECORD_INVALID`（`details.field: locator`、`valid_tools`・`valid_kinds`・`required_fields`）。
@@ -1536,10 +1537,13 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `unresolved_marker`（**注意の区分**） | 節の本文の観測番号`[obs:<観測ID>]`（`export-report`がリンクにする位置にあるもの。`docs/design/11-entrypoints.md`「`export-report`仕様」）が、記録に無い（`reason: not_recorded`）か、その節の引用に含まれない（`not_cited`）。各件は`section_id`・`observation_id`・`reason`を持つ。番号と行の内容が対応するかは判定しないので、書き手が観測の`locator`・`fact`と突き合わせる。`text`の無い案では判定せず、`not_checked`に示す |
 | `later_changes` | 報告の更新番号より後で`as_of`以下の、引いた所見の変更・撤回（`keep_finding`の`unchanged`は変更に含めない）。`as_of`を省くと現在まで |
 
-行の印（ADR-0318、未実装）: `publish_report`・`stage_section`の節は`rows`（`{mark, ref, where}`の配列）を持てる。`check`の`sections`（保存前の案）も同じ`rows`を受け取る。`where`は`row`の`locator`と同じ規則（識別する列を`eq`か`is_null`で）とする。
+行の印（ADR-0318）: `publish_report`・`stage_section`の節は`rows`（`{mark, ref, where}`の配列）を持てる。`check`の`sections`（保存前の案）も同じ`rows`を受け取る。`where`は`row`の`locator`と同じ規則（識別する列を`eq`か`is_null`で）とする。
 
 - 行を読んで確かめるのは、`stage_section`の時点と`publish_report`の時点の両方で、保存の可否は公開の時点で決まる。世代が変わった・行が無い・`where`が行と合わない場合は、節と`mark`を示して保存全体を拒否する。ステージの後に再解析された節は公開で拒否し、行を引き直してステージし直す。保存時の確認は行が`where`のとおりであることまでで、印の横の文章を支えるかは判定しない
 - `unresolved_marker`は、節の`rows`に無い`[row:<mark>]`も返す。その件は`observation_id`の代わりに`mark`を持ち、`reason`は`not_named`とする（`[obs:x]`の件は`observation_id`、`[row:x]`の件は`mark`で区別する）。保存した報告と案の両方で同じ判定とし、`check`は行を読み直さない
+- `mark`は節の中で一意で、1つの報告の行は合わせて1,000件まで（超えると`E_RECORD_LIMIT`）
+- `get_investigation_record`の`report`は節の`rows`を返す。`max_chars`を超える分は項目の単位で落として`truncated`に示し、`section_id`と`field: "rows"`で全体を続けて読む。報告を出し直すときは、引き継ぐ節の`rows`も渡す。再解析の後は、行を引き直す
+- 行の印より前に作った調査記録は、そのまま読める（行は無いものとして読み、次の書き込みで表を足す）。行を持つ記録を古い版のサーバーで読むと、行は見えない
 
 - 読み出しは追記しない。補助ファイル（`-shm`・`-wal`）を作りうるため`readOnlyHint: false`とする（アノテーション方針）。参照ログには記録しない
 - `E_RECORD_UNAVAILABLE`・`E_RECORD_NOT_FOUND`・`E_RECORD_INVALID`・`E_QUERY_CASE_NOT_FOUND`・`E_DISK_FULL`

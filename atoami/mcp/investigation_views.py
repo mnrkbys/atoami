@@ -32,6 +32,7 @@ from atoami.mcp.investigation_store import (
     latest_report,
     latest_update_no,
     open_for_read,
+    report_rows,
     unavailable,
     version_row,
 )
@@ -531,12 +532,23 @@ def _chosen_report(conn: sqlite3.Connection, request: _Request) -> sqlite3.Row:
     return row
 
 
+def _report_field(request: _Request, report_no: int, text: str, named: list[dict[str, Any]]) -> dict[str, Any]:
+    """The rest of one section's long field: its text, or the rows it names."""
+    if request.field not in {"text", "rows"}:
+        raise invalid(message="a report section's long fields are text and rows", field="field")
+    entity = {"report_no": report_no, "section_id": request.section_id}
+    value = text if request.field == "text" else named
+    return _slice(entity, value, request.field, request.char_offset, request.max_chars)
+
+
 def _report(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]:
     inv = request.investigation_id
+    assert inv is not None  # noqa: S101 -- checked by the request
     report = _chosen_report(conn, request)
     sections = conn.execute(
         "SELECT * FROM report_section WHERE investigation_id=? AND report_no=? ORDER BY position", (inv, report["report_no"])
     ).fetchall()
+    named = report_rows(conn, inv, report["report_no"])
     if request.section_id is not None:
         sections = [row for row in sections if row["section_id"] == request.section_id]
         if not sections:
@@ -544,17 +556,7 @@ def _report(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]
                 message=f"report {report['report_no']} has no section {request.section_id!r}", investigation_id=inv, section_id=request.section_id
             )
         if request.field is not None:
-            if request.field != "text":
-                raise invalid(message="a report section's long field is text", field="field")
-            return [
-                _slice(
-                    {"report_no": report["report_no"], "section_id": request.section_id},
-                    sections[0]["text"],
-                    "text",
-                    request.char_offset,
-                    request.max_chars,
-                )
-            ]
+            return [_report_field(request, report["report_no"], sections[0]["text"], named.get(request.section_id, []))]
     items = []
     for row in sections:
         refs = [
@@ -581,7 +583,17 @@ def _report(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]
             "refs": refs,
             "observation_ids": cites,
         }
-        items.append(_with_cut(item, {"text": len(text)} if len(text) > request.max_chars else {}))
+        cut = {"text": len(text)} if len(text) > request.max_chars else {}
+        rows = named.get(row["section_id"])
+        if rows:
+            # Whole entries only: half of a ref names nothing. A cut list is read whole with field="rows".
+            kept = len(rows)
+            while kept and len(_text_of(rows[:kept])) > request.max_chars:
+                kept -= 1
+            item["rows"] = rows[:kept]
+            if kept < len(rows):
+                cut["rows"] = len(_text_of(rows))
+        items.append(_with_cut(item, cut))
     return items
 
 
@@ -707,6 +719,9 @@ def _check(conn: sqlite3.Connection, request: _Request) -> list[dict[str, Any]]:
                     ],
                 }
             )
+        named = report_rows(conn, inv, report["report_no"])
+        for section in sections:
+            section["rows"] = named.get(section["section_id"], [])
         hashes = {
             row["section_id"]: row["text_sha256"]
             for row in conn.execute(

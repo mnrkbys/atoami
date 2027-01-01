@@ -12,6 +12,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- A report section can name rows without recording observations: `rows` (`mark`, `_ref`, `where`) with
+  `[row:<mark>]` in its text. Saving checks each row, and `export-report` writes the rows at the end of the file and
+  links the markers to them. Such a row is not evidence for a finding
+  ([ADR-0318](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0318-name-rows-in-a-report-without-recording-observations.md)).
 - In an exported report, `[obs:<observation id>]` written after a source in a section's text links to that observation
   at the end of the file, when the section cites it. Other markers stay text: `export-report` names them on standard
   error, and `get_investigation_record` `view: check` lists them as `unresolved_marker`

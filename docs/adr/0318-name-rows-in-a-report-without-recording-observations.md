@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -51,5 +51,6 @@ One named row costs about 135 characters of input and a marker, against about 62
 above are about 7,000 characters against 33,000. The writer needs the `_ref` of each row, so a row seen only through
 `summarize_records` must be queried again; how often that happens has not been measured. The save checks that the row
 is the one `where` describes, not that it supports the sentence beside the marker. A row of a store analyzed again
-after the save is not written, as for observations. Sources that are not rows of a normalized store (ad-hoc results,
+after the save is not written, as for observations. A record written before this has no rows and stays readable; the
+two tables are added at its next write, with no new schema version. Sources that are not rows of a normalized store (ad-hoc results,
 files, memory regions) still need observations.

@@ -23,12 +23,13 @@ from atoami.core.failure import is_disk_full
 from atoami.mcp.catalog import case_creation_operation_id, load_catalog
 from atoami.mcp.envelopes import ObjectEnvelope
 from atoami.mcp.errors import ToolFailure
-from atoami.mcp.investigation_locator import check_arguments, validate_locator
+from atoami.mcp.investigation_locator import check_arguments, row_target, validate_locator
 from atoami.mcp.investigation_pins import pin_for
 from atoami.mcp.investigation_store import (
     MAX_CALL_BYTES,
     MAX_OPS,
     MAX_REPORT_BYTES,
+    MAX_REPORT_ROWS,
     MAX_SECTION_BYTES,
     dump,
     entity_row,
@@ -45,7 +46,7 @@ from atoami.mcp.paging import canonical_json
 from atoami.mcp.query_profile import OMISSIBLE_KEY_COLUMNS, key_columns
 from atoami.mcp.read_scope import fingerprint
 from atoami.mcp.row_ref import decode_row_ref
-from atoami.mcp.row_value import RefChanged, RefRowMissing, read_row_value
+from atoami.mcp.row_value import RefChanged, RefRowMissing, read_row, read_row_value
 from atoami.version import get_version
 
 if TYPE_CHECKING:
@@ -82,7 +83,7 @@ OP_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "resolve_candidate": (("id", "resolved_by"), ("change",)),
     "set_coverage": (("host_id", "viewpoint", "state", "scope"), ("result", "next_check", "reason", "add_searches", "change")),
     "record_question": (("question_id", "question", "answer"), ("report_no",)),
-    "stage_section": (("staging_id", "section_id", "position", "heading", "text"), ("finding_refs", "candidate_refs", "observation_ids")),
+    "stage_section": (("staging_id", "section_id", "position", "heading", "text"), ("finding_refs", "candidate_refs", "observation_ids", "rows")),
     "publish_report": ((), ("label", "sections", "staging_id", "expected_sections")),
     "discard_staging": (("staging_id",), ()),
 }
@@ -257,6 +258,26 @@ def _parse_refs(fields: _Fields, name: str) -> list[dict[str, Any]]:
     return refs
 
 
+def _parse_rows(fields: _Fields) -> list[dict[str, Any]]:
+    """The rows a section names, each with the mark its text uses (ADR-0318)."""
+    if not fields.has("rows"):
+        return []
+    value = fields.raw["rows"]
+    if not isinstance(value, list):
+        raise fields.fail(field="rows", message="must be a list")
+    named = []
+    for position, item in enumerate(value):
+        if not isinstance(item, dict) or set(item) != {"mark", "ref", "where"}:
+            raise fields.fail(field=f"rows[{position}]", message="must be an object with mark, ref and where")
+        inner = _Fields(fields.index, item, f"{fields.where}rows[{position}].", fields.scope)
+        named.append({"mark": inner.ident("mark"), "ref": inner.text("ref", limit=2048), "where": inner.mapping("where", limit=4096)})
+    marks = [str(row["mark"]) for row in named]
+    repeated = sorted({mark for mark in marks if marks.count(mark) > 1})
+    if repeated:
+        raise fields.fail(field="rows", message=f"repeats the marks {repeated}")
+    return named
+
+
 def parse_section(fields: _Fields) -> dict[str, Any]:
     """One report section as it is stored: text, position and its citations. ``fields`` points at the section's own keys."""
     heading = fields.text("heading", limit=200)
@@ -276,10 +297,11 @@ def parse_section(fields: _Fields) -> dict[str, Any]:
         "finding_refs": _parse_refs(fields, "finding_refs"),
         "candidate_refs": _parse_refs(fields, "candidate_refs"),
         "observation_ids": fields.ids("observation_ids"),
+        "rows": _parse_rows(fields),
     }
 
 
-_DRAFT_SECTION_KEYS = ("section_id", "position", "heading", "text", "finding_refs", "candidate_refs", "observation_ids")
+_DRAFT_SECTION_KEYS = ("section_id", "position", "heading", "text", "finding_refs", "candidate_refs", "observation_ids", "rows")
 
 
 def parse_draft_sections(raw: Any) -> list[dict[str, Any]]:  # noqa: ANN401 -- the caller's JSON
@@ -305,6 +327,7 @@ def parse_draft_sections(raw: Any) -> list[dict[str, Any]]:  # noqa: ANN401 -- t
                 "finding_refs": _parse_refs(fields, "finding_refs"),
                 "candidate_refs": _parse_refs(fields, "candidate_refs"),
                 "observation_ids": fields.ids("observation_ids"),
+                "rows": _parse_rows(fields),
             }
         )
     ids = [section["section_id"] for section in sections]
@@ -851,8 +874,41 @@ class _Writer:
             (self.inv, data["question_id"], self.update_no, data["question"], data["answer"], report_no),
         )
 
+    def _check_named_rows(self, op: Op, section_id: str, named: list[dict[str, Any]]) -> None:
+        """Every named row is read now: the store is the generation of the ``_ref`` and the row holds what ``where`` says."""
+        for item in named:
+            reason = self._named_row_problem(item["ref"], item["where"])
+            if reason is not None:
+                message = f"ops[{op.index}]: section {section_id!r}, row mark {item['mark']!r}: {reason}; nothing was written"
+                raise invalid(message=message, op=op.index, field="rows", section_id=section_id, mark=item["mark"])
+
+    def _named_row_problem(self, ref_text: str, where: dict[str, Any]) -> str | None:
+        """Why the row of a report cannot be named by ``ref_text`` and ``where``, or ``None``."""
+        try:
+            ref = row_target(ref_text, where)
+            if ref.case_id != self.case_id:
+                return f"the ref names another case than {self.case_id!r}"
+            row = read_row(self.context.cases_dir, ref)
+        except RefChanged:
+            return "the ref was read from an earlier generation of its store, or the store is being written; query the row again"
+        except RefRowMissing:
+            return "the store holds no such row"
+        except ToolFailure as failure:
+            return failure.error_object.message.replace("locator.", "")
+        for column, spec in where.items():
+            operators = spec if isinstance(spec, dict) else {"in" if isinstance(spec, list) else "eq": spec}
+            expected = operators.get("eq")
+            if row.get(column) != expected:
+                return f"where says {column} is {expected!r}, but the row the ref names has {row.get(column)!r}"
+        return None
+
     def _op_stage_section(self, op: Op) -> None:
         data = op.data
+        self._check_named_rows(op, data["section_id"], data["rows"])
+        key = (self.inv, data["staging_id"], data["section_id"])
+        self.conn.execute("DELETE FROM staging_rows WHERE investigation_id=? AND staging_id=? AND section_id=?", key)
+        if data["rows"]:
+            self.conn.execute("INSERT INTO staging_rows VALUES (?,?,?,?)", (*key, dump(data["rows"])))
         self.conn.execute(
             "INSERT OR REPLACE INTO staging (investigation_id, staging_id, section_id, position, heading, text, finding_refs, candidate_refs, observation_ids) VALUES (?,?,?,?,?,?,?,?,?)",
             (
@@ -870,6 +926,7 @@ class _Writer:
 
     def _op_discard_staging(self, op: Op) -> None:
         self.conn.execute("DELETE FROM staging WHERE investigation_id=? AND staging_id=?", (self.inv, op.data["staging_id"]))
+        self.conn.execute("DELETE FROM staging_rows WHERE investigation_id=? AND staging_id=?", (self.inv, op.data["staging_id"]))
 
     def _staged_sections(self, op: Op) -> list[dict[str, Any]]:
         staging_id, expected = op.data["staging_id"], op.data["expected_sections"]
@@ -889,6 +946,12 @@ class _Writer:
                 positions=positions,
             )
         loads = json.loads
+        named = {
+            row["section_id"]: loads(row["named"])
+            for row in self.conn.execute(
+                "SELECT section_id, named FROM staging_rows WHERE investigation_id=? AND staging_id=?", (self.inv, staging_id)
+            )
+        }
         return [
             {
                 "section_id": row["section_id"],
@@ -898,6 +961,7 @@ class _Writer:
                 "finding_refs": loads(row["finding_refs"]),
                 "candidate_refs": loads(row["candidate_refs"]),
                 "observation_ids": loads(row["observation_ids"]),
+                "rows": named.get(row["section_id"], []),
             }
             for row in rows
         ]
@@ -951,7 +1015,15 @@ class _Writer:
                 maximum=MAX_REPORT_BYTES,
                 message=f"the report is {total} bytes; the limit is {MAX_REPORT_BYTES}, and nothing was written",
             )
+        count = sum(len(section["rows"]) for section in sections)
+        if count > MAX_REPORT_ROWS:
+            raise limit_exceeded(
+                name="report_rows",
+                maximum=MAX_REPORT_ROWS,
+                message=f"the report names {count} rows; the limit is {MAX_REPORT_ROWS}, and nothing was written",
+            )
         for section in sections:
+            self._check_named_rows(op, section["section_id"], section["rows"])
             for ref in section["finding_refs"]:
                 self._check_ref(op, section["section_id"], "finding", ref)
             for ref in section["candidate_refs"]:
@@ -982,6 +1054,8 @@ class _Writer:
                         "INSERT INTO report_ref (investigation_id, report_no, section_id, entity_kind, entity_id, version, role) VALUES (?,?,?,?,?,?,?)",
                         (self.inv, report_no, section["section_id"], kind, ref["id"], ref["version"], ref["role"]),
                     )
+            if section["rows"]:
+                self.conn.execute("INSERT INTO report_rows VALUES (?,?,?,?)", (self.inv, report_no, section["section_id"], dump(section["rows"])))
             for observation_id in section["observation_ids"]:
                 self.conn.execute(
                     "INSERT INTO report_cite (investigation_id, report_no, section_id, observation_id) VALUES (?,?,?,?)",
@@ -989,6 +1063,7 @@ class _Writer:
                 )
         if "staging_id" in op.data:
             self.conn.execute("DELETE FROM staging WHERE investigation_id=? AND staging_id=?", (self.inv, op.data["staging_id"]))
+            self.conn.execute("DELETE FROM staging_rows WHERE investigation_id=? AND staging_id=?", (self.inv, op.data["staging_id"]))
         self.report_no = report_no
 
 

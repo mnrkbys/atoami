@@ -10,6 +10,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
+from atoami.mcp.row_ref import decode_row_ref
 from atoami.report.location import location
 from atoami.report.markup import Target, markdown, markers, text
 
@@ -112,12 +113,12 @@ NOTICE_WITHOUT_ROWS = (
     "without the stored rows. They can still contain sensitive values. Check the contents before you pass the file on."
 )
 NOTICE_TEXT_ONLY = "This file holds the report text alone. It can contain sensitive values. Check the contents before you pass the file on."
-_NOTHING_CITED = "This report cites no recorded finding or observation: its only sources are those its text names."
+_NOTHING_CITED = "This report cites no recorded finding or observation and names no row: its only sources are those its text names."
 
 
 def cites(report: Report) -> bool:
-    """Whether any section of ``report`` cites a finding, a candidate or an observation."""
-    return any(section.judgments or section.observation_ids for section in report.sections)
+    """Whether any section of ``report`` cites a finding, a candidate, an observation or a row."""
+    return any(cites_any(section) for section in report.sections)
 
 
 def notice(report: Report, *, rows: bool) -> str:
@@ -127,6 +128,10 @@ def notice(report: Report, *, rows: bool) -> str:
     return NOTICE_WITH_ROWS if rows else NOTICE_WITHOUT_ROWS
 
 
+def cites_any(section: Section) -> bool:
+    return bool(section.judgments or section.observation_ids or section.rows)
+
+
 def _cited(section: Section) -> set[str]:
     """The observations ``section`` cites, itself or through a finding or candidate version it names."""
     return set(section.observation_ids).union(*(judgment.observation_ids for judgment in section.judgments))
@@ -134,7 +139,13 @@ def _cited(section: Section) -> set[str]:
 
 def unresolved_markers(report: Report) -> list[tuple[str, str]]:
     """The ``(section heading, observation id)`` of the markers the page leaves as text."""
-    return [(section.heading, found) for section in report.sections for found in markers(section.text) if found not in _cited(section)]
+    return [
+        (section.heading, f"{kind}:{found}")
+        for section in report.sections
+        for kind, known in (("obs", _cited(section)), ("row", {item["mark"] for item in section.rows}))
+        for found in markers(section.text, kind)
+        if found not in known
+    ]
 
 
 def _cut(value: Any) -> tuple[str, str]:  # noqa: ANN401 -- any stored value
@@ -213,12 +224,18 @@ def _time(utc: str) -> str:
 _DIRECT_NOTE = "Facts that a section of the report cites directly and that no finding or candidate cited here rests on."
 
 
+_ROWS_NOTE = "Rows the text points at. They are not findings or observations: nothing is stated about them beyond the text."
+
+
 class _Page:
     """The parts of one document: each observation is written in full once, where it is first placed, and linked from then on."""
 
-    def __init__(self, report: Report, row_of: Callable[[Observation], Row | None] | None) -> None:
+    def __init__(self, report: Report, row_of: Callable[[Observation], Row | None] | None, named_row: Callable[[str], Row] | None) -> None:
         self.report = report
         self.row_of = row_of
+        self.named_row = named_row
+        #: Each named row once, whatever sections and marks name it, in the order the report first does.
+        self.row_numbers = {ref: number for number, ref in enumerate(dict.fromkeys(i["ref"] for s in report.sections for i in s.rows), start=1)}
         self.rows = _Rows()
         self.numbers = {observation_id: number for number, observation_id in enumerate(report.observations, start=1)}
         self.anchors = {id(judgment): f"judgment-{number}" for number, judgment in enumerate(report.judgments, start=1)}
@@ -302,20 +319,49 @@ class _Page:
 
     def text(self, section: Section) -> str:
         """A section's own text, its markers linked to the observations it cites."""
-        targets = {item: Target(self.numbers[item], self.report.observations[item].withdrawn) for item in _cited(section)}
+        targets = {f"obs:{item}": Target(f"observation-{self.numbers[item]}", self.report.observations[item].withdrawn) for item in _cited(section)}
+        targets.update({f"row:{item['mark']}": Target(f"row-{self.row_numbers[item['ref']]}") for item in section.rows})
         return markdown(section.text, targets)
 
     def index(self, section_number: int) -> str:
         """What a section rests on, before its text."""
         section = self.report.sections[section_number]
-        if not section.judgments and not section.observation_ids:
+        if not section.judgments and not section.observation_ids and not section.rows:
             return ""
         items = [
             f'<li><a href="#{self.anchors[id(judgment)]}">{text(self.name(judgment))}</a>: {_prose(self.title(judgment))}{self.mark(judgment)}</li>'
             for judgment in section.judgments
         ]
         items.extend(f"<li>{self.line(item)}</li>" for item in section.observation_ids)
+        if section.rows:
+            links = ", ".join(f'<a href="#row-{self.row_numbers[item["ref"]]}">{text(item["mark"])}</a>' for item in section.rows)
+            items.append(f"<li>Rows named by the text: {links}</li>")
         return f'<aside class="index"><p>Findings and evidence of this section</p><ul>{"".join(items)}</ul></aside>'
+
+    def named_rows(self) -> str:
+        """The rows the text names: what each is, the values it was named by, and the stored row."""
+        written: dict[str, str] = {}
+        for section in self.report.sections:
+            for item in section.rows:
+                ref = item["ref"]
+                if ref in written:
+                    continue
+                target = decode_row_ref(ref)
+                place = " · ".join(
+                    f"{label} {_value(value)}"
+                    for label, value in (("host", target.host_id), ("artifact", target.artifact_id), ("capability", target.capability))
+                )
+                folded = _pairs([("Source", _value(target.source)), ("Row id", _value(target.row_id)), ("Named by", _value(item["where"]))])
+                row = "" if self.named_row is None else self.rows.add(self.named_row(ref))
+                using = [(s, i["mark"]) for s, other in enumerate(self.report.sections) for i in other.rows if i["ref"] == ref]
+                back = ", ".join(f"{text(mark)} in {self.links([s])}" for s, mark in using)
+                marks = ", ".join(dict.fromkeys(mark for _, mark in using))
+                written[ref] = (
+                    f'<div class="observation" id="row-{self.row_numbers[ref]}"><p class="muted">{back}</p>'
+                    f'<p class="place">{place} · {_value(item["where"])}</p>'
+                    f"<details><summary>Row {text(marks)}</summary>{folded}{row}</details></div>"
+                )
+        return "".join(written.values())
 
     def sources(self) -> tuple[str, list[tuple[str, str]]]:
         """The closing part, and the ``(anchor, title)`` of each of its groups."""
@@ -340,13 +386,23 @@ class _Page:
             )
             heading = f'<h3 id="sources-direct">Observations cited directly</h3><p class="muted">{_DIRECT_NOTE}</p>'
             parts.append(heading + "".join(self.observation(item) for item in ordered))
+        if self.row_numbers:
+            headings.append(("sources-rows", "Rows named by the text"))
+            parts.append(f'<h3 id="sources-rows">Rows named by the text</h3><p class="muted">{_ROWS_NOTE}</p>{self.named_rows()}')
         legend = "".join(f'<li><span class="basis basis-{name}">Basis: {name}</span> {meaning}</li>' for name, meaning in _BASIS.items())
         head = f'<h2 id="sources">Findings and evidence</h2><p>{_BASIS_NOTE}</p><ul>{legend}</ul>'
         return head + "".join(parts), headings
 
 
-def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[Observation], Row | None] | None) -> str:
-    """The whole document. ``row_of`` reads a citation's row; ``None`` leaves the rows out."""
+def render(
+    report: Report,
+    *,
+    exported_at: str,
+    version: str,
+    row_of: Callable[[Observation], Row | None] | None,
+    named_row: Callable[[str], Row] | None = None,
+) -> str:
+    """The whole document. ``row_of`` reads a citation's row and ``named_row`` a row the text names; ``None`` leaves the rows out."""
     style_hash = base64.b64encode(hashlib.sha256(_STYLE.encode("utf-8")).digest()).decode("ascii")
     header = [
         ("Case", report.case_id),
@@ -359,7 +415,7 @@ def render(report: Report, *, exported_at: str, version: str, row_of: Callable[[
     facts = "".join(f"<span>{name} <b>{text(value)}</b></span>" for name, value in header)
     written = [report.title, *(part for section in report.sections for part in (section.heading, section.text))]
     language = ' lang="ja"' if any(_KANA.search(part) for part in written) else ""
-    page = _Page(report, row_of)
+    page = _Page(report, row_of, named_row)
     sections = [
         f'<section id="section-{number}">\n<h2>{text(section.heading)}</h2>\n{page.index(number - 1)}\n{page.text(section)}\n</section>\n'
         for number, section in enumerate(report.sections, start=1)
