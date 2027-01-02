@@ -345,6 +345,12 @@ def _juntei_table_spec(parent_table: str, link_column: str, texts: str, integers
     )
 
 
+_OUTLOOK_TABLE_SPEC = _juntei_table_spec(
+    "outlook_items",
+    "outlook_item_id",
+    "item_id folder_path item_type message_class subject sender_name sender_address to cc bcc internet_message_id in_reply_to body_preview",
+    "hidden size attachment_count",
+)
 _SEARCH_TABLE_SPEC = _juntei_table_spec(
     "search_items",
     "search_item_id",
@@ -1265,6 +1271,57 @@ _HAND_DECLARED = (
         time_field=("timestamp", "timestamp_unix_ms"),
         default_fields=("timestamp", "code_file", "function", "params", "account", "source_file"),
         summarizable_fields=("code_file", "function", "log_type", "account", "key_state", "source_file"),
+    ),
+    CapabilitySpec(
+        name="outlook_items",
+        child=_OUTLOOK_TABLE_SPEC,
+        timestamp_text_columns=frozenset({"timestamp"}),
+        boolean_columns=frozenset({"hidden"}),
+        time_field=("timestamp", "timestamp_unix_ms"),
+        default_fields=(
+            "timestamp",
+            "time_kind",
+            "item_type",
+            "folder_path",
+            "sender_address",
+            "to",
+            "subject",
+            "attachment_count",
+            "source_file",
+            "item_id",
+        ),
+        summarizable_fields=("item_type", "message_class", "folder_path", "sender_address", "source_file"),
+    ),
+    CapabilitySpec(
+        name="outlook_attachments",
+        flat=FlatSchema(
+            columns={
+                "_partition": "TEXT",
+                "source_file": "TEXT",
+                "item_id": "TEXT",
+                "attachment_index": "INTEGER",
+                "method": "TEXT",
+                "filename": "TEXT",
+                "extension": "TEXT",
+                "mime_type": "TEXT",
+                "content_id": "TEXT",
+                "inline": "INTEGER",
+                "hidden": "INTEGER",
+                "size": "INTEGER",
+                "data_size": "INTEGER",
+                "sha256": "TEXT",
+                "pathname": "TEXT",
+                "embedded_subject": "TEXT",
+                "problems": "TEXT",
+                "row_index": "INTEGER",
+                "details": "TEXT",
+            },
+            unique_key=("_host_id", "_artifact_id", "_source", "source_file", "row_index"),
+            json_columns=frozenset({"_partition", "problems", "details"}),
+        ),
+        boolean_columns=frozenset({"inline", "hidden"}),
+        default_fields=("filename", "size", "sha256", "method", "source_file", "item_id", "attachment_index"),
+        summarizable_fields=("extension", "mime_type", "sha256", "filename", "source_file"),
     ),
     CapabilitySpec(
         name="pca_entries",

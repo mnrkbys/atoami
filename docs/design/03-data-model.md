@@ -25,6 +25,7 @@ class ArtifactType(StrEnum):
     OFFICE_MACRO_DIR = "office_macro_dir"  # Officeの起動時のファイル（3.1.18節）
     WINDOWS_NOTIFICATION_DIR = "windows_notification_dir"  # Windowsの通知のデータベース（3.1.19節）
     PCA_DIR = "pca_dir"  # Program Compatibility Assistantのログ（3.1.20節）
+    OUTLOOK_DIR = "outlook_dir"  # OutlookのPST・OST・MSG・OFT（3.1.21節）
     RECENTFILECACHE_DIR = "recentfilecache_dir"  # RecentFileCache.bcf（3.1.7節）
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"  # タスクの定義ファイル（3.1.15節）
     DEFENDER_LOG_DIR = "defender_log_dir"  # MPLog・MPDetection（3.1.15節）
@@ -375,6 +376,10 @@ Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`Vba
 
 Windows 11 22H2以降の`%SystemRoot%\appcompat\pca`の`PcaAppLaunchDic.txt`と`PcaGeneralDb*.txt`を置くディレクトリである（10.21節、ADR-0306）。Capabilityは`pca_entries`である。
 
+### 3.1.21 `outlook_dir`（Outlookのメール）
+
+OutlookのPST・OSTを置くディレクトリである。ディスクイメージから取り出したものはボリュームからの相対パスを保つ。単独のMSG・OFTも登録できる（10.23節、ADR-0309）。Capabilityは`outlook_items`と`outlook_attachments`である。
+
 ## 3.2 Capability
 
 「何の情報を取り出すか」を表す中間抽象。ArtifactTypeとは独立して定義する。`atoami/vocabulary.py`の`Capability` enumとして実装済みであり（3.2.1節）、config.yamlのcapabilityキーはPydanticで自動検証される。
@@ -417,6 +422,8 @@ class Capability(StrEnum):
     WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
     WINDOWS_NOTIFICATIONS_REMOVED = "windows_notifications_removed"  # -walの適用で無くなる通知（10.20節）
     PCA_ENTRIES = "pca_entries"  # PCAのログの記録（10.21節）
+    OUTLOOK_ITEMS = "outlook_items"  # Outlookの項目（10.23節）
+    OUTLOOK_ATTACHMENTS = "outlook_attachments"  # Outlookの添付の一覧
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
     CRYPTNET_URL_CACHE = "cryptnet_url_cache"  # CryptoAPIのURLキャッシュ

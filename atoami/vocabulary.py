@@ -99,6 +99,8 @@ class ArtifactType(StrEnum):
     WINDOWS_NOTIFICATION_DIR = "windows_notification_dir"
     # The Program Compatibility Assistant logs of Windows 11 (docs/design/10-normalized-schema.md 10.21), read with Juntei.
     PCA_DIR = "pca_dir"
+    # Outlook PST, OST, MSG and OFT files (docs/design/10-normalized-schema.md 10.23), read with Juntei.
+    OUTLOOK_DIR = "outlook_dir"
     RECENTFILECACHE_DIR = "recentfilecache_dir"
     SCHEDULED_TASKS_DIR = "scheduled_tasks_dir"
     DEFENDER_LOG_DIR = "defender_log_dir"
@@ -225,6 +227,8 @@ Capability = StrEnum(  # type: ignore[misc]  # members are computed from the cat
         ("WINDOWS_NOTIFICATIONS", "windows_notifications"),
         ("WINDOWS_NOTIFICATIONS_REMOVED", "windows_notifications_removed"),
         ("PCA_ENTRIES", "pca_entries"),
+        ("OUTLOOK_ITEMS", "outlook_items"),
+        ("OUTLOOK_ATTACHMENTS", "outlook_attachments"),
         ("SEARCH_INDEX_ITEMS", "search_index_items"),
         ("ACTIVITY_TIMELINE", "activity_timeline"),
         ("CRYPTNET_URL_CACHE", "cryptnet_url_cache"),

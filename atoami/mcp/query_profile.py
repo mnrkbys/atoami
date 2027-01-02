@@ -238,6 +238,8 @@ SOURCE_COVERAGE: Mapping[tuple[str, str], str] = MappingProxyType(
         ("windows_notifications", "atoami.runners.notifications.wpn.WindowsNotificationsRunner"): "class_scoped",
         ("windows_notifications_removed", "atoami.runners.notifications.wpn.WindowsRemovedNotificationsRunner"): "class_scoped",
         ("pca_entries", "atoami.runners.juntei.juntei.PcaRunner"): "class_scoped",
+        ("outlook_items", "atoami.runners.juntei.outlook.OutlookItemsRunner"): "class_scoped",
+        ("outlook_attachments", "atoami.runners.juntei.outlook.OutlookAttachmentsRunner"): "class_scoped",
         ("binary_strings", "atoami.runners.strings.pstrings.PstringsRunner"): "class_scoped",
         **dict.fromkeys(
             (

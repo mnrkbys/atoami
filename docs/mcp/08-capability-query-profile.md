@@ -290,6 +290,8 @@ DFIRでは「観測できなかった」と「別の値だった」は別の事�
 | `windows_notifications`  | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。通知の到着の時刻（10.20節） |
 | `windows_notifications_removed`  | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。通知の到着の時刻（10.20節） |
 | `pca_entries`            | `timestamp` / `timestamp_unix_ms`   | —                  | null許容。`event_type`が`LastLaunch`の行は最後の起動、ほかはPCAが事象を記録した時刻（10.21節） |
+| `outlook_items`          | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`submit_time`・`delivery_time`・`creation_time`（10.23節） |
+| `outlook_attachments`    | —                                   | —                  | 添付は時刻の列を持たない。`source_file`と`item_id`で項目に対応させる（10.23節） |
 | `binary_strings`          | —                                  | —                  | 文字列は時刻を持たない（10.10節）。`capability_tags`に登録せず、時刻順の横断の対象にもしない（`docs/mcp/02-query-contract.md`「タグ解決メタデータ」） |
 | `ual_client_access`      | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`day`（UTC 0時。精度は日）・`insert_date`・`last_access`（10.9節） |
 | `ual_role_access`        | `timestamp` / `timestamp_unix_ms`   | —                  | 子テーブル側。`time_kind`が`first_seen`・`last_seen`     |
@@ -395,6 +397,9 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `lnk_access` | `tracker_created_on` | TrackerDataBaseBlockが記録するショートカットの生成時刻 |
 | `scheduled_tasks` | `registration_date` | タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ） |
 | `scheduled_tasks` | `last_run_time` | .jobに記録された最後の実行時刻（時差のあるものだけ） |
+| `outlook_items` | `submit_time` | 項目が送信された時刻（`PidTagClientSubmitTime`） |
+| `outlook_items` | `delivery_time` | 項目がストアに届いた時刻（`PidTagMessageDeliveryTime`。利用者が読んだ時刻ではない） |
+| `outlook_items` | `creation_time` | ストアで項目が作られた時刻（同期やコピーの時刻のことがある） |
 | `search_index_items` | `date_created` | 索引が持つ項目の作成日時 |
 | `search_index_items` | `date_modified` | 索引が持つ項目の更新日時 |
 | `search_index_items` | `date_accessed` | 索引が持つ項目のアクセス日時 |
@@ -718,6 +723,8 @@ snake_caseにしたもので、時刻が何であるかはほとんど語らな�
 | `windows_notifications` | `timestamp` `user` `app_id` `notification_type` `texts` `source_file` |
 | `windows_notifications_removed` | `timestamp` `user` `app_id` `notification_type` `texts` `source_file` |
 | `pca_entries` | `timestamp` `event_type` `path` `exit_code` `message` `source_file` `line` |
+| `outlook_items` | `timestamp` `time_kind` `item_type` `folder_path` `sender_address` `to` `subject` `attachment_count` `source_file` `item_id` |
+| `outlook_attachments` | `filename` `size` `sha256` `method` `source_file` `item_id` `attachment_index` |
 | `binary_strings`          | `file` `string_count` `raw_size` `offset_space` `container`                                                                                     |
 | `ual_client_access`      | `timestamp` `time_kind` `accesses` `address` `authenticated_user_name` `role_name` `total_accesses`                                           |
 | `ual_role_access`        | `timestamp` `time_kind` `role_name`                                                                                                              |
@@ -796,6 +803,8 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `windows_notifications` | `user` `app_id` `notification_type` `handler_type` `source_file` |
 | `windows_notifications_removed` | `user` `app_id` `notification_type` `handler_type` `source_file` |
 | `pca_entries` | `event_type` `log` `path` `path_user` `exit_code` `source_file` |
+| `outlook_items` | `item_type` `message_class` `folder_path` `sender_address` `source_file` |
+| `outlook_attachments` | `extension` `mime_type` `sha256` `filename` `source_file` |
 | `binary_strings`          | `file`                                                                                                                                                |
 | `ual_client_access`      | `source_file` `time_kind` `year` `role_name` `tenant_id` `address` `authenticated_user_name` `client_name`                                             |
 | `ual_role_access`        | `source_file` `time_kind` `role_name`                                                                                                                  |
@@ -866,6 +875,8 @@ JSONカラムを除外する（`docs/mcp/07-tool-catalog.md`）。
 | `windows_notifications` | `...notifications.wpn.WindowsNotificationsRunner` | `class_scoped` | データベースに残る通知だけ。消えた通知は入らない（10.20節） |
 | `windows_notifications_removed` | `...notifications.wpn.WindowsRemovedNotificationsRunner` | `class_scoped` | -walの適用で無くなる通知。チェックポイントの後は本体にも残らない（10.20節） |
 | `pca_entries` | `...juntei.juntei.PcaRunner` | `class_scoped` | PCAが記録した起動と事象だけ。行が無くても実行されていないことは示さない（10.21節） |
+| `outlook_items` | `...juntei.outlook.OutlookItemsRunner` | `class_scoped` | 読めたストアに残る項目だけ。行が無くても送受信していないことは示さない（10.23節） |
+| `outlook_attachments` | `...juntei.outlook.OutlookAttachmentsRunner` | `class_scoped` | 読めたストアに残る添付だけ（10.23節） |
 | `binary_strings`          | `...strings.pstrings.PstringsRunner`                   | `class_scoped`       | 絞り込みなし                                         |
 | SRUM系（`srum_*`）       | `...srum.srum.SrumRunner`・`...srum.srum.SrumChildTableRunner`（10.8節の分担） | `full` | 絞り込みなし                                 |
 | ブラウザ系（`chromium_*`・`firefox_*`） | `...browser.browser.BrowserRunner`・`...browser.browser.BrowserChildTableRunner`（10.11節の分担） | `full` | 絞り込みなし |

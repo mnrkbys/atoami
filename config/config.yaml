@@ -866,6 +866,20 @@ capabilities:
         os: [windows]
         enabled: true
 
+  outlook_items:
+    artifact_types: [outlook_dir]
+    runners:
+      - class: atoami.runners.juntei.outlook.OutlookItemsRunner
+        os: [windows]
+        enabled: true
+
+  outlook_attachments:
+    artifact_types: [outlook_dir]
+    runners:
+      - class: atoami.runners.juntei.outlook.OutlookAttachmentsRunner
+        os: [windows]
+        enabled: true
+
   office_vba_modules:
     artifact_types: [office_macro_dir]
     runners:

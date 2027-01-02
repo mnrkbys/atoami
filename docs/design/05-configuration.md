@@ -575,6 +575,20 @@ capabilities:
         os: [windows]
         enabled: true
 
+  outlook_items:
+    artifact_types: [outlook_dir]
+    runners:
+      - class: atoami.runners.juntei.outlook.OutlookItemsRunner
+        os: [windows]
+        enabled: true
+
+  outlook_attachments:
+    artifact_types: [outlook_dir]
+    runners:
+      - class: atoami.runners.juntei.outlook.OutlookAttachmentsRunner
+        os: [windows]
+        enabled: true
+
   recycle_bin_entries:
     artifact_types: [recycle_bin_dir]
     runners:
@@ -1245,6 +1259,8 @@ capability_tags:
   windows_notifications: [user_activity, detection]
   windows_notifications_removed: [user_activity, detection]
   pca_entries: [execution]
+  outlook_items: [user_activity]
+  outlook_attachments: [user_activity, file_access]
   amcache_file_entries: [execution, software_inventory]
   amcache_driver_binaries: [execution, software_inventory]
   amcache_device_containers: [system_info]
