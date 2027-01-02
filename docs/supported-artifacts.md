@@ -23,6 +23,7 @@ Terms:
 | Artifact type | What it is | Accepted input |
 | --- | --- | --- |
 | `disk_image` | A disk image of one machine. Not analysed directly: `extract` collects the files below from it. | raw (dd), E01, VMDK, VHD, VHDX and QCOW2 containers, read with dissect. NTFS volumes (Windows) and ext4 and XFS volumes (Linux). |
+| `collection_dir` | The output folder of a collection tool. Like `disk_image`, it is not analysed directly: `extract` collects the files below from it. | The output of the [Kumade](../config/collection_layouts/kumade.yaml) collector, with a folder per drive and the records Kumade writes. Other layouts are refused. |
 | `memory_dir` | One directory with a memory image and the files that help read it. | Volatility 3 recognizes the image by content: raw, LiME or AVML, VMware (`.vmem` with `.vmsn` or `.vmss`) and Windows crash dumps (`.dmp`). A compressed AVML image (`.lime.compressed`) needs the snappy library on the analysis machine for Volatility; the strings extraction expands it itself. A `hiberfil.sys` serves as the main image when nothing else is there: Volatility skips it, and MemProcFS and the strings extraction read it. Companions: `pagefile.sys`, `swapfile.sys`, `.vmsn`, `.vmss`, `hiberfil.sys`. |
 | `evtx_dir` | Windows event logs. | A directory of `.evtx` files. |
 | `registry_hive` | One registry hive. | A single hive file (`SYSTEM`, `NTUSER.DAT` and so on). |
@@ -30,6 +31,7 @@ Terms:
 | `ntfs_metadata_dir` | NTFS metadata of one volume. | `$MFT` (required), and optionally `$J` (`$UsnJrnl:$J`), `$LogFile`, `$SDS` (`$Secure:$SDS`) and `$Boot` in one directory. |
 | `bodyfile` | A file system timeline. | A Sleuth Kit style bodyfile (used for Linux hosts). |
 | `prefetch_dir` | Prefetch files. | `.pf` files, including the compressed files of Windows 10 and 11. |
+| `pca_dir` | Program Compatibility Assistant logs of Windows 11 22H2 and later. | `PcaAppLaunchDic.txt` and `PcaGeneralDb*.txt`. |
 | `amcache_dir` | Amcache. | `Amcache.hve` with its transaction logs. On Windows 11 26H1 and later the `Inventory*.db` databases are collected beside it, but no capability stores their rows yet. |
 | `recentfilecache_dir` | The program list of Windows 7. | `RecentFileCache.bcf`. |
 | `lnk_dir` | Shortcuts. | `.lnk` files. |
@@ -38,6 +40,20 @@ Terms:
 | `srum_dir` | System Resource Usage Monitor. | `SRUDB.dat` with its transaction logs. |
 | `ual_dir` | User Access Logging of Windows Server. | The `Sum` directory: the year databases, `SystemIdentity.mdb` and their logs. |
 | `wmi_repository_dir` | The WMI repository. | `OBJECTS.DATA`, `INDEX.BTR` and `MAPPING*.MAP` together. |
+| `scheduled_tasks_dir` | Task definitions. | The XML files of `Windows/System32/Tasks` and the `.job` files of `Windows/Tasks`, kept at their paths from the volume root. |
+| `defender_log_dir` | Microsoft Defender support logs. | `MPLog-*.log` and `MPDetection-*.log`, kept at their paths from the volume root. |
+| `powershell_history_dir` | PowerShell command history of the users. | The PSReadLine files (`*_history.txt`), kept at their paths from the volume root. |
+| `windows_search_dir` | The Windows Search index. | `Windows.edb` with its logs, or `Windows.db` and `Windows-gather.db` (either one alone is read too). Keep the `-wal` and `-shm` files of each database with it: without `-wal`, rows can be missing. All at their paths from the volume root. |
+| `activity_timeline_dir` | Windows Timeline activities. | `ActivitiesCache.db` with `-wal` and `-shm` for each user, kept at their paths from the volume root. |
+| `cryptnet_url_cache_dir` | The CryptoAPI URL cache. | The `MetaData` and `Content` files of `CryptnetUrlCache`, kept at their paths from the volume root. |
+| `web_log_dir` | Web server logs. | IIS (W3C) and HTTPERR logs, rotated `.gz` files included, kept at their paths from the volume root. |
+| `remote_access_dir` | Records of remote access tools. | The logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera and the `user.config` of ScreenConnect, kept at their paths from the volume root. |
+| `rdp_cache_dir` | Bitmap caches of the RDP client. | `Cache????.bin` and `bcache*.bmc`, kept at their paths from the volume root. |
+| `onedrive_dir` | OneDrive sync records and logs of a user. | The `settings` and `logs` folders of `AppData/Local/Microsoft/OneDrive`, at their paths below the user's home. One OneDrive folder also works. |
+| `bits_dir` | The BITS transfer queue. | The files of `ProgramData/Microsoft/Network/Downloader`: `qmgr.db` with its ESE logs, or `qmgr0.dat` and `qmgr1.dat`. |
+| `office_macro_dir` | Office files that run at startup. | The Word `STARTUP` files and `Normal.dotm`, the Excel `XLSTART` files, add-ins that hold VBA (native `.wll` and `.xll` add-ins are not read) and Outlook's `VbaProject.OTM`, kept at their paths from the volume root. Outlook's `NormalEmail.dotm`, which is not counted as a startup file, and other Office documents you want to check may be added. |
+| `outlook_dir` | Outlook mail. | A directory of PST, OST, MSG or OFT files, subdirectories included. Register the directory, also for a single file: a file path is not read. From a disk image, the OST and PST files of the usual Outlook folders are collected, at their paths from the volume root. |
+| `windows_notification_dir` | Notification databases of the users. | `<username>/wpndatabase.db` with its `-wal`, `-shm` and `-journal` files. |
 | `browser_dir` | The browser data of a user. | The Chromium family `User Data` directories (Chrome, Edge, Brave, Vivaldi, Opera), Firefox profiles and caches, Internet Explorer WebCache and `index.dat`. |
 | `windows_dpapi_dir` | DPAPI and CNG key files of one Windows volume. | Support only: no capability reads it. With `run --secrets` the scheduler uses it to decrypt the same host's browser secrets. |
 | `file_collection` | Any files you want to keep with the case. | Reference only: no capability runs on it. Ad-hoc tools and the evidence tools read it. |

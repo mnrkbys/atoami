@@ -47,6 +47,10 @@ Keep real case data and credentials out of fixtures.
   and update the version in `THIRD_PARTY_NOTICES.md`. When the set of operation names changes,
   a test fails until you record the new digest in `tests/test_cyberchef_operations.py`. It does not
   fail for a release with the same names, so do the review on every upgrade.
+- The capability, runner, extraction and ad-hoc tables of
+  [docs/supported-artifacts.md](docs/supported-artifacts.md) are generated. After changing what they come from
+  (`config/config.yaml`, `config/extract_profiles/`, the ad-hoc tool catalog), run
+  `uv run python scripts/supported_artifacts/generate.py`; a test fails when they are stale.
 - Add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) for each change a user can notice.
   A release is tagged `vYYYY.M.N` (with `aN`, `bN` or `rcN` for a pre-release), and its section becomes the release notes.
 - For the triage skill, edit the [source documents](docs/forensic-triage.md),

@@ -671,6 +671,10 @@ LOGs should have same base name as the hive. Aborting!!
 
 `Report.wer`と`Default.rdp`はUTF-16LEである（`Report.wer`はBOMが無い）。どちらも`read_evidence_file`はテキストと判定する。
 
+### リモート操作ツールのログ
+
+AnyDesk・TeamViewer・Splashtop・RustDesk・Ateraの指定のログと、ScreenConnectの`user.config`だけを、ボリューム上の配置を保って`remote_access_dir`に取り出す（ADR-0307）。起点の場所と対象のファイルは10章10.22節を正本とする。
+
 ### 木の複製（per_user_trees）
 
 ブラウザのプロファイルは入れ子のディレクトリに多数のファイルを持つ（`Default/Network/Cookies`、`Profile 1/Extensions/<ID>/<版>/manifest.json`等）。ファイル名だけへ平坦化すると名前が衝突し、どのプロファイルのファイルかも失われる。`per_user_trees`は、ユーザーごとのディレクトリを木ごと複製する。判断の経緯はADR-0093。

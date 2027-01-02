@@ -26,6 +26,8 @@ Runnerが解析しないファイルを読む・探すときは`topic="evidence_
 - OCRで見つけた文字は元の画像で確かめる。同じホスト・アーティファクト・`source_file`の`rdp_cache_tiles`から、`tile_index`が`sheet_index × 256`以上`sheet_index × 256 + 255`以下で、`sheet`がnullでない行を選ぶ。OCRの`order`に応じて`sheet_rtl_sha256`か`sheet_ltr_sha256`がOCRの`sheet_sha256`と一致することを確かめ、その`sheet`とOCRの`order`を`read_rdp_cache_sheet`に渡す
 - リモート操作ツールの`remote_access_logs`は期間を指定せずにも引く。時差が不明の現地時刻や時刻の無い行は時系列にも期間で絞った結果にも出ない。`time_zone`が`Local`なら`time`、`Local (no year)`なら`time_written`を読む。同じ接続が複数のログに残るので行数を接続回数とみなさない。ScreenConnectの`user.config`は設定を示す。接続・コマンド・ファイル転送は`event_timeline`の`Application`で調べる
 - `program_execution`には実行を示さない行もある。`pca_entries`は`event_type`を確認する。`LastLaunch`はPCAが記録した最後の起動、`DriverBlocked`はドライバーの読み込みを止めた記録である
+- `powershell_history`はPSReadLineの履歴（利用者ごとの入力したコマンド）。実行の時刻は無く、期間の絞り込みや時系列には使えない。時刻は`event_timeline`のイベント等で確かめる
+- `defender_log_entries`はDefenderのMPLog・MPDetectionの項目（脅威名・パス・ハッシュ等）。ログの全行ではないので、行が無いことは記録が無いことを示さない。元のログは抽出したファイルを読む
 - `office_macro_dir`があれば、ディスクイメージが無くても`topic="disk_image"`の「読むときの注意」でOfficeのVBAソースの読み方を確かめる
 
 ## 結果を読むときの共通の注意

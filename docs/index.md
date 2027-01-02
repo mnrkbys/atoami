@@ -26,7 +26,7 @@
 
 ## 利用者向け
 
-[対応する資料とCapability（英語）](supported-artifacts.md)。入力の型・取り出しの対象・Capability・Runner・アドホックツールの一覧で、表は設定とコードから生成する。
+[対応する資料とCapability（英語）](supported-artifacts.md)。入力の型・取り出しの対象・Capability・Runner・アドホックツールの一覧で、登録する型の表以外の表は設定とコードから生成する。
 
 ## フォレンジック調査
 
