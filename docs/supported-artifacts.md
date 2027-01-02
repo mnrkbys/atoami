@@ -347,6 +347,7 @@ parse, or read it a second way: scan a file with YARA rules, carve a byte range,
 | Built in | derivation | one file of any artifact except `disk_image` and `memory_dir` | `carve.range` |
 | CyberChef | derivation | one file of any artifact except `disk_image` and `memory_dir`, or a value given in the request | `cyberchef.bake` |
 | 7-Zip | derivation | one file of any artifact except `disk_image` and `memory_dir` | `sevenzip.extract` |
+| Juntei | derivation | one file of any artifact except `disk_image` and `memory_dir` | `outlook.attachment` |
 | speakeasy | derivation | one file of any artifact except `disk_image` and `memory_dir` | `speakeasy.emulate` |
 
 <!-- END generated:adhoc-tools -->

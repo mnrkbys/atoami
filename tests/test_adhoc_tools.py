@@ -43,6 +43,7 @@ ALL_TOOLS = {
     "evtx_dump": "/tools/evtx_dump",
     "speakeasy": "/tools/speakeasy",
     "sevenzip": "/tools/7zz",
+    "juntei": "/tools/juntei",
     "memprocfs": "/tools/memprocfs-python",
 }
 RULES = "rule hello { condition: true }\n"

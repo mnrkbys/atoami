@@ -675,6 +675,18 @@ class McpAdhocSevenzipConfig(BaseModel):
     max_memory_mb: int = Field(default=4096, ge=64)
 
 
+class McpAdhocOutlookConfig(BaseModel):
+    """``mcp.adhoc.outlook`` section; the ``outlook.attachment`` job's switch and limits (docs/design/05-configuration.md, ADR-0309)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    timeout_seconds: int = Field(default=1800, ge=1)
+    max_rows: int = Field(default=1, ge=1)
+    #: All the attachments of one file, which are written before the requested one is picked.
+    max_output_bytes: int = Field(default=4294967296, ge=1)
+
+
 class McpAdhocPrefetchConfig(BaseModel):
     """``mcp.adhoc.prefetch`` section; the ``prefetch.*`` jobs' switch and limits (docs/design/05-configuration.md). It runs no external tool."""
 
@@ -701,6 +713,7 @@ class McpAdhocConfig(BaseModel):
     cyberchef: McpAdhocCyberchefConfig = Field(default_factory=McpAdhocCyberchefConfig)
     speakeasy: McpAdhocSpeakeasyConfig = Field(default_factory=McpAdhocSpeakeasyConfig)
     sevenzip: McpAdhocSevenzipConfig = Field(default_factory=McpAdhocSevenzipConfig)
+    outlook: McpAdhocOutlookConfig = Field(default_factory=McpAdhocOutlookConfig)
     carve: McpAdhocCarveConfig = Field(default_factory=McpAdhocCarveConfig)
     evtx: McpAdhocEvtxConfig = Field(default_factory=McpAdhocEvtxConfig)
     prefetch: McpAdhocPrefetchConfig = Field(default_factory=McpAdhocPrefetchConfig)

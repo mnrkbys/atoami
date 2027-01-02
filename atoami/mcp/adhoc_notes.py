@@ -127,6 +127,9 @@ ANALYSIS_USAGE: dict[str, str] = {
 
 #: ``args`` and the input of each derivation tool.
 DERIVATION_USAGE: dict[str, str] = {
+    "outlook.attachment": (
+        "outlook.attachment（`path` で指すPST・OST・MSGから添付1件を書き出す）: sha256*（string、64桁の16進。outlook_attachments の sha256）。path は同じ行の source_file。Junteiは添付を選べないので、そのファイルの全添付をいったんジョブの中に書き出して1件だけを残す。その合計が max_bytes を超えると何も登録せずに失敗する"
+    ),
     "windows.dumpfiles.DumpFiles": (
         "windows.dumpfiles.DumpFiles: pid・virtaddr・physaddr・filter の少なくとも1つ。pid（integer、0〜4294967295）、virtaddr / physaddr（integer[]、1〜256件、0〜18446744073709551615）、filter（string、1024バイト以下、正規表現）、ignore_case（boolean、filter があるときだけ）。filter と pid は virtaddr / physaddr と併用できない。virtaddr は _FILE_OBJECT のカーネルの仮想アドレス、physaddr は物理アドレス。vol_windows_filescan の offset がどちらかはWindowsの版で決まり、Windows 10以降は virtaddr、それ以前（7〜8.1等）はおそらく physaddr。違う方に渡すと読めない。書き出せなかったアドレスについて、Volatility が出した診断の一部が get_operation_status の dump_failures.tool_messages に返る（20行まで、出力の順。アドレスとの対応付けはしない）。理由が見えなければ、そのアドレスだけに絞って依頼し直す。起動するコマンドライン全体が32,000 UTF-16コード単位（Windowsの引用規則で数える）を超える値の組み合わせは E_ADHOC_PARAM_INVALID"
     ),
@@ -239,6 +242,9 @@ ANALYSIS_NOTES: dict[str, str] = {
 
 #: How to read what a derivation tool wrote.
 DERIVATION_NOTES: dict[str, str] = {
+    "outlook.attachment": (
+        "添付はマルウェアのことがある。開かず、実行しない。同じ内容の添付が複数あっても書き出すのは1件で、行の item_id・filename はその最初のもの（件数は occurrences）。添付されたメール（埋め込みの項目）は sha256 を持たず書き出せない。"
+    ),
     "windows.dumpfiles.DumpFiles": ("メモリにあるページだけが書かれ、欠けたページは0のままになるが、失敗として報告されない。"),
     "windows.vadinfo.VadInfo": ("メモリに無いページは0で埋まる（`absent_pages`）。データがもともと無かったことは意味しない。"),
     "memprocfs.vad_dump": (

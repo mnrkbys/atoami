@@ -17,11 +17,11 @@ from pydantic import BaseModel, ConfigDict, model_serializer
 
 from atoami.mcp import adhoc_cyberchef, adhoc_memprocfs
 from atoami.mcp.adhoc_catalog import ANALYSIS, CATALOG, DERIVATION, AdhocTool, InputUnit, all_tool_names
-from atoami.mcp.adhoc_derivation import CARVE_JOB, DUMP_JOB, SEVENZIP_EXTRACT_JOB
+from atoami.mcp.adhoc_derivation import CARVE_JOB, DUMP_JOB, OUTLOOK_ATTACHMENT_JOB, SEVENZIP_EXTRACT_JOB
 from atoami.mcp.adhoc_memory import FILE_JOB, PLUGIN_JOB, JobKind, available_rule_sets, tool_unavailable_reason
 from atoami.mcp.envelopes import ListEnvelope
 from atoami.mcp.tools import READ_ONLY_ANNOTATIONS, ToolSpec
-from atoami.runners.files import cyberchef, sevenzip, yara_rule_sets, yara_x
+from atoami.runners.files import cyberchef, outlook_attachment, sevenzip, yara_rule_sets, yara_x
 from atoami.runners.memory import memprocfs_owner, memprocfs_regions, memprocfs_yara
 from atoami.vocabulary import ArtifactType
 
@@ -97,6 +97,8 @@ def _job_kind(tool: AdhocTool) -> JobKind:
         return adhoc_cyberchef.ANALYSIS_JOB if tool.kind == ANALYSIS else adhoc_cyberchef.DERIVATION_JOB
     if tool.name == sevenzip.EXTRACT_TOOL:
         return SEVENZIP_EXTRACT_JOB
+    if tool.name == outlook_attachment.TOOL:
+        return OUTLOOK_ATTACHMENT_JOB
     if tool.name in _MEMPROCFS_JOBS:
         return _MEMPROCFS_JOBS[tool.name]
     if tool.kind == ANALYSIS:

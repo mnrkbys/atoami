@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Points 1 to 4 and 6 are implemented; the attachment derivation of point 5 is not yet.
+Accepted. All points are implemented.
 
 ## Context
 

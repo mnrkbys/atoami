@@ -77,7 +77,7 @@ from atoami.mcp.tools import (
     CASE_ID_PROPERTY,
     ToolSpec,
 )
-from atoami.runners.files import capa, cyberchef, die, evtx, floss, pe_info, prefetch, sevenzip, speakeasy, yara_rule_sets, yara_x
+from atoami.runners.files import capa, cyberchef, die, evtx, floss, outlook_attachment, pe_info, prefetch, sevenzip, speakeasy, yara_rule_sets, yara_x
 from atoami.runners.memory import memprocfs_owner, memprocfs_regions, memprocfs_yara
 from atoami.runners.memory.adhoc import (
     COVERAGE_FILE_PLUGINS,
@@ -263,6 +263,9 @@ def _logged_file_tool_args(requested: dict[str, Any]) -> dict[str, Any]:
     if isinstance(requested.get("relaxed_re_syntax"), bool):
         args["relaxed_re_syntax"] = requested["relaxed_re_syntax"]
     args |= {key: _bounded(requested[key]) for key in ("format", "os", "arch") if isinstance(requested.get(key), str)}
+    # ``outlook.attachment``: the hash that was asked for.
+    if isinstance(requested.get("sha256"), str):
+        args["sha256"] = _bounded(requested["sha256"])
     # ``sevenzip.*``: that a password was given, never the password; the encoding, when it is one of the list.
     if "password" in requested:
         args["password_given"] = True
@@ -1032,6 +1035,7 @@ _FILE_TOOL_VALIDATORS: dict[Any, Callable[[object, object], None]] = {
     floss.TOOL: floss.validate_args,
     speakeasy.TOOL: speakeasy.validate_args,
     **dict.fromkeys(sevenzip.TOOLS, sevenzip.validate_args),
+    outlook_attachment.TOOL: outlook_attachment.validate_args,
 }
 
 

@@ -15,7 +15,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from atoami.mcp import adhoc_notes
-from atoami.runners.files import capa, carve, cyberchef, die, evtx, floss, pe_info, prefetch, sevenzip, speakeasy, yara_x
+from atoami.runners.files import capa, carve, cyberchef, die, evtx, floss, outlook_attachment, pe_info, prefetch, sevenzip, speakeasy, yara_x
 from atoami.runners.memory import memprocfs_owner, memprocfs_regions, memprocfs_yara
 from atoami.runners.memory.adhoc import DUMP_PLUGINS, PLUGINS
 from atoami.vocabulary import ArtifactType
@@ -288,6 +288,18 @@ CATALOG: tuple[AdhocTool, ...] = (
         external_tool=sevenzip.TOOLS_KEY,
         display_name=sevenzip.DISPLAY_NAME,
         config_section="sevenzip",
+        accepted_artifact_types=DERIVATION_INPUT_TYPES,
+    ),
+    AdhocTool(
+        DERIVATION,
+        outlook_attachment.TOOL,
+        None,
+        outlook_attachment.ARGS,
+        input_unit=InputUnit.FILE,
+        columns=outlook_attachment.DERIVATION_COLUMNS,
+        external_tool=outlook_attachment.TOOLS_KEY,
+        display_name=outlook_attachment.DISPLAY_NAME,
+        config_section="outlook",
         accepted_artifact_types=DERIVATION_INPUT_TYPES,
     ),
     AdhocTool(

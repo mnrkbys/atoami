@@ -122,6 +122,10 @@ mcp:
       max_output_files: 10000 # items one extraction may take
       max_output_bytes: 4294967296 # bytes one extraction may write; a derivation's max_bytes may lower it
       max_memory_mb: 4096 # the 7-Zip process (the archive decides the dictionary's size)
+    outlook:
+      enabled: true # the outlook.attachment derivation; needs tools.juntei
+      timeout_seconds: 1800
+      max_output_bytes: 4294967296 # all attachments of one file, written before the requested one is picked
     speakeasy:
       enabled: true # needs tools.speakeasy (setup-tools install --tool speakeasy)
       timeout_seconds: 300 # one job's process cap; the process is stopped past it (E_ADHOC_TIMEOUT)
