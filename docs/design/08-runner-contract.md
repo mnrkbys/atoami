@@ -421,6 +421,10 @@ Case ManagerとSchedulerは、派生アーティファクトと直接登録さ�
 
 10.21節。`juntei parse-file pca -d <pca_dir>`を実行し、JSON Linesを行にする。版・引数・終了コード・警告の扱いは他のJunteiのRunnerと同じである（10.13節）。対象のファイルが無ければJunteiを起動せず0件で`completed`とする。
 
+### Outlookのメールの読み取り（outlook_items・outlook_attachments）
+
+10.23節。`juntei parse-file outlook -d <outlook_dir> -t jsonl`を実行する。添付の書き出し（`--extract-attachments`）と全プロパティ（`--properties`）は指定しない。出力は表の名前（`Table`）を持つ1つのJSON Linesで、Capabilityごとに必要な表を読む。版の確認と未知の項目の扱いは他のJunteiのRunnerと同じである（10.13節）。終了コード1は読めるファイルが無いことを示すので、タスクを失敗にする。対象の拡張子のファイルが無ければJunteiを起動せず0件で`completed`とする。
+
 ### AmcacheParserのデータベースと古い形式
 
 AmcacheParser 2026.10は、ハイブと同じディレクトリの`Inventory*.db`（Windows 11 26H1以降。3.1.5節）とほかの`*.db`も読み、ハイブの記録とは別のCSVに書く。`--csvf acp_output.csv`のときの名前は次のとおりである。

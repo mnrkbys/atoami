@@ -68,6 +68,11 @@ TIME_KIND_MEANINGS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
             "registration_date": "タスクの定義に書かれた登録日時（RegistrationInfo/Date。時差のあるものだけ）",
             "last_run_time": ".jobに記録された最後の実行時刻（時差のあるものだけ）",
         },
+        "outlook_items": {
+            "submit_time": "項目が送信された時刻（`PidTagClientSubmitTime`）",
+            "delivery_time": "項目がストアに届いた時刻（`PidTagMessageDeliveryTime`。利用者が読んだ時刻ではない）",
+            "creation_time": "ストアで項目が作られた時刻（同期やコピーの時刻のことがある）",
+        },
         "search_index_items": {
             "date_created": "索引が持つ項目の作成日時",
             "date_modified": "索引が持つ項目の更新日時",

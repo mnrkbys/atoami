@@ -5952,3 +5952,54 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 ### 確かめた範囲
 
 実物の試料があるのはAnyDesk（9.8.3と抜粋）とTeamViewer（15.50.5）である。Splashtopは公開の抜粋、RustDesk・Atera・ScreenConnectは自作の試料だけで確かめた。ツールの版が変わると文言が変わり、行が出なくなりうる。行が無いことは、接続が無かったことを示さない。行にならなかった内容は、元のファイルを`search_strings`で一致を探すか、`read_evidence_file`で読む。
+
+## 10.23 Outlookのメール（`outlook_items`・`outlook_attachments`）
+
+OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む（ADR-0309）。値は出力のまま持ち、判定は付けない。添付の中身の書き出し（「添付の中身」）は未実装。
+
+### 対象と取り出し
+
+- 型は`outlook_dir`（型の名前の変更（ADR-0308）をするときは`outlook_files`にする）
+- ディスクイメージからは、利用者ごとの`AppData/Local/Microsoft/Outlook/*.{ost,pst}`と`Documents/Outlook Files/*.pst`を取り出す。取り出しは`preserve_paths`でボリュームからの相対パスを保つ（同じ利用者の2つのフォルダーに同じ名前のPSTがあっても衝突しない）。ほかの場所のPSTと単独の`.msg`は、`extract --path`に`--as-artifact-type outlook_dir`（改名後は`outlook_files`）を付けて取り出すか、登録する（型を付けないと`file_collection`になり、このRunnerに届かない）
+- Thunderbirdは対象外とする
+
+### 行
+
+1つのアーティファクトは複数のストアを持つ。項目のIDはストアの中だけで一意なので、両方のCapabilityの全行に元のファイルの相対パス（`source_file`）と`item_id`を持ち、この組で対応させる。宛先は同じ組で項目の行へまとめる。
+
+| Capability | 1行 | 主な列 |
+| --- | --- | --- |
+| `outlook_items` | 項目1件の時刻1つ | `source_file`・`item_id`・`folder_path`・`item_type`・`message_class`・`subject`・`sender_name`・`sender_address`・`to`・`cc`・`bcc`・`internet_message_id`・`in_reply_to`・`size`・`attachment_count`・`body_preview`・`time_kind` |
+| `outlook_attachments` | 添付1件 | `source_file`・`item_id`・添付の番号・ファイル名・大きさ・SHA-256 |
+
+- 項目は種類を選ばず全部を行にする（メール・会議の依頼・予定・連絡先・タスク・設定の項目）。絞り込みは問い合わせで行う
+- 時刻は`SubmitTime`（送信）・`DeliveryTime`（受信）・`CreationTime`（作成）を1行ずつにし、`time_kind`で区別する（パターンB）。時刻はUTCのまま持つ。時差の無い日付（タスクの期限など）は時刻の列にしない
+- 宛先は`Recipients`の表を種類ごとに項目の行へまとめる。`to`・`cc`・`bcc`は`名前 <アドレス>`を`; `でつないだ文字列で、アドレスはSMTPアドレスがあればそれを使う。Junteiが項目に出す表示用の宛先は`details`の`display_to`などに残す。`sender_address`もSMTPアドレスを優先する
+- 種類に固有の値（Junteiの`Calendar`・`Contacts`・`Tasks`の表）は、`details`の`calendar`・`contact`・`task`に持つ
+- `hidden`はフォルダーの付随情報（利用者の画面に出ない設定の項目）を示す
+- `source_file`ごとの連番`row_index`を持つ。コードページの指定の無い非Unicodeの文字列は、Junteiの既定（1252）で読まれる
+- 本文は`body_preview`（先頭256文字）だけを持つ。全文は格納しない
+- `body_preview`はプレーンテキストの本文がある項目にしか入らない。NISTのOSTでは、`IPM.Note`の14件のうち値があるのは1件である。本文はHTML（`PidTagHtml`、0x1013）に10件、圧縮RTF（0x1009）に3件、プレーンテキスト（0x1000）に1件ある。今のOutlookの既定はHTMLなので、**本文はほぼ得られない**。実装のときは、MCPのガイドにもこのことを書き、本文の検索や、空の`body_preview`を「本文が無い」と読まないようにする。Junteiは`--properties`でHTMLをバイト列のまま出し、文字にしない（4,096バイトで切れる）
+
+### 添付の中身
+
+解析では取り出さない。調べる添付は、アドホックの派生ジョブでストア（`source_file`）とSHA-256を指定して`derived_files`に書き出し、既存の解析（YARA・Detect It Easy・capaなど）に渡す。添付はマルウェアのことがある。
+
+Juntei 1.5.1の`--extract-attachments`はSHA-256を指定できず、全添付を書き出す。ジョブは指定のストア1つだけを、ジョブ専用の一時ディレクトリへ書き出させ、SHA-256が指定と一致することを確かめたファイルだけを公開する。ほかの添付と、失敗したときの一時出力は消す。
+
+### 本文と添付の扱い
+
+HTMLの本文は描画も格納もせず、文字だけを扱う。文字の中に`<script>`のような文字列が残ることはあるので、値はデータとして扱い、表示する側がエスケープする。添付とリンクは開かない。
+
+### 警告と限界
+
+- Junteiは一部のファイルが読めなくても終了コード0で終わる。読まれなかったファイルは`W_JUNTEI_FILE_UNREADABLE`（理由は画面の`Could not parse`）、`Files`の表の`Problems`は`W_JUNTEI_PROBLEMS`にする
+- 読めるファイルが1件も無いと、終了コード1で出力が無い。ヘッダーだけのファイルは`Could not parse`、中身が認識できないファイルは`No Outlook files`になる。対象の拡張子（`.pst`・`.ost`・`.msg`・`.oft`）のファイルがあればタスクを失敗にし、無ければ起動せず0行にする
+- 中身が認識できないファイルは、ほかに読めるファイルがあると`Files`の表にも出ない。入力の対象の拡張子のファイルと`Files`の表を突き合わせ、無いものを警告にする
+- 削除済みアイテムのフォルダーの項目は行になる。どのフォルダーにも無い削除済みの項目と、未使用領域の内容は出ない
+- HTMLの本文などのバイナリの値は先頭4,096バイトで切れる
+- Webメールの送受信、相手が受け取ったか・読んだかは分からない。行が無いことは、送っていないことを示さない
+
+### 確かめた範囲
+
+NIST CFReDS Data Leakage CaseのOST（16.8 MB、Outlook 2013）で、公式の解答のメール12件のうち11件が件名・フォルダー・時刻とも一致した。残る1件は未使用領域からの復元である。項目は45件、宛先は14件で、解析は1秒未満だった。宛先・添付・予定の表は自作のMSGで確かめた。PST、実物の添付・予定・連絡先・タスク、暗号化したファイル、壊れた実物のストア、大きいファイルは確かめていない。

@@ -182,6 +182,8 @@ capability_tags:
   windows_notifications: [user_activity, detection]
   windows_notifications_removed: [user_activity, detection]
   pca_entries: [execution]
+  outlook_items: [user_activity]
+  outlook_attachments: [user_activity, file_access]
   onedrive_items: [file_access]
   onedrive_deletions: [user_activity, file_access]
   onedrive_logs: [user_activity, file_access]
