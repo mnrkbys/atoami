@@ -27,6 +27,10 @@
   - 依存する仕様: 追加系`--dry-run`は11.2節「dry-runレスポンス要素」と13.2節AID-008（採番予定IDの一貫表示）が前提にしている。batch系は4.2節の項目別成否返却と、11.2節dry-runの`items[]`必須規約が前提にしている
   - 再開条件: batch系は1ケースあたりの登録件数が手作業で扱えない規模になった段階、追加系`--dry-run`は採番予定IDの事前確認が必要になった段階
 
+- **Webの画面でのケースの管理（FastAPI）**
+  - 課題: 11.2節のFastAPIは未実装である
+  - 現状: 将来、Webの画面でケースを管理するのに使う可能性があるため、設計を残す（ユーザー、2027-01-02）
+
 - **解析・抽出の実行中の`add-host` / `add-artifact`**
   - 課題: `case.yaml`の書き込みはケース定義の書き込みロック（7章）で排他するが、`add-host` / `add-artifact`は実行と直列にするためケース実行ロックも取る。このため`run`（M規模で60分）や`extract`の実行中はアーティファクトを登録できず、`E_STATE_CONFLICT_RUNNING`で拒否される
   - 現状: 許容する。MCPは登録系ツールを公開しないため（`docs/mcp/01-api-overview.md`の非対象）`add-*`を実行するのは調査者本人に限られ、同時実行の圧力が小さい。ケース実行ロックを持たずに`case.yaml`を書くのはダンプの昇格だけとした（ADR-0092）
@@ -84,7 +88,7 @@
 - **extractステージの未実装機能**
   - 課題: 15章と11章が最終仕様として定義する機能のうち、VSS/LVMスナップショット列挙、`--snapshots`、世代間ハードリンク共有、FDE鍵入力（`--ask-key` / `--key-file` / `ATOAMI_FDE_KEY*`）、および5章のextract設定（`partition_selection` / `include_indexes` / `snapshots` / `bodyfile_backend` / `profiles_dir`）は未実装である。`VolumeRef.snapshot`・`encrypted`・`unlocked`とマニフェストの`link_target`は将来契約の型だけが存在する
   - Linuxを解析対象に加えるときは、ext4・XFSの未確保領域の文字列も抽出する（12章「ディスクイメージの未確保領域の文字列の残り」）。スナップショットの列挙を設計するときは、スナップショットのボリュームを未確保領域の文字列の対象にするかも決める
-  - 生成型ターゲット（15.4節「ターゲット種別」の`generate`。Linuxの`bodyfile`）も未実装であり、抽出は`E_EXTRACT_PROFILE_INVALID`で止まる。このため同梱の`config/extract_profiles/linux-default.yaml`は、15.4節の例のうち`browser_dir`のターゲットだけを持つ
+  - 生成型ターゲット（15.4節「ターゲット種別」の`generate`）は`unallocated_strings`だけを実装した。Linuxの`bodyfile`は未実装であり、抽出は`E_EXTRACT_PROFILE_INVALID`で止まる。このため同梱の`config/extract_profiles/linux-default.yaml`は、15.4節の例のうち`browser_dir`のターゲットだけを持つ
   - 現状: 最終仕様は維持するが、現行のWindowsライブボリューム向けコピー型抽出の是正を優先し、実装着手を見合わせる。未実装オプションをCLIが受理したように見せないことと、dry-runで未取得値を実測値として表示しないことを実装上の要件とする
   - 再開条件: スナップショットを含む実イメージ、BitLocker/LUKSで暗号化された実イメージ、または設定による既定値変更を必要とする運用要件を用意し、dissectの対象APIと期待結果を結合テストで固定できる段階。ハードリンク共有はスナップショット列挙の実装と同時に再開する
 
@@ -146,9 +150,9 @@
     | スタートアップフォルダーの`.lnk` | `lnk_access` |
     | スタートアップフォルダーの`.lnk`以外（実行ファイル、スクリプト） | 無い。ファイルは`file_collection`に取り出す（15.4節） |
     | WMIのイベント購読 | `wmi_subscriptions` |
-    | タスク | TaskCache（レジストリ）とイベントログ。定義のXML（コマンド、引数、トリガー）は読まない（10.13節のJunteiで読む予定） |
+    | タスク | TaskCache（レジストリ）とイベントログ。定義のXMLと`.job`（コマンド、引数、トリガー）は`scheduled_tasks`（10.13節） |
     | PowerShellのプロファイル | 無い。`file_collection`に取り出す |
-    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | 無い。`file_collection`に取り出す（アドインの登録と起動・マクロの設定は`registry_entries`の行になる。マクロの解析は別の作業） |
+    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | `office_vba_modules`（10.18節）がVBAを読む（アドインの登録と起動・マクロの設定は`registry_entries`の行になる） |
     | BITSのジョブ（`qmgr.db`） | `bits_jobs`（10.15節）。先頭が上書きされたジョブは読める項目だけになる |
     | Windows Terminalの`settings.json` | 無い。`file_collection`に取り出す |
     | グループポリシーのスクリプトのファイル | 無い。`file_collection`に取り出す（レジストリの登録は行になる） |

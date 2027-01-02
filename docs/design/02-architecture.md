@@ -134,6 +134,8 @@ atoami/
 │   │   ├── operations.py            # start_analysis / start_extraction / cancel_analysis（CLIの`--background`経路を呼ぶ。サーバは操作ログの独自ライタにならない）
 │   │   ├── envelopes.py             # 結果エンベロープ部品（`docs/mcp/07-tool-catalog.md`）
 │   │   └── query_profile.py         # Capabilityクエリプロファイル（`docs/mcp/08-capability-query-profile.md`）
+│   ├── indicators/                  # IOCの一括検索（`docs/mcp/06-evidence-access.md`「IOCの一括検索」、ADR-0282）
+│   ├── report/                      # 保存した調査記録の報告をHTMLへ書き出す（`export-report`、ADR-0313）
 │   ├── runners/
 │   │   ├── base.py                  # BaseRunner / ChildTableRunner（RunContext.partitionに基づく_partition付与を含む）
 │   │   ├── common.py                # Runner共通のdatetimeユーティリティ
@@ -215,6 +217,11 @@ atoami/
 │   │   │   └── scca.py              # SccaPrefetchRunner（外部ツールを使わない）
 │   │   ├── lnk/lecmd.py             # LECmdRunner
 │   │   ├── jumplist/jlecmd.py       # JLECmdRunner
+│   │   ├── juntei/                  # Junteiで読むRunner（タスクの定義ほか。10章10.13・10.16・10.17・10.19・10.21・10.22節）
+│   │   ├── bits/                    # BITSのキューを読むBitsJobsRunner（10.15節）
+│   │   ├── onedrive/                # OneDriveの同期データベースと動作ログを読むRunner（10.14節）
+│   │   ├── office/                  # OfficeのVBAを読むOfficeVbaRunner（10.18節）
+│   │   ├── notifications/           # Windowsの通知のデータベースを読むRunner（10.20節）
 │   │   └── disk/
 │   │       ├── ntfs_files.py        # ntfs_metadata_dir内の構成ファイル解決（3.1.1節）
 │   │       ├── mftecmd.py           # MFTECmdRunner
@@ -251,7 +258,7 @@ atoami/
 | ----------------------------- | ---------------------------------------------------------------- | ---------------------------- |
 | `server.py`                   | FastAPI（ケース管理API）                                         | 11.2節                       |
 | `watcher.py`                  | watchdogによるディレクトリ監視。実装は見合わせ中                 | 11.3節・12章                 |
-| `runners/memory/memprocfs.py` | MemProcFSRunner / MquireRunner。対応するCapabilityは未定義       | `docs/mcp/05-open-issues.md` |
+| `runners/memory/`のmquire     | MquireRunner。対応するCapabilityは未定義                         | `docs/mcp/05-open-issues.md` |
 
 `mcp/`パッケージは実在し、`mcp/query_profile.py`がCapabilityクエリプロファイルの実行時宣言を保持する（`docs/mcp/08-capability-query-profile.md`）。プロファイルを設計書だけに置くとwheelへ含まれず、インストール済み配布物から到達できないためである。サーバ骨格・2つのトランスポート（stdio / Streamable HTTP）は実装済みで、`tools/list`は`TOOL_ORDER`（`atoami/mcp/tools.py`）が宣言する全ツールを`docs/mcp/07-tool-catalog.md`の表の順に返す。ツールが揃うまで「未実装を受理したように見せない」ためにパーサーへ登録しなかった`mcp`（11.1節）は、揃った時点で`cli/mcp_command.py`が登録する。
 
