@@ -327,7 +327,7 @@ HTTPステータスコードは使用しない。トランスポート非依存�
 | コード | 意味 |
 | ------ | ---- |
 | `E_RECORD_CONFLICT` | `base`が調査の最新の更新番号でない。何も書かれない。`details`は`latest_update_no`・`latest_report_no`。最新を読んで書き直す |
-| `E_RECORD_INVALID` | 入力が規約に合わない（理由の無い撤回、参照先の無い参照、重複した原位置の観測、語彙外の値、同じ`update_id`の別の内容、`from_report`の報告の更新番号が`as_of`より後ほか）。`details`は`op`の位置・項目と、重複した観測の`existing_id`。`locator`の形の誤りは`field: "locator"`・`locator_field`・取りうる`valid_tools`・`valid_kinds`・`required_fields` |
+| `E_RECORD_INVALID` | 入力が規約に合わない（理由の無い撤回、参照先の無い参照、重複した原位置の観測、語彙外の値、同じ`update_id`の別の内容、`from_report`の報告の更新番号が`as_of`より後ほか）。`details`は`op`の位置・項目と、重複した観測の`existing_id`。`locator`の形の誤りは`field: "locator"`・`locator_field`・取りうる`valid_tools`・`valid_kinds`・`required_fields`。報告の`rows`の誤りは、呼び出し全体の分をまとめて`field: "rows"`・`row_errors`・`row_errors_total`・`row_errors_omitted`・`failed_marks`で返す。`row_errors`は先頭の50件で、各件は`op`（`check`には無い）・`section_id`・`mark`（読めなければnull）・`row`（節の`rows`の0始まりの位置。`rows`全体の誤りはnull）・`code`（`shape`・`repeated_mark`・`other_case`・`ref_stale`・`row_missing`・`not_readable`・`column_missing`・`where_mismatch`）・`reason`（最長500文字。行の値は含めない）。`failed_marks`は節IDから誤った`mark`の配列への対応で、上限なくすべて挙げる |
 | `E_RECORD_LIMIT` | 容量の上限（項目の長さ・節・報告・呼び出し・操作の数）を超える。切り捨てず、何も書かれない。`details`は上限の名前と値 |
 | `E_RECORD_NOT_FOUND` | `investigation_id`・報告の番号・`as_of`の更新番号が無い、または調査がまだ無い |
 | `E_RECORD_UNAVAILABLE` | 現在の世代の記録のファイルがあるのに開けない・`meta`が読めない・`meta`が名前と合わない・未知の版・壊れている、または書き込めない。ファイルがまだ無いのは「調査はまだ無い」で、エラーではない。容量不足は`E_DISK_FULL` |
