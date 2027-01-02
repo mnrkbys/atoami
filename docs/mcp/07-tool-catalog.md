@@ -1539,7 +1539,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 
 行の印（ADR-0318）: `publish_report`・`stage_section`の節は`rows`（`{mark, ref, where}`の配列）を持てる。`check`の`sections`（保存前の案）も同じ`rows`を受け取る。`where`は`row`の`locator`と同じ規則（識別する列を`eq`か`is_null`で）とする。
 
-- 行を読んで確かめるのは、`stage_section`の時点と`publish_report`の時点の両方で、保存の可否は公開の時点で決まる。世代が変わった・行が無い・`where`が行と合わない場合は、節と`mark`を示して保存全体を拒否する。ステージの後に再解析された節は公開で拒否し、行を引き直してステージし直す。保存時の確認は行が`where`のとおりであることまでで、印の横の文章を支えるかは判定しない
+- 行を読んで確かめるのは、`stage_section`の時点と`publish_report`の時点の両方で、保存の可否は公開の時点で決まる。世代が変わった・行が無い・`where`が行と合わない場合は、節と`mark`を示して保存全体を拒否する。1回の呼び出し（全ての`stage_section`・`publish_report`の全節）の行の誤りは、形の誤り（`mark`の重複・キーの過不足・`where`が識別する列を持たないなど）も含めて、1つのエラーにまとめて返す（`details`は`docs/mcp/03-error-model.md`の`E_RECORD_INVALID`）。`check`の`sections`の`rows`は形の誤りだけをまとめて拒否する。ステージの後に再解析された節は公開で拒否し、行を引き直してステージし直す。保存時の確認は行が`where`のとおりであることまでで、印の横の文章を支えるかは判定しない
 - `unresolved_marker`は、節の`rows`に無い`[row:<mark>]`も返す。その件は`observation_id`の代わりに`mark`を持ち、`reason`は`not_named`とする（`[obs:x]`の件は`observation_id`、`[row:x]`の件は`mark`で区別する）。保存した報告と案の両方で同じ判定とし、`check`は行を読み直さない
 - `mark`は節の中で一意で、1つの報告の行は合わせて1,000件まで（超えると`E_RECORD_LIMIT`）
 - `get_investigation_record`の`report`は節の`rows`を返す。`max_chars`を超える分は項目の単位で落として`truncated`に示し、`section_id`と`field: "rows"`で全体を続けて読む。報告を出し直すときは、引き継ぐ節の`rows`も渡す。再解析の後は、行を引き直す
