@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from collections import Counter
+from contextlib import closing
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from atoami.runners.base import BaseRunner, ChildTableRunner, RunContext
@@ -206,10 +208,10 @@ class _OutlookRunner(_JunteiParser):
         return str(source_file or "").replace("\\", "/").removeprefix(folder)
 
     @staticmethod
-    def _table(output: Path, table: str) -> Iterator[dict[str, Any]]:
+    def _table(output: Path, *tables: str) -> Iterator[dict[str, Any]]:
         invalid_lines: list[int] = []
         for record in iter_json_objects_from_file(output, invalid_lines=invalid_lines, objects_only=True):
-            if record.get("Table") == table:
+            if record.get("Table") in tables:
                 yield record
         if invalid_lines:
             msg = f"E_TOOL_OUTPUT_INVALID: juntei wrote {len(invalid_lines)} lines that are not JSON, first at line {invalid_lines[0]}: {output}"
@@ -267,26 +269,50 @@ class OutlookItemsRunner(_OutlookRunner, ChildTableRunner):
         return self._merge_and_export(context=context, incoming=rows)
 
     def _item_rows(self, context: RunContext, *, output: Path, artifact_path: Path) -> Iterator[dict[str, Any]]:
-        recipients: dict[tuple[str, str], dict[str, list[str]]] = {}
-        for record in self._table(output, "Recipients"):
-            key = (self._relative(record.get("SourceFile"), artifact_path), str(record.get("ItemID")))
-            kind = str(record.get("RecipientType") or "").lower()
-            recipients.setdefault(key, {}).setdefault(kind, []).append(_address(record, "Name", "Address", "SMTP-Address"))
-        kinds: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
-        for table, name in _KIND_TABLES.items():
-            for record in self._table(output, table):
-                key = (self._relative(record.get("SourceFile"), artifact_path), str(record.get("ItemID")))
-                values = {_column(k): v for k, v in record.items() if k not in _KIND_REPEATS and v not in (None, "", [], {})}
-                kinds.setdefault(key, {})[name] = values
+        # The other tables can be as large as the stores, so they are looked up on disk and not held in memory.
+        lookup = self.raw_dir(context, "juntei") / "lookup.sqlite"
+        lookup.unlink(missing_ok=True)
+        try:
+            with closing(sqlite3.connect(lookup)) as conn:
+                self._fill_lookup(conn, output=output, artifact_path=artifact_path)
+                yield from self._joined_rows(context, conn, output=output, artifact_path=artifact_path)
+        finally:
+            lookup.unlink(missing_ok=True)
 
+    def _fill_lookup(self, conn: sqlite3.Connection, *, output: Path, artifact_path: Path) -> None:
+        """Store each recipient and each kind record under the file and the item it belongs to, in Juntei's order."""
+        conn.execute("CREATE TABLE added (source_file TEXT, item_id TEXT, name TEXT, value TEXT)")
+
+        def values() -> Iterator[tuple[str, str, str, str]]:
+            for record in self._table(output, "Recipients", *_KIND_TABLES):
+                if record["Table"] == "Recipients":
+                    name = str(record.get("RecipientType") or "").lower()
+                    value: object = _address(record, "Name", "Address", "SMTP-Address")
+                else:
+                    name = _KIND_TABLES[record["Table"]]
+                    value = {_column(k): v for k, v in record.items() if k not in _KIND_REPEATS and v not in (None, "", [], {})}
+                key = (self._relative(record.get("SourceFile"), artifact_path), str(record.get("ItemID")))
+                yield (*key, name, json.dumps(value, ensure_ascii=False))
+
+        conn.executemany("INSERT INTO added VALUES (?, ?, ?, ?)", values())
+        conn.execute("CREATE INDEX added_item ON added (source_file, item_id)")
+
+    def _joined_rows(self, context: RunContext, conn: sqlite3.Connection, *, output: Path, artifact_path: Path) -> Iterator[dict[str, Any]]:
         for record in self._rows_of_table(context, output=output, artifact_path=artifact_path):
-            key = (record["source_file"], record["item_id"])
-            record.update({kind: "; ".join(names) or None for kind, names in recipients.get(key, {}).items() if kind in ("to", "cc", "bcc")})
+            recipients: dict[str, list[str]] = {}
+            kinds: dict[str, Any] = {}
+            query = "SELECT name, value FROM added WHERE source_file = ? AND item_id = ? ORDER BY rowid"
+            for name, value in conn.execute(query, (record["source_file"], record["item_id"])):
+                if name in _KIND_TABLES.values():
+                    kinds[name] = json.loads(value)
+                else:
+                    recipients.setdefault(name, []).append(json.loads(value))
+            record.update({kind: "; ".join(names) or None for kind, names in recipients.items() if kind in ("to", "cc", "bcc")})
             record["sender_address"] = record.get("sender_smtp_address") or record.get("sender_address")
             row = self._common(context)
             row.update({column: _value(record.get(column)) for column in ITEM_COLUMNS})
             details = {k: v for k, v in record.items() if k not in ITEM_COLUMNS and v not in (None, "", [], {})}
-            details.update(kinds.get(key, {}))
+            details.update(kinds)
             row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
             row["events"] = [(None, instant[0], kind) for kind in ITEM_TIME_KINDS if (instant := _utc(record.get(kind)))]
             yield row

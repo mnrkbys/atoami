@@ -92,6 +92,8 @@ def test_items_take_their_recipients_and_kind_values_from_the_same_file(tmp_path
     assert first["details"]["display_to"] == "Shown Name"
     assert (second["time_kind"], second["hidden"], second["to"]) == ("creation_time", True, None)
     assert second["details"]["calendar"] == {"start_time": "2024-03-07T01:00:00Z"}
+    # The lookup of the other tables is a working file, not an output.
+    assert not list((tmp_path / "out").rglob("lookup.sqlite"))
 
 
 def test_attachments_are_rows_without_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
