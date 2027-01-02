@@ -29,7 +29,9 @@ ranges, counts and names stay text unless the writer names the records.
 A report section may carry `rows`: `{"mark", "ref", "where"}`, and its text names one as `[row:<mark>]`. `ref` is the
 `_ref` a query returned; `where` is the same exact condition on the identifying columns that a `row` locator gives
 (ADR-0263). Saving reads each row and refuses the report when the store was analyzed again, the row is missing, or
-`where` does not match it. `export-report` writes the named rows at the end of the file and links the markers to them,
+`where` does not match it. One refusal carries the row errors of the whole call: `details.failed_marks` lists every mark
+to correct or remove, and `details.row_errors` gives the reason of the first 50. A reason names columns, never a value of the row,
+which is evidence and may be long or a secret. `export-report` writes the named rows at the end of the file and links the markers to them,
 by the position rules of ADR-0315. `view: check` reports unresolved row markers with the observation ones.
 
 A named row is not evidence: it has no fact, findings cannot cite it, and it does not satisfy `evidence_missing`.

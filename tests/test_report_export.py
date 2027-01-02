@@ -767,3 +767,37 @@ def test_a_ref_or_condition_that_cannot_be_checked_refuses_the_save(
     assert failure.error_object.error_code == "E_RECORD_INVALID"
     assert "row mark 'a'" in failure.error_object.message
     assert said in failure.error_object.message
+
+
+def test_every_row_error_of_a_call_is_returned_at_once(tmp_path: Path) -> None:
+    """RPR-008: direct sections, staged sections and stage_section return all marks, without the values of the rows."""
+    context, case_dir = _case(tmp_path, [_event(n, rule_title=f"title {n}") for n in range(1, 4)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one, two, three = (_named(context, mark, n) for n, mark in enumerate("abc", start=1))
+    wrong = {**one, "ref": two["ref"]}
+    first = _section("s1", rows=[wrong, three, {"mark": "x", "ref": 1, "where": {}}, {"mark": "c", **{k: three[k] for k in ("ref", "where")}}])
+    second = _section("s2", rows=[{**two, "where": {"rule_title": "guess"}}, "nonsense"])
+    direct = [{"position": 1, **first}, {"position": 2, **second}]
+    staged = [{"op": "stage_section", "staging_id": "st", "position": n, **section} for n, section in enumerate((first, second), start=1)]
+    publish = {"op": "publish_report", "staging_id": "st", "expected_sections": ["s1", "s2"]}
+    for ops in ([{"op": "publish_report", "sections": direct}], staged, [*staged, publish]):
+        error = investigation.fail("draft", ops).error_object
+        assert error.error_code == "E_RECORD_INVALID"
+        assert error.details["failed_marks"] == {"s1": ["x", "c", "a"], "s2": ["b"]}
+        assert error.details["row_errors_total"] == len(error.details["row_errors"]) == 5
+        assert {item["code"] for item in error.details["row_errors"]} == {"shape", "repeated_mark", "where_mismatch", "not_readable"}
+        assert "nothing was written" in error.message
+        assert "title 2" not in json.dumps([error.message, error.details])
+    assert not investigation.read("status")["items"][0]["staging"]
+
+    investigation.write("draft", [{"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", rows=[one, two])}])
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1)], source=EVTX)
+    stale = investigation.fail("draft", [{**publish, "expected_sections": ["s1"]}]).error_object
+    assert stale.details["failed_marks"] == {"s1": ["a", "b"]}
+    assert [item["code"] for item in stale.details["row_errors"]] == ["ref_stale", "ref_stale"]
+
+    many = [{**one, "mark": f"m{n}"} for n in range(60)]
+    cut = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=many)}]}]).error_object
+    assert (len(cut.details["row_errors"]), cut.details["row_errors_omitted"]) == (50, 10)
+    assert len(cut.details["failed_marks"]["s1"]) == 60
