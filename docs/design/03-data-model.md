@@ -475,7 +475,7 @@ class Capability(StrEnum):
 
 アーティファクトとホストは`Case → Host → Artifact`の階層で管理する。アーティファクトは必ずいずれかの`host_id`に属し、`host_id`と`artifact_id`の組み合わせで一意に識別される。
 
-CaseManifestの入力元は固定しない。CLI、API、Watcherから受け取った入力をCase Managerが正規化し、共通の検証フローを通して生成する。生成されたmanifestはcanonical case.yamlとしてケースディレクトリに保存し、以降の解析処理はこのcanonical manifestのみを参照する。
+CaseManifestの入力元は固定しない。CLI、APIから受け取った入力をCase Managerが正規化し、共通の検証フローを通して生成する。生成されたmanifestはcanonical case.yamlとしてケースディレクトリに保存し、以降の解析処理はこのcanonical manifestのみを参照する。
 
 ```python
 class ArtifactEntry(BaseModel):
@@ -598,7 +598,7 @@ hosts:
 
 ### case.request.yaml（input）正式フォーマット
 
-CLI/API/Watcherで受け付ける入力フォーマットであり、`case.yaml`から次の差分を持つサブセットとして定義する。
+CLI/APIで受け付ける入力フォーマットであり、`case.yaml`から次の差分を持つサブセットとして定義する。
 
 - `creation_operation_id`・`created_at`・`updated_at`・`hosts[].artifacts[].sha256`・`hosts[].artifacts[].registered_at`を受け付けない（Case Managerが検証・計算・補完してcanonical `case.yaml`へ書き込む）
 - `hosts[].artifacts`は任意（省略時は空配列）
@@ -653,7 +653,7 @@ hosts:
 - 既存ケースへの再投入時は、再計算後のcanonical定義に対して定義ハッシュ判定を行う（判定結果の扱いは4.1節「既存`case_id`への再投入」）
 - `path`実体が存在しない、またはハッシュ計算に失敗した場合は受理を拒否する
 
-canonical `case.yaml`はCase Managerの生成物であり、投入経路としては受け付けない。外部で編集した`case.yaml`を直接投入する経路はCLI・API・Watcherのいずれにも設けず、ケース定義の変更は`add-host`・`add-artifact`・`delete-*`・`replace-artifact`等の管理操作（4章）で行う。
+canonical `case.yaml`はCase Managerの生成物であり、投入経路としては受け付けない。外部で編集した`case.yaml`を直接投入する経路はCLI・APIのいずれにも設けず、ケース定義の変更は`add-host`・`add-artifact`・`delete-*`・`replace-artifact`等の管理操作（4章）で行う。
 
 ### ディスクイメージの登録値
 
@@ -741,7 +741,7 @@ sha256の再計算は、証拠内容を消費する次の操作の開始直前�
 
 判定の適用タイミングは投入時に限定しない。Case Managerが`schema_version`を含む定義を読み込むすべての経路で適用し、拒否時は`error_code=E_INPUT_SCHEMA_VERSION_INVALID`とする。
 
-- 投入経路: `case.request.yaml`の受理時（CLI・API・Watcher）
+- 投入経路: `case.request.yaml`の受理時（CLI・API）
 - 読込経路: 保存済みcanonical `case.yaml`の読み込み時。`add-host`・`add-artifact`・`delete-*`・`replace-artifact`・`extract`・`run`・`reanalyze`・`status`など、ケース定義を参照するすべてのサブコマンドとAPIエンドポイントを含む
 - 拒否したケースに対しては、定義を書き換える操作も参照する操作も実行しない。非対応`major`の`case.yaml`を書き換えて保存し直してはならない
 

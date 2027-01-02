@@ -596,7 +596,7 @@ Hayabusaが開けなかったEVTXを、エラーログから知らせる（8章�
 
 `schema_version`互換規則（受理: `1.x`、拒否: `2.x`、形式不正拒否）が回帰しないことをCIで自動検証する。
 
-テスト対象エントリーポイント: 投入経路としてAPI（`POST /case`）とWatcher（`case.request.yaml`投入）、読込経路として保存済みcanonical `case.yaml`を読み込む全CLIサブコマンド・全APIエンドポイント（代表として`add-host` / `add-artifact` / `status` / `run`）とする（3.3節「`schema_version`互換規則」）
+テスト対象エントリーポイント: 投入経路としてAPI（`POST /case`）、読込経路として保存済みcanonical `case.yaml`を読み込む全CLIサブコマンド・全APIエンドポイント（代表として`add-host` / `add-artifact` / `status` / `run`）とする（3.3節「`schema_version`互換規則」）
 
 必須テストマトリクス:
 
@@ -622,7 +622,7 @@ Hayabusaが開けなかったEVTXを、エラーログから知らせる（8章�
 受け入れ基準と運用ルール:
 
 - 上記マトリクスを全エントリーポイントで実行し、期待結果100%一致
-- 拒否時は`error_code=E_INPUT_SCHEMA_VERSION_INVALID`を返す（API/CLI共通）。Watcher拒否時は`operations_log.sqlite`へ拒否理由を記録する
+- 拒否時は`error_code=E_INPUT_SCHEMA_VERSION_INVALID`を返す（API/CLI共通）
 - 読込経路での拒否時は、対象`case.yaml`を書き換えて保存し直さないこと（非対応`major`のまま保持されること）を併せて検証する
 - `schema_version`互換規則を変更するPRでは本テスト群の更新を必須とする。新しい`major`をサポートする場合は旧majorの拒否/受理境界テストを追加する
 
