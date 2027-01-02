@@ -14,7 +14,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 - Outlook mail is analyzed with Juntei: `outlook_items` (items of every kind with folder, sender, recipients, subject,
   times and the first 256 characters of a plain-text body; HTML bodies are not read) and `outlook_attachments` (names,
-  sizes and SHA-256, not the content). PST and OST files are extracted from Outlook's usual folders as `outlook_dir`
+  sizes and SHA-256, not the content; one attachment is written out on request with the
+  `outlook.attachment` derivation). PST and OST files are extracted from Outlook's usual folders as `outlook_dir`
   ([ADR-0309](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0309-read-outlook-mail-with-juntei.md)).
 - A report section can name rows without recording observations: `rows` (`mark`, `_ref`, `where`) with
   `[row:<mark>]` in its text. Saving checks each row, and `export-report` writes the rows at the end of the file and

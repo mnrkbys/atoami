@@ -5955,7 +5955,7 @@ Junteiの`--all-lines`は使わない。出る行は接続・認証・アドレ�
 
 ## 10.23 Outlookのメール（`outlook_items`・`outlook_attachments`）
 
-OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む（ADR-0309）。値は出力のまま持ち、判定は付けない。添付の中身の書き出し（「添付の中身」）は未実装。
+OutlookのPST・OST・MSG・OFTをJuntei 1.5.1の`outlook`で読む（ADR-0309）。値は出力のまま持ち、判定は付けない。添付の中身は解析で取り出さず、頼まれたときに派生で1件を書き出す（「添付の中身」）。
 
 ### 対象と取り出し
 

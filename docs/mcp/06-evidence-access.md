@@ -351,6 +351,7 @@ Runnerの入力であるバイナリを読もうとした場合の誘導は`E_EV
 | `memprocfs.vad_dump` | `pid`・`process_name`・`region_start`・`region_end`・`protection`・`vad_type` | 行の同じ名前の列（`protection`はMemProcFSの文字、`vad_type`は`private`・`File`・`Image`・`Pf`。`file`・`private_memory`は無い）。`region_start`・`region_end`は`vadinfo`と同じ領域の範囲である。派生の行は`get_adhoc_result`で引けないため、ここで返す |
 | `carve.range` | `offset`・`length`                                 | 行の`offset`・`length`（入力のファイルの中の位置と長さ。受理した`args`と同じ値）            |
 | `sevenzip.extract` | `path`・`path_hex`・`modified`・`created`・`accessed`・`modified_local`・`attributes`・`crc`・`encrypted`・`method` | 行の同じ名前の列（アーカイブがその項目について持つ値。本章「7-Zip」）。時刻の意味は同章の「時刻」のとおりである |
+| `outlook.attachment` | `item_id`・`attachment_index`・`filename`・`mime_type`・`occurrences` | 行の同じ名前の列（本章「Outlookの添付の書き出し」） |
 
 - 行は、出力ファイルの列（マニフェストの列名で`dumpfiles`は`result`、他は`file_output`。Volatilityの`Result`・`File output`）がそのファイルの名前に一致するものを使う。表の他の列もマニフェストでは変換後の名前（`file_name`・`file_object`・`cache`・`pid`・`process`、`vadinfo`は`start_vpn`・`end_vpn`・`protection`・`private_memory`・`file`）で持つ。`file_name`・`process_name`・`file`は証拠由来の文字列である
 - `dumpfiles`の元のフルパスはVolatilityの出力に無い
@@ -844,7 +845,7 @@ RECmdをキー指定または検索モードで起動し、レジストリの任
 - 記録した`basis`は次で読める。解析のジョブは`get_adhoc_result`の`basis`、派生アーティファクトは`list_evidence_files`の`dump.basis`（本章「ダンプ由来（`dump`）」）である。そこで得た`operation_id`を`get_adhoc_result`へ渡せば、根拠の行そのものを読める
 - 正規化レコード（`query_records`の行）は`basis`にできない。再解析で行が入れ替わりうるため、行を指す安定した番号が無い（行の値を入力に渡す`input_ref`は、世代指紋で確かめる`_ref`を使う。下記）
 
-**入力の参照（`input_ref`）。** ファイルを読むツール（本章「ファイルを対象にする解析」のすべてのツール、`speakeasy.emulate`、派生の`carve.range`・`cyberchef.bake`・`sevenzip.extract`）は、ファイル（`artifact_id`・`path`）の代わりに、ツールの結果の値を`input_ref`で受け取れる（ADR-0201）。値を読み出して依頼に写さずに、4104のスクリプトブロック・レジストリの値・前のジョブの行の値を、別のツールに渡すためである。
+**入力の参照（`input_ref`）。** ファイルを読むツール（本章「ファイルを対象にする解析」のすべてのツール、`speakeasy.emulate`、派生の`carve.range`・`cyberchef.bake`・`sevenzip.extract`・`outlook.attachment`）は、ファイル（`artifact_id`・`path`）の代わりに、ツールの結果の値を`input_ref`で受け取れる（ADR-0201）。値を読み出して依頼に写さずに、4104のスクリプトブロック・レジストリの値・前のジョブの行の値を、別のツールに渡すためである。
 
 - `input_ref`は`start_adhoc_analysis`・`start_adhoc_derivation`のトップレベルの引数である。`path`と同時には受け付けず、`artifact_id`は渡さない（参照から決まる。渡せば`E_ADHOC_PARAM_INVALID`）。`cyberchef.bake`の`args.input`と、`args.offset`・`args.length`とも同時には受け付けない。`memory_dir`を読むVolatilityのツールは受け付けない
 - 形は次のどれか1つである。`field`は列の名前、`pointer`（任意）はJSONの値を持つ列（`details`等）の中の文字列を指すJSON Pointerである
@@ -2017,6 +2018,25 @@ UTF-8のフラグの無いZIP等の名前は、UTF-8でないことがある。L
 - 実行時間は`mcp.adhoc.sevenzip.timeout_seconds`（既定1800）、プロセスのメモリは`mcp.adhoc.sevenzip.max_memory_mb`（既定4096）で抑える（本章「CyberChef」の「ジョブの実行」の手順3と同じ方法。上限を設定できなければ起動しない）。LZMAの辞書の大きさはアーカイブが決めるためである。書き込み先が満杯なら`E_DISK_FULL`（ADR-0214）
 - `tool.name`は`7-Zip`、`tool.version`は7-Zipが出す版である
 - 参照ログの`adhoc_query`の`tool`は`sevenzip`、`args`には`tool`・`path`・`password_given`・`name_encoding`・`paths`・`basis`・（派生なら）`max_bytes`・受理時の`operation_id`を記録する
+
+### Outlookの添付の書き出し（`outlook.attachment`）
+
+Outlookのファイル（PST・OST・MSG・OFT）の添付1件を、Juntei（`tools.juntei`、`mcp.adhoc.outlook`）で`derived_files`に書き出し、YARA・Detect It Easy・capa等の解析に渡せるようにする（ADR-0309）。解析のジョブは添付の中身を取り出さない（`docs/design/10-normalized-schema.md` 10.23）。
+
+| `tool` | 開始するMCPツール | `args` |
+| --- | --- | --- |
+| `outlook.attachment` | `start_adhoc_derivation` | `sha256`（必須。64桁の16進。`outlook_attachments`の行の`sha256`） |
+
+- 対象は1つのファイル（`path`。同じ行の`source_file`）である。対象・受理の条件・完全性の検証・状態・キャンセル・結果の取得・`basis`・`input_ref`は「ファイルの範囲の切り出し」（入力の制限・昇格・登録される定義）と同じで、同時実行数はファイルを対象にするジョブとして数える。本節は違う点だけを定める
+- Junteiは添付を1件だけ選べない（`--extract-attachments`は全添付を`<sha256><拡張子>`の名前で書き出す）。ワーカーはジョブディレクトリの`outlook-work/`に書き出させ、内容のSHA-256が指定と一致する1ファイルだけを`files/`に移し、残りはJunteiの出力ごと消す。失敗したときも消す
+- ファイルの名前はJunteiの付けた`<sha256><拡張子>`である。拡張子が英数字・`_`・`-`の16文字以内でないときは`<sha256>`だけにする
+- `max_bytes`（既定と上限は`mcp.adhoc.outlook.max_output_bytes`、既定4 GiB。依頼で下げられる）は、**そのファイルの全添付**を書き出した合計の上限である。Junteiの実行中に測り、超えたら止めて`E_ADHOC_DUMP_TOO_LARGE`（`details`に`max_bytes`・`written_bytes`）
+- 行は書き出した1件で、`length`・`sha256`・`file_output`と、同じ内容を持つ最初の添付の`item_id`・`attachment_index`・`filename`・`mime_type`、同じ内容の添付の件数`occurrences`を持つ。後ろの5列は`list_evidence_files`の`dump`にも返る
+- 指定の`sha256`の添付が無ければ`E_ADHOC_DUMP_NOTHING_WRITTEN`。添付されたメール（埋め込みの項目）は`sha256`を持たず、書き出せない
+- JunteiがファイルをOutlookのファイルとして読めなければ`E_ADHOC_INPUT_UNPARSEABLE`。Junteiの出力する文面は、メールの内容を引用しうるため、`message`・記録のどれにも残さない
+- 実行時間は`mcp.adhoc.outlook.timeout_seconds`（既定1800）。超えたら`E_ADHOC_TIMEOUT`
+- 添付はマルウェアのことがある。サーバは中身を開かず、実行しない
+- 参照ログの`adhoc_query`の`tool`は`juntei`、`args`には`tool`・`path`・`sha256`・`basis`・`max_bytes`・受理時の`operation_id`を記録する
 
 ### エミュレーション（`speakeasy.emulate`）
 

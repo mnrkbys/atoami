@@ -53,7 +53,7 @@ from atoami.mcp.evidence_target import (
     unreadable_as_failure,
 )
 from atoami.mcp.tools import AUDITED_READ_ANNOTATIONS, CASE_ID_PROPERTY, ToolSpec
-from atoami.runners.files import carve, cyberchef, sevenzip, speakeasy
+from atoami.runners.files import carve, cyberchef, outlook_attachment, sevenzip, speakeasy
 from atoami.runners.memory import memprocfs_regions
 from atoami.runners.memory.adhoc import DUMP_PLUGINS, AdhocParamError, build_dump_command, validate_dump_args
 
@@ -253,6 +253,38 @@ SEVENZIP_EXTRACT_JOB = replace(
 )
 
 
+# --- outlook.attachment (06章「Outlookの添付の書き出し」, ADR-0309) ----------------------------------------------------------------
+
+
+def _validated_outlook_attachment(arguments: dict[str, Any], context: McpContext) -> None:
+    """The tool's ``sha256`` and ``path``, and ``max_bytes``: an integer from 1 up to the server's bound, never above it."""
+    _validated_file_request(arguments, context)
+    requested = arguments.get("max_bytes")
+    limit = int(context.mcp_config.mcp.adhoc.outlook.max_output_bytes)
+    if requested is None:
+        return
+    if isinstance(requested, bool) or not isinstance(requested, int) or not 1 <= requested <= limit:
+        msg = f"max_bytes must be an integer from 1 to {limit}"
+        raise ToolFailure(error_code="E_ADHOC_PARAM_INVALID", message=msg, details={"field": "max_bytes", "limit": limit})
+
+
+def _outlook_stored_fields(arguments: dict[str, Any], context: McpContext) -> dict[str, Any]:
+    """What ``job.json`` keeps: the file tool's fields and the bound on what Juntei may write."""
+    requested = arguments.get("max_bytes")
+    limit = int(context.mcp_config.mcp.adhoc.outlook.max_output_bytes)
+    return {**file_stored_fields(arguments, context), "max_bytes": limit if requested is None else int(requested)}
+
+
+#: ``outlook.attachment`` is accepted as a file derivation.
+OUTLOOK_ATTACHMENT_JOB = replace(
+    FILE_JOB,
+    operation=DERIVATION,
+    validate=_validated_outlook_attachment,
+    stored_fields=_outlook_stored_fields,
+    target=derivable_file_target,
+)
+
+
 def _is_carve(arguments: dict[str, Any]) -> bool:
     """Whether the request is for a tool that reads one file of an artifact, which its declaration in the catalog decides."""
     return is_file_job({"operation": DERIVATION, "tool": arguments.get("tool")})
@@ -273,7 +305,13 @@ def start_adhoc_derivation(context: McpContext, arguments: dict[str, Any]) -> St
         return accept_job(context, arguments, SPEAKEASY_DERIVATION_JOB)
     if tool == sevenzip.EXTRACT_TOOL:
         return accept_job(context, arguments, SEVENZIP_EXTRACT_JOB)
+    if tool == outlook_attachment.TOOL:
+        return accept_job(context, arguments, OUTLOOK_ATTACHMENT_JOB)
     return accept_job(context, arguments, CARVE_JOB if _is_carve(arguments) else DUMP_JOB)
+
+
+#: The derivations logged as file jobs, by the name each one's access-log entry carries.
+_FILE_DERIVATION_LOG_NAMES = {sevenzip.EXTRACT_TOOL: sevenzip.TOOLS_KEY, outlook_attachment.TOOL: outlook_attachment.TOOLS_KEY}
 
 
 def audit_adhoc_derivation(context: McpContext, arguments: dict[str, Any], outcome: BaseModel | ToolFailure) -> AccessEntry:
@@ -282,8 +320,9 @@ def audit_adhoc_derivation(context: McpContext, arguments: dict[str, Any], outco
         return adhoc_cyberchef.audit_cyberchef_start(context, arguments, outcome, derivation=True)
     if arguments.get("tool") == speakeasy.TOOL:
         return audit_start(context, arguments, outcome, table={}, extra_keys=("max_bytes",), tool_name=speakeasy.TOOLS_KEY, file_job=True)
-    if arguments.get("tool") == sevenzip.EXTRACT_TOOL:
-        return audit_start(context, arguments, outcome, table={}, extra_keys=("max_bytes",), tool_name=sevenzip.TOOLS_KEY, file_job=True)
+    if arguments.get("tool") in _FILE_DERIVATION_LOG_NAMES:
+        name = _FILE_DERIVATION_LOG_NAMES[arguments["tool"]]
+        return audit_start(context, arguments, outcome, table={}, extra_keys=("max_bytes",), tool_name=name, file_job=True)
     if arguments.get("tool") == memprocfs_regions.VAD_DUMP_TOOL:
         table = {memprocfs_regions.VAD_DUMP_TOOL: memprocfs_regions.VAD_DUMP_ARGS}
         return audit_start(context, arguments, outcome, table=table, extra_keys=("max_bytes",), tool_name=memprocfs_regions.TOOLS_KEY)
@@ -298,6 +337,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         "登録済みのアーティファクトからファイルを書き出し、派生アーティファクト（`derived_files`）として登録する。`tool` で入力が決まる。\n"
         "`cyberchef.bake` は、CyberChefのレシピ（`args.recipe`）の出力のバイト列を書き出す。出力が `Unzip`・`Untar` 等のファイルの並びなら、各ファイルを名前のパスのとおりに書き出す（時刻・属性は残らない）。入力は、`artifact_id`・`path` で指すファイルの範囲、`args.input` に渡した値、`input_ref`（`artifact_id`・`path`・`args.input`・`args.offset`・`args.length` は渡さない）のどれか1つ。\n"
         "`sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path`（区切りは `/`）を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。\n"
+        "`outlook.attachment` は、Outlookのファイル（PST・OST・MSG）から添付1件を書き出す。`path` はそのファイル（`outlook_attachments` の `source_file`）、`args.sha256` は同じ行の `sha256`。添付はマルウェアのことがある。開かず、実行せず、解析のツールに渡す。\n"
         "`speakeasy.emulate` は、エミュレーターで動かした標本が動的に作って実行したコードの領域と、書いたファイルを書き出す（受信データはエミュレーターの擬似の応答なので書き出さず、それだけでできた領域も書き出さない）。入力は `start_adhoc_analysis` の `speakeasy.emulate` と同じ。\n"
         "解析済みのメモリイメージ（`memory_dir`）からは、ファイル・PE・メモリ領域・プロセスのメモリをVolatility 3で書き出す。\n"
         "`vadinfo` は `address` を含むメモリ領域を1つ、そのまま書き出す（ファイルと同じ配置で置かれた実行ファイルに使う）。領域のうちメモリに無いページは0で埋まる。何ページが無かったかは、完了後に `list_evidence_files` の `absent_pages` で読む（データがもともと無かったことは意味しない）。\n"
@@ -325,7 +365,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         },
         "path": {
             "type": "string",
-            "description": "`carve.range`・`sevenzip.extract`と、`cyberchef.bake`のファイルの範囲で必須（`input_ref`を渡すときは渡さない）。アーティファクト内の相対パス。Volatilityのツールと、`cyberchef.bake`に`args.input`で値を渡すときは渡さない",
+            "description": "`carve.range`・`sevenzip.extract`・`outlook.attachment`と、`cyberchef.bake`のファイルの範囲で必須（`input_ref`を渡すときは渡さない）。アーティファクト内の相対パス。Volatilityのツールと、`cyberchef.bake`に`args.input`で値を渡すときは渡さない",
         },
         "input_ref": {
             "type": "object",
@@ -344,7 +384,7 @@ START_ADHOC_DERIVATION_TOOL = ToolSpec(
         },
         "max_bytes": {
             "type": "integer",
-            "description": "書き出しの上限（バイト）。既定・上限は、Volatilityのツールでは`mcp.adhoc.memory.dump_max_bytes`、`carve.range`では`mcp.adhoc.carve.max_bytes`、`speakeasy.emulate`では`mcp.adhoc.speakeasy.max_output_bytes`、`sevenzip.extract`では`mcp.adhoc.sevenzip.max_output_bytes`",
+            "description": "書き出しの上限（バイト）。既定・上限は、Volatilityのツールでは`mcp.adhoc.memory.dump_max_bytes`、`carve.range`では`mcp.adhoc.carve.max_bytes`、`speakeasy.emulate`では`mcp.adhoc.speakeasy.max_output_bytes`、`sevenzip.extract`では`mcp.adhoc.sevenzip.max_output_bytes`、`outlook.attachment`では`mcp.adhoc.outlook.max_output_bytes`（ファイルの全添付をいったん書き出す合計）",
         },
     },
     required=("case_id", "host_id", "tool", "args"),
