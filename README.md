@@ -18,7 +18,8 @@ Install from the source tree. This alpha is not on PyPI.
 
 Register a disk image such as an E01 or raw image (`disk_image`) and extract
 files for analysis. For memory analysis, register a directory containing the
-capture and any accompanying page files (`memory_dir`). You can also register
+capture and any accompanying page files (`memory_dir`). The output folder of the
+Kumade collector (`collection_dir`) is extracted like a disk image. You can also register
 collected evidence directly, including event logs, Registry hives, NTFS metadata,
 browser profiles and file collections.
 
@@ -31,6 +32,8 @@ The following are common starting points.
 - Program execution traces in Prefetch and file access traces in shortcuts and Jump Lists
 - Visits and downloads in Chromium-based browsers and Firefox
 - Processes, loaded modules and network connections in Windows memory captures
+- Scheduled tasks, BITS transfers, Office macros and records of remote access tools
+- OneDrive sync records, Windows notifications and RDP client bitmap caches
 
 See [Supported artifacts and capabilities](docs/supported-artifacts.md) for the
 input types and analysis available for each.
@@ -397,7 +400,8 @@ You can also ask for an earlier report or for the changes after a given report.
 #### Export a saved report as HTML
 
 To hand a saved report to a reader, write it as one HTML file with an appendix
-of the observations it cites and the rows they name:
+of the observations it cites and the rows it names. The `[obs:<id>]` and `[row:<mark>]`
+markers in the text link to them:
 
 ```bash
 uv run atoami export-report --case-id demo --investigation-id <investigation-id> --output demo-report.html
