@@ -22,6 +22,8 @@ from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
 from atoami.core.operation_log import append_operation_accepted, record_case_operation
 from atoami.mcp import investigation_ops, row_value
+from atoami.mcp.errors import ToolFailure
+from atoami.mcp.investigation_ops import parse_draft_sections
 from atoami.mcp.row_ref import decode_row_ref, encode_row_ref
 from atoami.report import collect, page
 from atoami.report.location import location
@@ -786,7 +788,7 @@ def test_every_row_error_of_a_call_is_returned_at_once(tmp_path: Path) -> None:
         assert error.error_code == "E_RECORD_INVALID"
         assert error.details["failed_marks"] == {"s1": ["x", "c", "a"], "s2": ["b"]}
         assert error.details["row_errors_total"] == len(error.details["row_errors"]) == 5
-        assert {item["code"] for item in error.details["row_errors"]} == {"shape", "repeated_mark", "where_mismatch", "not_readable"}
+        assert {item["code"] for item in error.details["row_errors"]} == {"shape", "repeated_mark", "where_mismatch"}
         assert "nothing was written" in error.message
         assert "title 2" not in json.dumps([error.message, error.details])
     assert not investigation.read("status")["items"][0]["staging"]
@@ -801,3 +803,27 @@ def test_every_row_error_of_a_call_is_returned_at_once(tmp_path: Path) -> None:
     cut = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=many)}]}]).error_object
     assert (len(cut.details["row_errors"]), cut.details["row_errors_omitted"]) == (50, 10)
     assert len(cut.details["failed_marks"]["s1"]) == 60
+
+
+def test_row_errors_keep_their_positions_operations_and_limits(tmp_path: Path) -> None:
+    """RPR-008: positions are those of ``rows`` as sent, each input is reported, and a draft is told what needs no store."""
+    context, _ = _case(tmp_path, [_event(1), _event(2)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one, two = _named(context, "a", 1), _named(context, "b", 2)
+    wrong = {**one, "ref": two["ref"]}
+    rows = ["nonsense", wrong, {**two, "mark": "a"}]
+    ops = [{"op": "stage_section", "staging_id": name, "position": 1, **_section("s1", rows=rows)} for name in ("st", "other")]
+    details = investigation.fail("draft", ops).error_object.details
+    found = [(item["op"], item["row"], item["code"]) for item in details["row_errors"]]
+    assert found == [(n, row, code) for n in (0, 1) for row, code in ((0, "shape"), (1, "repeated_mark"), (1, "where_mismatch"))]
+
+    loose = {**one, "where": {"rule_title": "guess"}}
+    with pytest.raises(ToolFailure) as draft:
+        parse_draft_sections([{"section_id": "s1", "rows": ["nonsense", loose, {**two, "ref": "no-ref"}]}])
+    assert [(item["row"], item["code"]) for item in draft.value.error_object.details["row_errors"]] == [(0, "shape"), (1, "shape"), (2, "shape")]
+
+    long = investigation.fail(
+        "draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[{**one, "where": {"x" * 900: 1}}])}]}]
+    )
+    assert len(long.error_object.details["row_errors"][0]["reason"]) == 500
