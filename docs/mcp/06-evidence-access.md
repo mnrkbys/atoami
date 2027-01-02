@@ -2028,7 +2028,8 @@ Outlookのファイル（PST・OST・MSG・OFT）の添付1件を、Juntei（`to
 | `outlook.attachment` | `start_adhoc_derivation` | `sha256`（必須。64桁の16進。`outlook_attachments`の行の`sha256`） |
 
 - 対象は1つのファイル（`path`。同じ行の`source_file`）である。対象・受理の条件・完全性の検証・状態・キャンセル・結果の取得・`basis`・`input_ref`は「ファイルの範囲の切り出し」（入力の制限・昇格・登録される定義）と同じで、同時実行数はファイルを対象にするジョブとして数える。本節は違う点だけを定める
-- Junteiは添付を1件だけ選べない（`--extract-attachments`は全添付を`<sha256><拡張子>`の名前で書き出す）。ワーカーはジョブディレクトリの`outlook-work/`に書き出させ、内容のSHA-256が指定と一致する1ファイルだけを`files/`に移し、残りはJunteiの出力ごと消す。失敗したときも消す
+- Junteiは添付を1件だけ選べない（`--extract-attachments`は全添付を`<sha256><拡張子>`の名前で書き出す）。ワーカーはジョブディレクトリの`outlook-work/`に書き出させ、内容のSHA-256が指定と一致する1ファイルだけを`files/`に移し、残りはJunteiの出力ごと消す。失敗したときも消す。POSIXでは`outlook-work/`を所有者だけが読める権限で作る
+- Junteiの出力に読めない行があるか、指定の`sha256`の添付の記録が無ければ、何も公開せず`E_ADHOC_INPUT_UNPARSEABLE`
 - ファイルの名前はJunteiの付けた`<sha256><拡張子>`である。拡張子が英数字・`_`・`-`の16文字以内でないときは`<sha256>`だけにする
 - `max_bytes`（既定と上限は`mcp.adhoc.outlook.max_output_bytes`、既定4 GiB。依頼で下げられる）は、**そのファイルの全添付**を書き出した合計の上限である。Junteiの実行中に測り、超えたら止めて`E_ADHOC_DUMP_TOO_LARGE`（`details`に`max_bytes`・`written_bytes`）
 - 行は書き出した1件で、`length`・`sha256`・`file_output`と、同じ内容を持つ最初の添付の`item_id`・`attachment_index`・`filename`・`mime_type`、同じ内容の添付の件数`occurrences`を持つ。後ろの5列は`list_evidence_files`の`dump`にも返る

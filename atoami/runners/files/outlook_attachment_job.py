@@ -68,7 +68,9 @@ def run_attachment(  # noqa: PLR0913 -- the job, what it reads, where it writes,
         return False
 
     try:
-        extracted.mkdir(parents=True)
+        # Every attachment of the file lands here, not only the one asked for: the owner alone reads it.
+        work.mkdir(mode=0o700)
+        extracted.mkdir(mode=0o700)
         version = run_tool([str(executable), "--version"], tool_name="juntei").stdout.strip().splitlines()
         progress.tool_version = version[0][:100] if version else "unknown"
         command = [str(executable), "parse-file", "outlook", "-f", str(source), "-t", "jsonl", "-o", str(report)]
@@ -120,6 +122,10 @@ def _publish(extracted: Path, report: Path, files: Path, wanted: str) -> dict[st
         if record.get("Table") == "Attachments" and str(record.get("SHA256") or "").lower() == wanted:
             first = first or record
             occurrences += 1
+    if invalid_lines or not occurrences:
+        # The row could not say which attachment this is, or how many there are. The report's own text is not quoted.
+        msg = "Juntei's report of the file's attachments is incomplete"
+        raise AdhocJobFailure(_E_ADHOC_INPUT_UNPARSEABLE, msg)
     length = held.stat().st_size
     held.replace(files / name)
     return {

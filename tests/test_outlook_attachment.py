@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
+import sys
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -17,8 +19,8 @@ import yaml
 
 from atoami.core.adhoc_jobs import job_dir
 from atoami.mcp import adhoc_derivation
-from atoami.runners.files import outlook_attachment
-from atoami.runners.memory.adhoc import AdhocParamError
+from atoami.runners.files import outlook_attachment, outlook_attachment_job
+from atoami.runners.memory.adhoc import AdhocJobFailure, AdhocParamError
 from atoami.runners.memory.adhoc_worker import run_adhoc_job
 from tests.mcp_evidence_harness import CASE_ID, HOST_ID, artifact_entry, give_table, make_context, write_case, write_files
 from tests.msg_files import msg_file
@@ -132,3 +134,37 @@ def test_a_file_that_is_not_outlook_is_unparseable(tmp_path: Path, monkeypatch: 
 
     assert _status(context, operation_id).error_code == "E_ADHOC_INPUT_UNPARSEABLE"
     assert _derived(case_dir) == []
+
+
+@pytest.mark.parametrize("report", [b"", b'{"Table":"Attachments","SHA256":"%s"}\nnot json\n'])
+def test_an_incomplete_report_publishes_nothing(tmp_path: Path, report: bytes) -> None:
+    sha256 = hashlib.sha256(OTHER).hexdigest()
+    extracted, files = tmp_path / "attachments", tmp_path / "files"
+    extracted.mkdir()
+    files.mkdir()
+    (extracted / f"{sha256}.txt").write_bytes(OTHER)
+    (tmp_path / "outlook.jsonl").write_bytes(report.replace(b"%s", sha256.encode()))
+
+    with pytest.raises(AdhocJobFailure) as caught:
+        outlook_attachment_job._publish(extracted, tmp_path / "outlook.jsonl", files, sha256)  # noqa: SLF001
+
+    assert caught.value.error_code == "E_ADHOC_INPUT_UNPARSEABLE"
+    assert list(files.iterdir()) == []
+
+
+@needs_juntei
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_the_work_directory_is_the_owners_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    context, case_dir = _case(tmp_path)
+    modes: list[int] = []
+    publish = outlook_attachment_job._publish  # noqa: SLF001
+
+    def look(extracted: Path, *rest: Any) -> dict[str, Any]:  # noqa: ANN401
+        modes.extend(stat.S_IMODE(path.stat().st_mode) for path in (extracted.parent, extracted))
+        return publish(extracted, *rest)
+
+    monkeypatch.setattr(outlook_attachment_job, "_publish", look)
+
+    _run(context, case_dir, monkeypatch, hashlib.sha256(OTHER).hexdigest())
+
+    assert modes == [0o700, 0o700]
