@@ -34,6 +34,7 @@ The following are common starting points.
 - Processes, loaded modules and network connections in Windows memory captures
 - Scheduled tasks, BITS transfers, Office macros and records of remote access tools
 - OneDrive sync records, Windows notifications and RDP client bitmap caches
+- Outlook mail items and the names, sizes and hashes of their attachments
 
 See [Supported artifacts and capabilities](docs/supported-artifacts.md) for the
 input types and analysis available for each.
