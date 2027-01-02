@@ -1,6 +1,6 @@
 # 9. ResultStore（ディレクトリ構造）
 
-`case.yaml`はユーザー必須入力ではなく、Case Managerが生成するcanonical manifestとして扱う。CLI/API/Watcher経由で投入されたケース定義は正規化後にこの`case.yaml`へ統一保存し、監査性と再現性を確保する。
+`case.yaml`はユーザー必須入力ではなく、Case Managerが生成するcanonical manifestとして扱う。CLI/API経由で投入されたケース定義は正規化後にこの`case.yaml`へ統一保存し、監査性と再現性を確保する。
 
 保存構造はArtifact単位を一次保存（source of truth）とする。LLMエージェント向けの利便性はMCPサーバーの集約クエリで担保し、物理保存構造はエビデンス追跡性を優先する。
 
