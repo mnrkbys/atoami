@@ -43,7 +43,7 @@ Terms:
 | `scheduled_tasks_dir` | Task definitions. | The XML files of `Windows/System32/Tasks` and the `.job` files of `Windows/Tasks`, kept at their paths from the volume root. |
 | `defender_log_dir` | Microsoft Defender support logs. | `MPLog-*.log` and `MPDetection-*.log`, kept at their paths from the volume root. |
 | `powershell_history_dir` | PowerShell command history of the users. | The PSReadLine files (`*_history.txt`), kept at their paths from the volume root. |
-| `windows_search_dir` | The Windows Search index. | `Windows.edb` with its logs, or `Windows.db` and `Windows-gather.db`, kept at their paths from the volume root. |
+| `windows_search_dir` | The Windows Search index. | `Windows.edb` with its logs, or `Windows.db` and `Windows-gather.db` (either one alone is read too). Keep the `-wal` and `-shm` files of each database with it: without `-wal`, rows can be missing. All at their paths from the volume root. |
 | `activity_timeline_dir` | Windows Timeline activities. | `ActivitiesCache.db` with `-wal` and `-shm` for each user, kept at their paths from the volume root. |
 | `cryptnet_url_cache_dir` | The CryptoAPI URL cache. | The `MetaData` and `Content` files of `CryptnetUrlCache`, kept at their paths from the volume root. |
 | `web_log_dir` | Web server logs. | IIS (W3C) and HTTPERR logs, rotated `.gz` files included, kept at their paths from the volume root. |
@@ -51,7 +51,7 @@ Terms:
 | `rdp_cache_dir` | Bitmap caches of the RDP client. | `Cache????.bin` and `bcache*.bmc`, kept at their paths from the volume root. |
 | `onedrive_dir` | OneDrive sync records and logs of a user. | The `settings` and `logs` folders of `AppData/Local/Microsoft/OneDrive`, at their paths below the user's home. One OneDrive folder also works. |
 | `bits_dir` | The BITS transfer queue. | The files of `ProgramData/Microsoft/Network/Downloader`: `qmgr.db` with its ESE logs, or `qmgr0.dat` and `qmgr1.dat`. |
-| `office_macro_dir` | Office files that run at startup. | The Word `STARTUP` files and `Normal.dotm`, the Excel `XLSTART` files, add-ins and Outlook's `VbaProject.OTM`, kept at their paths from the volume root. Other Office documents you want to check may be added. |
+| `office_macro_dir` | Office files that run at startup. | The Word `STARTUP` files and `Normal.dotm`, the Excel `XLSTART` files, add-ins that hold VBA (native `.wll` and `.xll` add-ins are not read) and Outlook's `VbaProject.OTM`, kept at their paths from the volume root. Outlook's `NormalEmail.dotm`, which is not counted as a startup file, and other Office documents you want to check may be added. |
 | `windows_notification_dir` | Notification databases of the users. | `<username>/wpndatabase.db` with its `-wal`, `-shm` and `-journal` files. |
 | `browser_dir` | The browser data of a user. | The Chromium family `User Data` directories (Chrome, Edge, Brave, Vivaldi, Opera), Firefox profiles and caches, Internet Explorer WebCache and `index.dat`. |
 | `windows_dpapi_dir` | DPAPI and CNG key files of one Windows volume. | Support only: no capability reads it. With `run --secrets` the scheduler uses it to decrypt the same host's browser secrets. |
