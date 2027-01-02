@@ -22,7 +22,7 @@ from atoami.runners.tool_exec import require_input_dir, require_tool, require_to
 from atoami.vocabulary import ArtifactType
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
     from pathlib import Path
 
 W_FILE_UNREADABLE = "W_JUNTEI_FILE_UNREADABLE"
@@ -265,10 +265,13 @@ class OutlookItemsRunner(_OutlookRunner, ChildTableRunner):
 
     def _run(self, *, context: RunContext, tool_path: Path, artifact_path: Path) -> Path:
         output = self._read_output(context, tool_path=tool_path, artifact_path=artifact_path)
-        rows = self._item_rows(context, output=output, artifact_path=artifact_path) if output else iter(())
-        return self._merge_and_export(context=context, incoming=rows)
+        if output is None:
+            return self._merge_and_export(context=context, incoming=())
+        # Closed here, so that the lookup file goes when writing the rows fails and not when the error is dropped.
+        with closing(self._item_rows(context, output=output, artifact_path=artifact_path)) as rows:
+            return self._merge_and_export(context=context, incoming=rows)
 
-    def _item_rows(self, context: RunContext, *, output: Path, artifact_path: Path) -> Iterator[dict[str, Any]]:
+    def _item_rows(self, context: RunContext, *, output: Path, artifact_path: Path) -> Generator[dict[str, Any]]:
         # The other tables can be as large as the stores, so they are looked up on disk and not held in memory.
         lookup = self.raw_dir(context, "juntei") / "lookup.sqlite"
         lookup.unlink(missing_ok=True)

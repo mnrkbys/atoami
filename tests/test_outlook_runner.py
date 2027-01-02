@@ -10,15 +10,14 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+import pytest
 
 from atoami.runners.base import RunContext
 from atoami.runners.juntei import outlook
 from atoami.runners.juntei.outlook import OutlookAttachmentsRunner, OutlookItemsRunner
 from atoami.vocabulary import ArtifactType
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _run(
@@ -135,3 +134,18 @@ def test_a_file_that_was_not_read_and_a_counted_problem_are_warned(tmp_path: Pat
     # Two of the three Outlook files were not read; the text file is not one.
     assert "reason=failed to fill whole buffer count=2 first=broken.pst" in warnings[0]
     assert "first=good.pst" in warnings[1]
+
+
+def test_a_failed_write_leaves_no_lookup_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        msg = "disk failure"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(OutlookItemsRunner, "_upsert_record", fail)
+
+    # The caught error keeps its traceback, and with it the frames that held the rows.
+    with pytest.raises(RuntimeError, match="disk failure") as caught:
+        _run(tmp_path, monkeypatch, OutlookItemsRunner, [_item("one.pst", "1"), _file("one.pst")], files=("one.pst",))
+
+    assert caught.traceback
+    assert not list((tmp_path / "out").rglob("lookup.sqlite*"))
