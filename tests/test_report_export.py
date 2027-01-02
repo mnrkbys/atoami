@@ -22,6 +22,8 @@ from atoami.cli import main
 from atoami.core.adhoc_jobs import result_jsonl_path
 from atoami.core.operation_log import append_operation_accepted, record_case_operation
 from atoami.mcp import investigation_ops, row_value
+from atoami.mcp.errors import ToolFailure
+from atoami.mcp.investigation_ops import parse_draft_sections
 from atoami.mcp.row_ref import decode_row_ref, encode_row_ref
 from atoami.report import collect, page
 from atoami.report.location import location
@@ -767,3 +769,82 @@ def test_a_ref_or_condition_that_cannot_be_checked_refuses_the_save(
     assert failure.error_object.error_code == "E_RECORD_INVALID"
     assert "row mark 'a'" in failure.error_object.message
     assert said in failure.error_object.message
+
+
+def test_every_row_error_of_a_call_is_returned_at_once(tmp_path: Path) -> None:
+    """RPR-008: direct sections, staged sections and stage_section return all marks, without the values of the rows."""
+    context, case_dir = _case(tmp_path, [_event(n, rule_title=f"title {n}") for n in range(1, 4)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one, two, three = (_named(context, mark, n) for n, mark in enumerate("abc", start=1))
+    wrong = {**one, "ref": two["ref"]}
+    first = _section("s1", rows=[wrong, three, {"mark": "x", "ref": 1, "where": {}}, {"mark": "c", **{k: three[k] for k in ("ref", "where")}}])
+    second = _section("s2", rows=[{**two, "where": {"rule_title": "guess"}}, "nonsense"])
+    direct = [{"position": 1, **first}, {"position": 2, **second}]
+    staged = [{"op": "stage_section", "staging_id": "st", "position": n, **section} for n, section in enumerate((first, second), start=1)]
+    publish = {"op": "publish_report", "staging_id": "st", "expected_sections": ["s1", "s2"]}
+    for ops in ([{"op": "publish_report", "sections": direct}], staged, [*staged, publish]):
+        error = investigation.fail("draft", ops).error_object
+        assert error.error_code == "E_RECORD_INVALID"
+        assert error.details["failed_marks"] == {"s1": ["x", "c", "a"], "s2": ["b"]}
+        assert error.details["row_errors_total"] == len(error.details["row_errors"]) == 5
+        assert {item["code"] for item in error.details["row_errors"]} == {"shape", "repeated_mark", "where_mismatch"}
+        assert "nothing was written" in error.message
+        assert "title 2" not in json.dumps([error.message, error.details])
+    assert not investigation.read("status")["items"][0]["staging"]
+
+    investigation.write("draft", [{"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", rows=[one, two])}])
+    write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1)], source=EVTX)
+    stale = investigation.fail("draft", [{**publish, "expected_sections": ["s1"]}]).error_object
+    assert stale.details["failed_marks"] == {"s1": ["a", "b"]}
+    assert [item["code"] for item in stale.details["row_errors"]] == ["ref_stale", "ref_stale"]
+
+    many = [{**one, "mark": f"m{n}"} for n in range(60)]
+    cut = investigation.fail("draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=many)}]}]).error_object
+    assert (len(cut.details["row_errors"]), cut.details["row_errors_omitted"]) == (50, 10)
+    assert len(cut.details["failed_marks"]["s1"]) == 60
+
+
+def test_row_errors_keep_their_positions_operations_and_limits(tmp_path: Path) -> None:
+    """RPR-008: positions are those of ``rows`` as sent, each input is reported, and a draft is told what needs no store."""
+    context, _ = _case(tmp_path, [_event(1), _event(2)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one, two = _named(context, "a", 1), _named(context, "b", 2)
+    wrong = {**one, "ref": two["ref"]}
+    rows = ["nonsense", wrong, {**two, "mark": "a"}]
+    ops = [{"op": "stage_section", "staging_id": name, "position": 1, **_section("s1", rows=rows)} for name in ("st", "other")]
+    details = investigation.fail("draft", ops).error_object.details
+    found = [(item["op"], item["row"], item["code"]) for item in details["row_errors"]]
+    assert found == [(n, row, code) for n in (0, 1) for row, code in ((0, "shape"), (1, "repeated_mark"), (1, "where_mismatch"))]
+
+    loose = {**one, "where": {"rule_title": "guess"}}
+    with pytest.raises(ToolFailure) as draft:
+        parse_draft_sections([{"section_id": "s1", "rows": ["nonsense", loose, {**two, "ref": "no-ref"}]}])
+    assert [(item["row"], item["code"]) for item in draft.value.error_object.details["row_errors"]] == [(0, "shape"), (1, "shape"), (2, "shape")]
+
+    long = investigation.fail(
+        "draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[{**one, "where": {"x" * 900: 1}}])}]}]
+    )
+    assert len(long.error_object.details["row_errors"][0]["reason"]) == 500
+
+
+def test_a_publish_reads_again_the_rows_the_same_call_staged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RPR-008: an analysis between the two operations of one call refuses the report."""
+    context, case_dir = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one = _named(context, "a", 1)
+    staged = investigation_ops._Writer._op_stage_section
+
+    def then_analyzed(writer: Any, op: Any) -> None:  # noqa: ANN401
+        staged(writer, op)
+        write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1), _event(2)], source=EVTX)
+
+    monkeypatch.setattr(investigation_ops._Writer, "_op_stage_section", then_analyzed)
+    ops = [
+        {"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", rows=["nonsense", one])},
+        {"op": "publish_report", "staging_id": "st", "expected_sections": ["s1"]},
+    ]
+    details = investigation.fail("draft", ops).error_object.details
+    assert [(item["op"], item["row"], item["code"]) for item in details["row_errors"]] == [(0, 0, "shape"), (1, 1, "ref_stale")]
