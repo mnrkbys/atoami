@@ -827,3 +827,24 @@ def test_row_errors_keep_their_positions_operations_and_limits(tmp_path: Path) -
         "draft", [{"op": "publish_report", "sections": [{"position": 1, **_section("s1", rows=[{**one, "where": {"x" * 900: 1}}])}]}]
     )
     assert len(long.error_object.details["row_errors"][0]["reason"]) == 500
+
+
+def test_a_publish_reads_again_the_rows_the_same_call_staged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RPR-008: an analysis between the two operations of one call refuses the report."""
+    context, case_dir = _case(tmp_path, [_event(1)])
+    investigation = Investigation(context)
+    investigation.start(obs("o1"))
+    one = _named(context, "a", 1)
+    staged = investigation_ops._Writer._op_stage_section
+
+    def then_analyzed(writer: Any, op: Any) -> None:  # noqa: ANN401
+        staged(writer, op)
+        write_store(case_dir, HOST, ARTIFACT, "event_timeline", [_event(1), _event(2)], source=EVTX)
+
+    monkeypatch.setattr(investigation_ops._Writer, "_op_stage_section", then_analyzed)
+    ops = [
+        {"op": "stage_section", "staging_id": "st", "position": 1, **_section("s1", rows=["nonsense", one])},
+        {"op": "publish_report", "staging_id": "st", "expected_sections": ["s1"]},
+    ]
+    details = investigation.fail("draft", ops).error_object.details
+    assert [(item["op"], item["row"], item["code"]) for item in details["row_errors"]] == [(0, 0, "shape"), (1, 1, "ref_stale")]

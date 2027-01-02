@@ -53,6 +53,8 @@ from atoami.mcp.row_value import RefChanged, RefRowMissing, read_row, read_row_v
 from atoami.version import get_version
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from atoami.mcp.context import McpContext
     from atoami.mcp.row_ref import RowRef
 
@@ -585,8 +587,8 @@ class _Writer:
         self.report_no: int | None = None
         self.update_questions: list[str] = []
         self.row_errors: list[dict[str, Any]] = []
-        #: The (staging_id, section_id) this call staged, whose rows are checked already.
-        self.staged_now: set[tuple[str, str]] = set()
+        #: For each (staging_id, section_id) this call staged: the positions of its rows as sent, and the errors reported for them.
+        self.staged_now: dict[tuple[str, str], tuple[list[int], list[dict[str, Any]]]] = {}
         self._hosts: set[str] | None = None
 
     # -- helpers
@@ -985,10 +987,11 @@ class _Writer:
             (self.inv, data["question_id"], self.update_no, data["question"], data["answer"], report_no),
         )
 
-    def _check_named_rows(self, op: Op, section: dict[str, Any]) -> None:
+    def _check_named_rows(self, op: Op, section: dict[str, Any], *, reported: Sequence[dict[str, Any]] = ()) -> list[dict[str, Any]]:
         """Every named row is read now: the store is the generation of the ``_ref`` and the row holds what ``where`` says.
 
-        Nothing is refused here: the errors of all rows of the call are kept for :meth:`refuse_rows`.
+        Nothing is refused here: the errors of all rows of the call are kept for :meth:`refuse_rows`. ``reported`` are those the
+        same rows already gave when this call staged them; returns those of the section.
         """
         errors = list(section.get("row_errors", ()))
         positions = section.get("row_positions", range(len(section["rows"])))
@@ -996,7 +999,8 @@ class _Writer:
             problem = self._named_row_problem(item["ref"], item["where"])
             if problem is not None:
                 errors.append(_row_error(section["section_id"], item["mark"], position, *problem))
-        self.row_errors.extend({"op": op.index, **error} for error in errors)
+        self.row_errors.extend({"op": op.index, **error} for error in errors if error not in reported)
+        return errors
 
     def refuse_rows(self) -> None:
         if self.row_errors:
@@ -1035,8 +1039,7 @@ class _Writer:
 
     def _op_stage_section(self, op: Op) -> None:
         data = op.data
-        self._check_named_rows(op, data)
-        self.staged_now.add((data["staging_id"], data["section_id"]))
+        self.staged_now[data["staging_id"], data["section_id"]] = (data["row_positions"], self._check_named_rows(op, data))
         key = (self.inv, data["staging_id"], data["section_id"])
         self.conn.execute("DELETE FROM staging_rows WHERE investigation_id=? AND staging_id=? AND section_id=?", key)
         if data["rows"]:
@@ -1155,8 +1158,12 @@ class _Writer:
                 message=f"the report names {count} rows; the limit is {MAX_REPORT_ROWS}, and nothing was written",
             )
         for section in sections:
-            if (op.data.get("staging_id"), section["section_id"]) not in self.staged_now:
+            # Read again even when this call staged the section: the store may have been analyzed again since.
+            staged = self.staged_now.get((op.data.get("staging_id", ""), section["section_id"]))
+            if staged is None:
                 self._check_named_rows(op, section)
+            else:
+                self._check_named_rows(op, {**section, "row_positions": staged[0]}, reported=staged[1])
             for ref in section["finding_refs"]:
                 self._check_ref(op, section["section_id"], "finding", ref)
             for ref in section["candidate_refs"]:
