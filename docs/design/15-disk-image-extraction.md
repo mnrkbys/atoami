@@ -665,7 +665,7 @@ LOGs should have same base name as the hive. Aborting!!
 
 ### リモート操作ツールのログ
 
-AnyDesk・TeamViewer・Splashtop・RustDesk・Atera・ScreenConnectのログと設定は、ボリューム上の配置を保って`remote_access_dir`に取り出す（ADR-0307）。起点の場所と対象のファイルは10章10.22節を正本とする。
+AnyDesk・TeamViewer・Splashtop・RustDesk・Ateraの指定のログと、ScreenConnectの`user.config`だけを、ボリューム上の配置を保って`remote_access_dir`に取り出す（ADR-0307）。起点の場所と対象のファイルは10章10.22節を正本とする。
 
 ### 木の複製（per_user_trees）
 

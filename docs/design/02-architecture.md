@@ -258,7 +258,7 @@ atoami/
 | ----------------------------- | ---------------------------------------------------------------- | ---------------------------- |
 | `server.py`                   | FastAPI（ケース管理API）                                         | 11.2節                       |
 | `watcher.py`                  | watchdogによるディレクトリ監視。実装は見合わせ中                 | 11.3節・12章                 |
-| `runners/memory/`のmquire     | MquireRunner。対応するCapabilityは未定義                         | `docs/mcp/05-open-issues.md` |
+| `runners/memory/`のmquire     | MquireRunner。対応するCapabilityは未定義                         | 5章「ツール実行パス」        |
 
 `mcp/`パッケージは実在し、`mcp/query_profile.py`がCapabilityクエリプロファイルの実行時宣言を保持する（`docs/mcp/08-capability-query-profile.md`）。プロファイルを設計書だけに置くとwheelへ含まれず、インストール済み配布物から到達できないためである。サーバ骨格・2つのトランスポート（stdio / Streamable HTTP）は実装済みで、`tools/list`は`TOOL_ORDER`（`atoami/mcp/tools.py`）が宣言する全ツールを`docs/mcp/07-tool-catalog.md`の表の順に返す。ツールが揃うまで「未実装を受理したように見せない」ためにパーサーへ登録しなかった`mcp`（11.1節）は、揃った時点で`cli/mcp_command.py`が登録する。
 

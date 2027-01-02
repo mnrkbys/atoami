@@ -152,7 +152,7 @@
     | WMIのイベント購読 | `wmi_subscriptions` |
     | タスク | TaskCache（レジストリ）とイベントログ。定義のXMLと`.job`（コマンド、引数、トリガー）は`scheduled_tasks`（10.13節） |
     | PowerShellのプロファイル | 無い。`file_collection`に取り出す |
-    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | `office_vba_modules`（10.18節）がVBAを読む（アドインの登録と起動・マクロの設定は`registry_entries`の行になる） |
+    | Officeのアドイン・テンプレート・XLSTART、Outlookの`VbaProject.OTM` | VBAを持つOfficeのファイルは`office_vba_modules`（10.18節）がVBAを読む。ネイティブの`.wll`・`.xll`は定型の解析が無い（アドインの登録と起動・マクロの設定は`registry_entries`の行になる） |
     | BITSのジョブ（`qmgr.db`） | `bits_jobs`（10.15節）。先頭が上書きされたジョブは読める項目だけになる |
     | Windows Terminalの`settings.json` | 無い。`file_collection`に取り出す |
     | グループポリシーのスクリプトのファイル | 無い。`file_collection`に取り出す（レジストリの登録は行になる） |
