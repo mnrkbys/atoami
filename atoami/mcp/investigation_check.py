@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from atoami.mcp.investigation_store import current_entities
+from atoami.mcp.investigation_store import current_entities, version_row
+from atoami.report.markup import markers
 
 if TYPE_CHECKING:
     import sqlite3
@@ -32,6 +33,7 @@ DIAGNOSTICS = (
     "coverage_open",
     "evidence_missing",
     "undeclared_change",
+    "unresolved_marker",
 )
 
 _CHANGED = ("new", "strengthen", "correct", "weaken")
@@ -69,6 +71,35 @@ def _text_hashes(conn: sqlite3.Connection, investigation_id: str, report_no: int
     return {row["section_id"]: row["text_sha256"] for row in rows}
 
 
+def _unresolved_markers(  # noqa: PLR0913, PLR0917 -- the sections, their texts and the record state they are judged against
+    conn: sqlite3.Connection,
+    investigation_id: str,
+    sections: list[dict[str, Any]],
+    texts: dict[str, str],
+    observations: dict[str, sqlite3.Row],
+    update_no: int,
+) -> list[dict[str, Any]]:
+    """The markers ``export-report`` would leave as text: the same positions and the same citations (ADR-0315)."""
+    entries: list[dict[str, Any]] = []
+    for section in sections:
+        section_id = section["section_id"]
+        cited: set[str] = set(section.get("observation_ids", []))
+        for kind, key in (("finding", "finding_refs"), ("candidate", "candidate_refs")):
+            for ref in section.get(key, []):
+                version = version_row(conn, investigation_id, kind, ref["id"], int(ref["version"]))
+                if version is not None and version["update_no"] <= update_no:  # a reference to nothing is reported as unknown
+                    cited.update(json.loads(version["body"]).get("observation_ids", []))
+        marks = {row["mark"] for row in section.get("rows", [])}
+        entries.extend(
+            {"section_id": section_id, "mark": mark, "reason": "not_named"} for mark in markers(texts[section_id], "row") if mark not in marks
+        )
+        for observation_id in markers(texts[section_id]):
+            reason = "not_recorded" if observation_id not in observations else None if observation_id in cited else "not_cited"
+            if reason is not None:
+                entries.append({"section_id": section_id, "observation_id": observation_id, "reason": reason})
+    return entries
+
+
 def run_check(  # noqa: C901, PLR0912, PLR0913, PLR0915 -- one pass per diagnostic over the same loaded state
     conn: sqlite3.Connection,
     investigation_id: str,
@@ -77,13 +108,15 @@ def run_check(  # noqa: C901, PLR0912, PLR0913, PLR0915 -- one pass per diagnost
     previous: sqlite3.Row | None,
     sections: list[dict[str, Any]],
     text_hashes: dict[str, str] | None,
+    texts: dict[str, str] | None,
     saved_report_no: int | None,
     later_until: int | None = None,
 ) -> dict[str, Any]:
     """Judge ``sections`` against the record as of ``update_no``.
 
     ``previous`` is the report before this one (``None`` for the first); ``text_hashes`` maps a section id to the SHA-256 of
-    its text, or is ``None`` when the draft carries no text, in which case ``undeclared_change`` is not checked.
+    its text and ``texts`` to the text itself; both are ``None`` when the draft carries no text, in which case
+    ``undeclared_change`` and ``unresolved_marker`` are not checked.
     """
     findings = _states(conn, investigation_id, "finding", update_no)
     candidates = _states(conn, investigation_id, "candidate", update_no)
@@ -202,9 +235,12 @@ def run_check(  # noqa: C901, PLR0912, PLR0913, PLR0915 -- one pass per diagnost
                 }
             )
 
-    not_checked: list[str] = []
+    if texts is not None:
+        found["unresolved_marker"] = _unresolved_markers(conn, investigation_id, sections, texts, observations, update_no)
+
+    not_checked: list[str] = [] if texts is not None else ["unresolved_marker"]
     if text_hashes is None:
-        not_checked.append("undeclared_change")
+        not_checked.insert(0, "undeclared_change")
     elif previous is not None:
         before = _text_hashes(conn, investigation_id, int(previous["report_no"]))
         differing = sorted({section_id for section_id in before.keys() | text_hashes.keys() if before.get(section_id) != text_hashes.get(section_id)})

@@ -5694,6 +5694,8 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 拡張子では選ばない（名前を変えたファイルも読む）。先頭のバイト列がOLE（`D0 CF 11 E0 A1 B1 1A E1`）かZIP（`PK 03 04`）のファイルを読む。どちらでもないファイルは読まない。`olevba`はOfficeでないファイルをVBAの本文として返すので、この確認を通さずに渡さない。先頭が違うのに拡張子がOfficeの文書・テンプレート・アドインのもの（`.doc`・`.dot*`・`.doc?`・`.xl*`・`.pp*`・`.pot*`・`.otm`）は`W_OFFICE_NOT_OFFICE_FILE`にする。`.wll`・`.xll`（PEのアドイン）は対象外である。
 
+型には起動時のファイルのほかに、Outlookがメールの編集に使うテンプレート`NormalEmail.dotm`も入る。今のOutlookで、中のVBAが自動で動くかは確認できていない。このファイルの行は、自動実行の場所にあるマクロとしては扱わない。
+
 ### 行と列
 
 1モジュールが1行。`source_file`（型のルートからの相対パス）・`container_member`・`project_root`（OLEの中のVBAプロジェクトのストレージ）・`module_stream`・`module_name`・`module_type`（`olevba`が付ける拡張子。`bas`・`cls`・`frm`）・`code`・`code_chars`・`row_index`。一意キーは`_artifact_id`・`source_file`・`row_index`である。時刻の列は持たない（ファイルの時刻はNTFSのメタデータで見る）。
@@ -5751,7 +5753,7 @@ Officeの起動時のファイルにあるVBAのソースを、oletools（`olevb
 
 ### Tesseractの導入と場所
 
-Tesseractは任意の機能で、利用者がエンジンと言語データを入れる（Linuxはディストリビューションのパッケージ、WindowsはUB Mannheimのインストーラなど）。`setup-tools`は取得しない。
+Tesseractは任意の機能である。`setup-tools`で導入する（Windows x64とLinux x86_64。11章「Tesseractの導入」、ADR-0310）か、利用者がエンジンと言語データを入れる（ディストリビューションのパッケージなど。細工した画像の脆弱性の修正が続いているため、5.5.6以降を勧める）。
 
 - 実行ファイルは`config/tools.yaml`の`tools.tesseract`、言語データのディレクトリは`tools.tessdata`で指定する（5章）。どちらも省略できる
 - `tools.tesseract`が無ければ`PATH`の絶対パスの項目だけから`tesseract`を探し、カレントディレクトリは使わない。`tools.tessdata`が無ければTesseractの既定の場所を使う
@@ -5809,7 +5811,7 @@ OCRの行はシート名を持たない。画像は、同じホストとアー�
 - 英語も背景の色によって行を読み落とす。実物での確認はDC-01の1台だけである（正解26個中、`rtl`のシートで23個）
 - 時間はDC-01（1向きシート21枚）の両方向で約2分である（ほぼ空いた状態の通しの1回の測定で128秒。混んだ状態では220〜276秒）。最大メモリはRunnerが約71 MB、起動したツールが約97 MBだった
 
-## 10.20 Windowsの通知（`windows_notifications`）
+## 10.20 Windowsの通知（`windows_notifications`・`windows_notifications_removed`）
 
 利用者ごとの通知のデータベース`wpndatabase.db`を自前で読む（ADR-0304）。対象の型は`windows_notification_dir`である。値はデータベースのまま格納し、判定は付けない。パターンAである。
 
@@ -5844,9 +5846,23 @@ OCRの行はシート名を持たない。画像は、同じホストとアー�
 - **読み方:** 10.11節「SQLiteのファイルの読み方」と同じく、`-wal`・`-journal`を含む作業用のコピーを読み、証拠のファイルは開かない。`-shm`はSQLiteが作り直すので写さない。`-wal`・`-journal`の名前の探し方は10.14節と同じで、大文字小文字を区別しない
 - 対象は、名前が`wpndatabase.db`（大文字小文字を区別しない）のファイルである。無ければ0件で`completed`とする。開けない、または`Notification`表か必要な列が無いファイルは`W_WPN_DATABASE_UNREADABLE`にする。最初の行（行が無ければ表の終わり）まで読めたファイルを読めたものと数え、途中で読めなくなればそれまでの行を残す。対象があって1つも読めなければ`E_PARSE_NOTIFICATION_INVALID`とする。写しの入出力の失敗（SQLiteの`SQLITE_IOERR`・`SQLITE_CANTOPEN`・`SQLITE_NOMEM`を含む）が理由のときはこのコードにせず、元の失敗を返す。容量不足は読めたファイルがあっても失敗にする
 
-**通知の本文には個人の情報が入りうる。** 消えた通知（期限、利用者の操作、上限の超過）は表に残らず、復元しない。通知の無いアプリの登録、`WNSPushChannel`・`HandlerSettings`等のほかの表は読まない。Windows 8の`appdatabase.xml`・`appdb.dat`は対象外である。
+**通知の本文には個人の情報が入りうる。** `windows_notifications`は`-wal`を適用した状態だけで、そこに無い通知は含まない。通知の無いアプリの登録、`WNSPushChannel`・`HandlerSettings`等のほかの表は読まない。Windows 8の`appdatabase.xml`・`appdb.dat`は対象外である。
 
 確かめた実物は、Windows 10と11の公開の試料（各8件、`-wal`なし）と、Windows 10の公開の演習イメージ（4利用者）である。演習イメージの1利用者では、`-wal`を適用すると8件が14件になり、本体だけにある行のうち6件は消えていた。`badge`の通知は実物で確かめていない。
+
+### `-wal`の適用で無くなる通知（`windows_notifications_removed`）
+
+`-wal`を適用すると無くなる`Notification`の行を出す（ADR-0311）。型・列・一意キー・既定射影・本文の扱い・警告とエラーのコードは`windows_notifications`と同じである。今の状態の行と混ざらないように、表を分ける。
+
+- 対象は、`-wal`がある`wpndatabase.db`だけである。`-wal`が無ければ何も出さない。`-journal`だけがある場合も出さない（巻き戻される内容は確定していない）
+- 本体だけの作業用コピーを`mode=ro&immutable=1`で読み、本体と`-wal`のコピーの状態と比べる。比較用のコピーにはどちらも`-journal`を入れない。`Order`・`HandlerId`・`Id`の3つが同じ行が後者にあれば、同じ通知として出さない。中身が書き換えられた通知の古い版は出さない
+- `Id`の列も必須とし、無ければ別の通知を区別できないので比べない（`W_WPN_DATABASE_UNREADABLE`）。値がNULLの行どうしは同じ`Id`とする
+- ハンドラーは本体だけの状態のものを結合する
+- `-wal`を含む状態の比較用のキーは、全件を読み終えてから使う。開けないか途中で読めなくなったデータベースは、1行も出さず`W_WPN_DATABASE_UNREADABLE`にする（読んでいない行を、無くなったと数えないため）。本体側が途中で読めなくなった場合は、比べ終えた行を残して同じ警告にする。`-wal`がある対象のどれも比べられなければ`E_PARSE_NOTIFICATION_INVALID`とする
+- 結果は、採取した本体で読める行と、`-wal`を適用して読める行の差である。チェックポイントはページごとに本体へ写し、途中で止まることがあるので、本体だけの内容は、ある時点の確定した状態とは限らない（[SQLiteの仕様](https://sqlite.org/fileformat2.html#checkpoint_algorithm)）。過去の状態や、消えた経緯を復元したものではない
+- `timestamp`は`ArrivalTime`（届いた時刻）である。**いつ、何によって無くなったかは分からない。** 期限切れ、利用者の操作、アプリやシステムの整理を区別できないので、利用者が消したとは読まない
+- チェックポイントが走ると本体からも消える。0件は、消えた通知が無かったことを示さない
+- ログの途中の状態だけにある行、`-wal`の有効な範囲より後ろのフレーム、空きページは読まない
 
 ## 10.21 Program Compatibility Assistantのログ（`pca_entries`）
 

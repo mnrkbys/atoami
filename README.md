@@ -393,8 +393,22 @@ $forensic-triage Resume investigation <investigation-id> of case demo from its r
 ```
 
 You can also ask for an earlier report or for the changes after a given report.
-There is currently no command or tool that exports a record to an HTML or Word
-file.
+
+#### Export a saved report as HTML
+
+To hand a saved report to a reader, write it as one HTML file with an appendix
+of the observations it cites and the rows they name:
+
+```bash
+uv run atoami export-report --case-id demo --investigation-id <investigation-id> --output demo-report.html
+```
+
+It takes the latest report unless you give `--report <n>`, and `--cases-dir` if
+the case is not under `./cases`. It does not overwrite a file and does not write
+under a case directory. The rows can contain secrets, such as passwords on a
+command line. `--without-records` leaves them out, but the facts, tool arguments
+and cited values remain: check the file before you pass it on. Only saved
+reports can be exported, and there is no Word output.
 
 See [`record_investigation`](docs/mcp/07-tool-catalog.md#record_investigation)
 and [`get_investigation_record`](docs/mcp/07-tool-catalog.md#get_investigation_record),
@@ -492,7 +506,7 @@ the investigation workflow and report structure. We also studied
 
 Thanks to the maintainers of the tools and rules used in analysis, including
 [Hayabusa](https://github.com/Yamato-Security/hayabusa), [evtx_dump](https://github.com/omerbenamram/evtx), [EZ Tools](https://ericzimmerman.github.io/), [Volatility 3](https://github.com/volatilityfoundation/volatility3), [MemProcFS](https://github.com/ufrisk/MemProcFS), [YARA-X](https://github.com/VirusTotal/yara-x), [YARA Forge](https://github.com/YARAHQ/yara-forge),
-[capa](https://github.com/mandiant/capa), [FLOSS](https://github.com/mandiant/flare-floss), [Detect It Easy](https://github.com/horsicq/Detect-It-Easy), [CyberChef](https://github.com/gchq/CyberChef), [Speakeasy](https://github.com/mandiant/speakeasy), [7-Zip](https://www.7-zip.org/), [pstrings](https://github.com/mnrkbys/pstrings), [ripgrep](https://github.com/BurntSushi/ripgrep) and [Juntei](https://github.com/Yamato-Security/juntei).
+[capa](https://github.com/mandiant/capa), [FLOSS](https://github.com/mandiant/flare-floss), [Detect It Easy](https://github.com/horsicq/Detect-It-Easy), [CyberChef](https://github.com/gchq/CyberChef), [Speakeasy](https://github.com/mandiant/speakeasy), [7-Zip](https://www.7-zip.org/), [Tesseract](https://github.com/tesseract-ocr/tesseract) (on Linux, [AlexanderP's AppImage](https://github.com/AlexanderP/tesseract-appimage), not an official build), [pstrings](https://github.com/mnrkbys/pstrings), [ripgrep](https://github.com/BurntSushi/ripgrep) and [Juntei](https://github.com/Yamato-Security/juntei).
 See the [setup manifest](config/setup-tools.yaml) for upstream sources.
 
 Public training materials used in evaluation included:

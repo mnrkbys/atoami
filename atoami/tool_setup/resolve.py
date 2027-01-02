@@ -23,7 +23,7 @@ from atoami.tool_setup._download import (
     release_assets,
     release_version,
 )
-from atoami.tool_setup.lock import ENVIRONMENT_KEYS, EZTOOLS_ARCHIVE_KEYS, SEVENZIP_KEYS
+from atoami.tool_setup.lock import ENVIRONMENT_KEYS, EZTOOLS_ARCHIVE_KEYS, SEVENZIP_KEYS, TESSDATA_KEYS
 
 _SHA256: Final = re.compile(r"[0-9a-f]{64}")
 
@@ -253,6 +253,47 @@ def resolve_sevenzip(release_url: str) -> list[Candidate]:
     release = fetch_latest_github_release(release_url, tool_key="sevenzip")
     version = release_version(release)
     return [_candidate(key, select_sevenzip_asset(release, key=key), version) for key in SEVENZIP_KEYS]
+
+
+_TESSERACT_INSTALLER: Final = re.compile(r"tesseract-ocr-w64-setup-[0-9.]+\.exe")
+#: A release holds one AppImage for each Leptonica it was built with.
+_TESSERACT_APPIMAGE: Final = re.compile(r"tesseract-[0-9.]+_lept-([0-9]+(?:\.[0-9]+)*)-x86_64\.AppImage")
+
+
+def select_tesseract_installer(release: dict[str, object]) -> dict[str, object]:
+    for asset in release_assets(release):
+        if _TESSERACT_INSTALLER.fullmatch(str(asset["name"])):
+            return asset
+    msg = "E_SETUP_DOWNLOAD_FAILED: no Windows x64 installer found for the Tesseract release"
+    raise RuntimeError(msg)
+
+
+def select_tesseract_appimage(release: dict[str, object]) -> dict[str, object]:
+    """The x86_64 AppImage built with the newest Leptonica."""
+    found = [
+        (tuple(int(part) for part in match[1].split(".")), asset)
+        for asset in release_assets(release)
+        if (match := _TESSERACT_APPIMAGE.fullmatch(str(asset["name"])))
+    ]
+    if not found:
+        msg = "E_SETUP_DOWNLOAD_FAILED: no x86_64 AppImage found for the Tesseract release"
+        raise RuntimeError(msg)
+    return max(found, key=lambda item: item[0])[1]
+
+
+def resolve_tesseract(release_url: str, appimage_release_url: str, tessdata_url: str, tessdata_ref: str) -> list[Candidate]:
+    """Upstream's installer, the AppImage, and the two languages of ``tessdata_ref``, which publish no digest (ADR-0310)."""
+    windows = fetch_latest_github_release(release_url, tool_key="tesseract")
+    linux = fetch_latest_github_release(appimage_release_url, tool_key="tesseract")
+    data = [
+        Candidate(key=key, url=f"{tessdata_url.rstrip('/')}/{tessdata_ref}/{key.removeprefix('tessdata-')}.traineddata", version=tessdata_ref)
+        for key in TESSDATA_KEYS
+    ]
+    return [
+        _candidate("windows-x64", select_tesseract_installer(windows), release_version(windows)),
+        _candidate("linux-x86_64", select_tesseract_appimage(linux), release_version(linux)),
+        *data,
+    ]
 
 
 def select_yara_forge_asset(release: dict[str, object], *, key: str) -> dict[str, object]:

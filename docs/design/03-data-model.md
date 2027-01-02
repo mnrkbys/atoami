@@ -365,11 +365,11 @@ Capabilityは`onedrive_items`・`onedrive_deletions`・`onedrive_logs`である�
 
 ### 3.1.18 `office_macro_dir`（Officeの起動時のファイル）
 
-Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
+Wordの`STARTUP`と`Normal.dotm`、Excelの`XLSTART`、`AddIns`、Outlookの`VbaProject.OTM`を、ボリュームのルートからの相対パスを保って置くディレクトリである（10.18節、ADR-0302）。Outlookがメールの編集に使う`Templates/NormalEmail.dotm`も置く。これは中のVBAが自動で動くかを確認できていないので、起動時のファイル（`file_collection`に取る永続化のファイル）には含めない。調べたい他のOfficeの文書を置いてもよい。Capabilityは`office_vba_modules`である。
 
 ### 3.1.19 `windows_notification_dir`（Windowsの通知のデータベース）
 
-利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`・`-journal`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`である。
+利用者ごとの`%LocalAppData%\Microsoft\Windows\Notifications`の`wpndatabase.db`を、`-wal`・`-shm`・`-journal`とともに`<username>/`に置くディレクトリである（10.20節、ADR-0304）。Capabilityは`windows_notifications`と`windows_notifications_removed`である。
 
 ### 3.1.20 `pca_dir`（Program Compatibility Assistantのログ）
 
@@ -415,6 +415,7 @@ class Capability(StrEnum):
     BITS_JOBS = "bits_jobs"  # BITSのジョブ（10.15節）
     OFFICE_VBA_MODULES = "office_vba_modules"  # OfficeのVBAのモジュール（10.18節）
     WINDOWS_NOTIFICATIONS = "windows_notifications"  # Windowsの通知（10.20節）
+    WINDOWS_NOTIFICATIONS_REMOVED = "windows_notifications_removed"  # -walの適用で無くなる通知（10.20節）
     PCA_ENTRIES = "pca_entries"  # PCAのログの記録（10.21節）
     SEARCH_INDEX_ITEMS = "search_index_items"  # Windows Searchの索引の項目（10.16節）
     ACTIVITY_TIMELINE = "activity_timeline"  # Windowsタイムラインの活動
@@ -1142,6 +1143,7 @@ class AccessLogEntry(BaseModel):
 | `report_section` | `(investigation_id, report_no, section_id)`、位置、見出し、本文（表・脚注を含む）、本文のSHA-256 |
 | `report_ref` | 節が引いた所見・候補と版、`role`（`assert`＝現行の判断として引く、`note`＝撤回・訂正の説明として引く） |
 | `report_cite` | 節が引いた観測 |
+| `report_rows` | 節が`[row:<mark>]`で指す行（`mark`・`_ref`・`where`。ADR-0318）。`staging_rows`は途中の節の同じもの |
 | `staging` | 分けて送る報告の途中の節（本文と引用を持つ）。公開または破棄まで読み出しに現れず、公開または破棄で消える（唯一の更新・削除できる表） |
 
 `entity_version.kind`と本文:
@@ -1185,4 +1187,4 @@ class AccessLogEntry(BaseModel):
 
 ### 容量
 
-1つの項目の長さ（500文字・IDは128文字など）、1つの節32 KiB、1つの報告256 KiB、1回の呼び出し1 MiB・操作100件。**調査全体の大きさには上限を置かない**（報告をすべて保存するので記録は版の数に比例して増え、上限で調査を止めることは目的に反する。ディスクが満杯になれば`E_DISK_FULL`）。上限を超える入力は切り捨てず`E_RECORD_LIMIT`とする。報告1つ約16,000〜19,000文字（IR05の最終報告）、観測250件・所見50件の調査で、記録は数MBに収まる見立て。一覧の件数に固定の上限は置かず、すべての一覧はページ送りで最後まで読める（`docs/mcp/07-tool-catalog.md`）。
+1つの項目の長さ（500文字・IDは128文字など）、1つの節32 KiB、1つの報告256 KiB（指す行は1,000件）、1回の呼び出し1 MiB・操作100件。**調査全体の大きさには上限を置かない**（報告をすべて保存するので記録は版の数に比例して増え、上限で調査を止めることは目的に反する。ディスクが満杯になれば`E_DISK_FULL`）。上限を超える入力は切り捨てず`E_RECORD_LIMIT`とする。報告1つ約16,000〜19,000文字（IR05の最終報告）、観測250件・所見50件の調査で、記録は数MBに収まる見立て。一覧の件数に固定の上限は置かず、すべての一覧はページ送りで最後まで読める（`docs/mcp/07-tool-catalog.md`）。

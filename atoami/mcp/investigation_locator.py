@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     from atoami.mcp.context import McpContext
     from atoami.mcp.query_profile import CapabilityQueryProfile
+    from atoami.mcp.row_ref import RowRef
 
 #: Which kinds of locator each tool's observations may carry.
 TOOL_KINDS: dict[str, tuple[str, ...]] = {
@@ -169,6 +170,17 @@ def _field_and_pointer(locator: dict[str, Any], columns: tuple[str, ...] | None)
         pointer = _text(locator, "pointer", limit=512)
         if "field" not in locator or not pointer.startswith("/"):
             raise _invalid(message="locator.pointer is a JSON pointer (starting with /) into locator.field's value", locator_field="pointer")
+
+
+def row_target(ref_text: str, where: Any) -> RowRef:  # noqa: ANN401 -- the caller's JSON
+    """The row a report names (ADR-0318): a ``_ref``, and the condition of a ``row`` locator that says which row was meant."""
+    ref = decode_row_ref(ref_text)
+    try:
+        profile = query_profile(ref.capability)
+    except (KeyError, ToolFailure) as exc:
+        raise _invalid(message=f"the ref names an unknown capability {ref.capability!r}", locator_field="ref") from exc
+    _store_where(profile, ref.capability, where, single_row=True)
+    return ref
 
 
 def _validate_row(locator: dict[str, Any], tool: str, host_id: str, artifact_id: str) -> dict[str, Any]:  # noqa: ARG001 -- the tool says only which kinds are allowed

@@ -415,6 +415,7 @@ Case ManagerとSchedulerは、派生アーティファクトと直接登録さ�
 - `windows_notification_dir`の下を再帰的に走査し、`wpndatabase.db`を読む。アーティファクトの外を指すリンクは読まない
 - SQLiteはブラウザ系と同じく作業用のコピー（`-wal`・`-journal`を含む）を読み、証拠のファイルは開かない
 - 通知の本文は、行のほかの場所（警告・ログ）に書き出さない
+- `windows_notifications_removed`は、本体だけの作業用コピーも`mode=ro&immutable=1`で読み、適用後の状態に無い行を出す（10.20節）
 
 ### PCAのログの読み取り（pca_entries）
 

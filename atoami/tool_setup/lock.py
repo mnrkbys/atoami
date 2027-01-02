@@ -39,6 +39,10 @@ DIE_KEYS: Final = ("windows-x64",)
 
 SEVENZIP_KEYS: Final = ("windows-x64", "linux-x86_64")
 
+#: The programs of Windows x64 and Linux x86_64, and the two languages, which are the same files on every platform (ADR-0310).
+TESSDATA_KEYS: Final = ("tessdata-eng", "tessdata-jpn")
+TESSERACT_KEYS: Final = ("windows-x64", "linux-x86_64", *TESSDATA_KEYS)
+
 EZTOOLS_ARCHIVE_KEYS: Final = ("RECmd", "LECmd", "JLECmd", "MFTECmd", "AmcacheParser")
 EZTOOLS_RUNTIME_KEYS: Final = ("dotnet-linux-x86_64", "dotnet-linux-aarch64")
 
@@ -59,6 +63,7 @@ ARTIFACT_KEYS: Final[dict[str, tuple[str, ...]]] = {
     "eztools": (*EZTOOLS_ARCHIVE_KEYS, *EZTOOLS_RUNTIME_KEYS),
     #: Windows x64 (the MSI) and Linux x86_64 only (ADR-0224).
     "sevenzip": SEVENZIP_KEYS,
+    "tesseract": TESSERACT_KEYS,
 }
 
 #: Artifacts whose upstream has no version: their entries must not carry one.
@@ -71,7 +76,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 #: Artifacts whose URL file name is used as a path (installed under it, or the archive saved and unpacked under it): that name is a path component too.
 _NAMED_BY_URL: Final = frozenset(
-    {"hayabusa", "evtx_dump", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip"}
+    {"hayabusa", "evtx_dump", "pstrings", "rg", "juntei", "yara_x", "capa", "floss", "die", "cyberchef", "memprocfs", "sevenzip", "tesseract"}
 )
 
 

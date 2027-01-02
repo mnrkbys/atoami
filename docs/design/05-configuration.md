@@ -63,7 +63,7 @@ Runnerエントリー内の任意ブロック（`volatility`・`recmd`・`mftecm
 
 | AtoAmi version | schema_version compatibility |
 | -------------------------- | ---------------------------- |
-| `2026.12.0a4`              | `1.x`を受理、`2.x`以降は拒否 |
+| `2027.1.0a1`               | `1.x`を受理、`2.x`以降は拒否 |
 
 ## ツール実行パス
 
@@ -86,7 +86,7 @@ tools:
   memprocfs: C:/Tools/MemProcFS/venv/Scripts/python.exe
 ```
 
-上の例は、同梱`config/config.yaml`が`enabled: true`とする全Runnerが要求するキーを網羅する。キー名の正本はRunnerレジストリの`required_tool_key`（`atoami/runners/catalog.py`）であり、本例はこれに一致させる。任意のキーの`tools.tesseract`（実行ファイル）と`tools.tessdata`（言語データのディレクトリ）は、利用者が入れたTesseractの場所を指定するもので、無くても`run`は止まらない（10章10.19）。必須判定はRunner単位であるため（本章「run時のtools必須条件」）、あるRunnerを`enabled: false`にすれば対応するキーは不要になる。
+上の例は、同梱`config/config.yaml`が`enabled: true`とする全Runnerが要求するキーを網羅する。キー名の正本はRunnerレジストリの`required_tool_key`（`atoami/runners/catalog.py`）であり、本例はこれに一致させる。任意のキーの`tools.tesseract`（実行ファイル）と`tools.tessdata`（言語データのディレクトリ）は、`setup-tools`が記録するか利用者が指定するTesseractの場所で、無くても`run`は止まらない（10章10.19）。必須判定はRunner単位であるため（本章「run時のtools必須条件」）、あるRunnerを`enabled: false`にすれば対応するキーは不要になる。
 
 既定構成では要求されないキーを次に示す。要求される条件を満たさない限り、記述しても参照されない。
 
@@ -131,6 +131,8 @@ EZ ToolsのうちRunnerが用いるRECmd・LECmd・JLECmd・MFTECmd・AmcachePar
 | `dotnet_releases_url` | `https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json` | Linux: .NETランタイムの最新版、tarballのURL、Microsoftが公開するSHA-512を解決する元。EZ Toolsの配布物が対象とする.NETの主版（各`<Tool>.runtimeconfig.json`の`tfm`。現在は`net10.0`）に合わせる |
 
 配布元の一覧ページ（`https://tools.ericzimmermanstools.com`）は読まない。ツールごとのURLが`download_base_url`と名前から決まるためである。EZ Toolsの`<Tool>.zip`は版を含まないURLで配られ、配布元の更新で中身が変わる。このためSHA-256では固定せず、展開した`.exe`・`.dll`のAuthenticode署名で検証する（本章「EZ Toolsの署名検証」、ADR-0046）。署名を持たないネイティブライブラリだけは、lockにSHA-256を固定する（同節、ADR-0105）。ランタイムのtarballは版を持つため、SHA-256で固定する。
+
+`config/setup-tools.yaml`の`tesseract`は、Windowsの`release_url`、Linuxの`appimage_release_url`、言語データの`tessdata_url`と`tessdata_ref`（`4.1.0`）を持つ。どれも`setup-tools pin`だけが読む。
 
 `config/setup-tools.yaml`の`cyberchef`は次のキーを持つ。配布物の解決には`setup-tools pin`が使い、実際の`install`・`update`の取得先・版・ハッシュはlockが決める（`--dry-run`は`node_dist_url`を取得元として表示する。11章「CyberChefの導入」）。
 
@@ -202,6 +204,7 @@ tools:
 | `cyberchef`        | `windows-x64` / `linux-x86_64` / `linux-aarch64`。値はNode.jsの公式の配布物（`version`はNode.jsの版）。CyberChefとその依存のnpmのパッケージはlockに無く、本リポジトリの`config/cyberchef/package-lock.json`が版と完全性のハッシュを固定する（11章「CyberChefの導入」） |
 | `rg`               | `windows-x64` / `linux-x86_64` / `linux-aarch64`                                                                     |
 | `sevenzip`         | `windows-x64`（公式のMSI） / `linux-x86_64`（公式のtar.xz）。Linuxのaarch64は対象にしない（ADR-0224） |
+| `tesseract`        | `windows-x64`（開発元のインストーラー） / `linux-x86_64`（AppImage）と、言語データの`tessdata-eng`・`tessdata-jpn`（実行環境を問わない。`version`は`tessdata_fast`のタグ）。11章「Tesseractの導入」 |
 | `eztools`          | `RECmd` / `LECmd` / `JLECmd` / `MFTECmd` / `AmcacheParser`（実行環境を問わない配布物）、`dotnet-linux-x86_64` / `dotnet-linux-aarch64` |
 | `volatility3`      | lockの対象外。固定値は別のファイル`config/volatility3-requirements.txt`（本章「`volatility3-requirements.txt`」） |
 | `speakeasy`        | lockの対象外。固定値は別のファイル`config/speakeasy-requirements.txt`（本章「`speakeasy-requirements.txt`」） |
@@ -555,6 +558,13 @@ capabilities:
     artifact_types: [windows_notification_dir]
     runners:
       - class: atoami.runners.notifications.wpn.WindowsNotificationsRunner
+        os: [windows]
+        enabled: true
+
+  windows_notifications_removed:
+    artifact_types: [windows_notification_dir]
+    runners:
+      - class: atoami.runners.notifications.wpn.WindowsRemovedNotificationsRunner
         os: [windows]
         enabled: true
 
@@ -1233,6 +1243,7 @@ capability_tags:
   onedrive_deletions: [user_activity, file_access]
   onedrive_logs: [user_activity, file_access]
   windows_notifications: [user_activity, detection]
+  windows_notifications_removed: [user_activity, detection]
   pca_entries: [execution]
   amcache_file_entries: [execution, software_inventory]
   amcache_driver_binaries: [execution, software_inventory]

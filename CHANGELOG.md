@@ -12,6 +12,29 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Added
 
+- A report section can name rows without recording observations: `rows` (`mark`, `_ref`, `where`) with
+  `[row:<mark>]` in its text. Saving checks each row, and `export-report` writes the rows at the end of the file and
+  links the markers to them. Such a row is not evidence for a finding
+  ([ADR-0318](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0318-name-rows-in-a-report-without-recording-observations.md)).
+- In an exported report, `[obs:<observation id>]` written after a source in a section's text links to that observation
+  at the end of the file, when the section cites it. Other markers stay text: `export-report` names them on standard
+  error, and `get_investigation_record` `view: check` lists them as `unresolved_marker`
+  ([ADR-0315](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0315-link-observation-markers-of-a-report-to-their-sources.md)).
+- `export-report` writes a saved report of the investigation record as one self-contained HTML file. It ends with the
+  cited observations grouped under the findings that rest on them, in time order, with the tool call and stored row of
+  each folded. It runs no script and loads nothing from outside. Rows can
+  contain secrets; `--without-records` leaves them out, and the facts, tool arguments and locators remain
+  ([ADR-0313](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0313-export-a-saved-report-as-one-inert-html-file.md)).
+  It adds the dependency `markdown-it-py`; run `uv sync` after updating.
+- `setup-tools` installs Tesseract 5.5.6 with English and Japanese `tessdata_fast` 4.1.0 on Windows x64 and Linux
+  x86_64, so `rdp_cache_text` needs no manual installation
+  ([ADR-0310](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0310-install-tesseract-with-setup-tools.md)).
+  Windows takes upstream's installer (unsigned); Linux takes AlexanderP's AppImage, which upstream's guide points to
+  and is not an official build. It is part of `--all` and replaces a `tools.tesseract` you wrote; `run` still works
+  without it. For a Tesseract of your own, use 5.5.6 or later.
+- The default Windows profile also takes `NormalEmail.dotm`, the template Outlook edits mail with, into
+  `office_macro_dir`, so `office_vba_modules` reads its macros. Whether such a macro ever runs on its own is not
+  confirmed. Existing cases need the disk image extracted again.
 - `remote_access_logs` reads the logs of AnyDesk, TeamViewer, Splashtop, RustDesk and Atera, and ScreenConnect's
   `user.config`, with Juntei, from the new artifact type `remote_access_dir`: connections, addresses, file transfers
   and commands, as the tools wrote them
@@ -34,6 +57,10 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
   `windows_notification_dir`
   ([ADR-0304](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0304-read-windows-notification-databases-with-an-own-parser.md)).
   Existing cases need the disk image extracted again.
+- `windows_notifications_removed` reads the notifications that are in the main `wpndatabase.db` file and are gone once
+  its `-wal` is applied. When and why they were removed is not known
+  ([ADR-0311](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0311-read-notifications-that-the-write-ahead-log-removes.md)).
+  Existing cases get the rows by parsing again.
 - `office_vba_modules` stores the VBA source of the Office files that run at startup (Word `STARTUP` and `Normal.dotm`, Excel
   `XLSTART`, `AddIns`, Outlook `VbaProject.OTM`), one row per module, read with oletools
   ([ADR-0302](https://github.com/mnrkbys/atoami/blob/main/docs/adr/0302-read-office-vba-source-with-oletools.md)). No verdict is
@@ -111,6 +138,8 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Changed
 
+- `record_investigation` refuses an observation that cites an ad-hoc result row (`adhoc_row`) of a job that is not a
+  completed one of the case, whose result was deleted, or beyond its row count. Before, neither was checked.
 - The investigation guide explains how to match RDP cache tiles to connection logs, read long VBA modules
   in chunks, and interpret empty macro results.
 - `lnk_dir` keeps each shortcut at its path on the volume (`Users/<user>/...`) instead of
@@ -138,6 +167,11 @@ version and date when it is tagged, and its text becomes the notes of the GitHub
 
 ### Fixed
 
+- Claude Code cuts a tool description after 4,096 characters, and Codex removes every description from an input schema
+  larger than 5,000 bytes, so cautions about the ad-hoc tools did not reach the model. What each tool takes and how its
+  result is read now come from `list_adhoc_tools` with `tool` (`usage`, `result_notes`), from a refusal of `args`
+  (`details.usage`), from every page of `get_adhoc_result` and, for a derivation, from `get_operation_status`
+  (`result_notes`).
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null. Completed `scheduled_tasks` tasks run again
   on the next `run`; `reanalyze` is not needed.
 - `scheduled_tasks` stored `enabled`, `hidden` and `path_matches_uri` as null.

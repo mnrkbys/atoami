@@ -759,7 +759,7 @@ capabilities:
         os: [windows]
         enabled: true
 
-  # OCR of the sheets with your own Tesseract; without it the run only warns. Set enabled: false to stop it (design 10.19).
+  # OCR of the sheets with Tesseract (setup-tools installs it, or use your own); without it the run only warns. Set enabled: false to stop it (design 10.19).
   rdp_cache_text:
     artifact_types: [rdp_cache_dir]
     runners:
@@ -848,6 +848,14 @@ capabilities:
     runners:
       # Reads the files in-process; launches no external tool (ADR-0304).
       - class: atoami.runners.notifications.wpn.WindowsNotificationsRunner
+        os: [windows]
+        enabled: true
+
+  windows_notifications_removed:
+    artifact_types: [windows_notification_dir]
+    runners:
+      # Reads the files in-process; launches no external tool (ADR-0311).
+      - class: atoami.runners.notifications.wpn.WindowsRemovedNotificationsRunner
         os: [windows]
         enabled: true
 

@@ -32,6 +32,7 @@ from atoami.core.operation_log import (
     read_operation_entries,
 )
 from atoami.core.run_lock import read_lock_holder
+from atoami.mcp.adhoc_catalog import DERIVATION, declaration
 from atoami.mcp.catalog import existing_case_dir
 from atoami.mcp.envelopes import ObjectEnvelope
 from atoami.mcp.errors import ToolFailure
@@ -131,6 +132,8 @@ class OperationStatus(BaseModel):
     #: (by a verification of at most 24 hours ago that still stood), and when that verification was; ``None`` for any other operation and state (ADR-0249).
     integrity_status: Literal["verified_now", "reused"] | None
     integrity_verified_at: str | None
+    #: How to read what a completed derivation wrote, or why it wrote nothing; else ``None`` (ADR-0312).
+    result_notes: str | None
 
 
 class OperationStatusResult(ObjectEnvelope):
@@ -419,6 +422,15 @@ def _tool_error(case_dir: Path, operation_id: str, derived: _Derived) -> str | N
     return value if isinstance(value, str) else None
 
 
+def _result_notes(case_dir: Path, operation_id: str, operation: str, derived: _Derived) -> str | None:
+    """The notes of a completed derivation's tool, which has no result pages to carry them; ``None`` once the job is deleted."""
+    if operation != DERIVATION or derived.state != "completed":
+        return None
+    job = adhoc_jobs.read_job(case_dir, operation_id)
+    tool = None if job is None else declaration(DERIVATION, job.get("tool"))
+    return None if tool is None else tool.result_notes
+
+
 def _status_of(case_dir: Path, operation_id: str) -> OperationStatus | None:
     observed = _observe(case_dir, operation_id)
     if observed is None:
@@ -441,6 +453,7 @@ def _status_of(case_dir: Path, operation_id: str) -> OperationStatus | None:
         dump_failures=None if derived.dump_failures is None else DumpFailures.model_validate(derived.dump_failures),
         integrity_status=None if derived.integrity is None else cast("Literal['verified_now', 'reused']", derived.integrity["integrity_status"]),
         integrity_verified_at=None if derived.integrity is None else derived.integrity["integrity_verified_at"],
+        result_notes=_result_notes(case_dir, operation_id, operation, derived),
     )
 
 

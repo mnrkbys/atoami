@@ -63,12 +63,16 @@ class AdhocToolItem(BaseModel):
     unavailable_reason: UnavailableReason | None
     #: Only ``yara_x.scan`` has one.
     rule_sets: list[RuleSetItem] | None = None
+    #: Only when the call names a ``tool``: all the tools' texts together are too long for one response.
+    usage: str | None = None
+    result_notes: str | None = None
 
     @model_serializer(mode="wrap")
     def _omit_what_the_tool_lacks(self, handler: Any) -> dict[str, Any]:  # noqa: ANN401 -- pydantic's own serializer handler
         data = handler(self)
-        if self.rule_sets is None:
-            data.pop("rule_sets", None)
+        for name in ("rule_sets", "usage", "result_notes"):
+            if data[name] is None:
+                data.pop(name)
         return data
 
 
@@ -112,7 +116,7 @@ def _artifact_types(tool: AdhocTool) -> list[str] | None:
     return None if tool.artifact_type is None else [tool.artifact_type.value]
 
 
-def _item(context: McpContext, tool: AdhocTool) -> AdhocToolItem:
+def _item(context: McpContext, tool: AdhocTool, *, described: bool) -> AdhocToolItem:
     available = _job_kind(tool).available(context, {"tool": tool.name})
     reason: UnavailableReason | None = None
     if not available:
@@ -136,6 +140,8 @@ def _item(context: McpContext, tool: AdhocTool) -> AdhocToolItem:
         available=available,
         unavailable_reason=reason,
         rule_sets=_rule_sets(context) if tool.name == yara_x.SCAN_TOOL else None,
+        usage=tool.usage if described else None,
+        result_notes=tool.result_notes if described else None,
     )
 
 
@@ -155,7 +161,7 @@ def _rule_sets(context: McpContext) -> list[RuleSetItem]:
 def _list_adhoc_tools(context: McpContext, arguments: dict[str, Any]) -> ListAdhocToolsResult:
     kind, name = arguments.get("kind"), arguments.get("tool")
     wanted = [tool for tool in CATALOG if (kind is None or tool.kind == _KINDS[kind]) and (name is None or tool.name == name)]
-    return ListAdhocToolsResult(items=[_item(context, tool) for tool in wanted], warnings=[])
+    return ListAdhocToolsResult(items=[_item(context, tool, described=name is not None) for tool in wanted], warnings=[])
 
 
 LIST_ADHOC_TOOLS_TOOL = ToolSpec(
@@ -164,7 +170,7 @@ LIST_ADHOC_TOOLS_TOOL = ToolSpec(
         "アドホックジョブで実行できるツール（`start_adhoc_analysis` / `start_adhoc_derivation` の `tool`）を列挙し、\n"
         "それぞれがこのサーバで使えるか、何を入力に取るか、ツール固有の選択肢（`yara_x.scan` の `rule_set` に使える名前等）を返す。\n"
         "ジョブを投入する前に、使うツールが使えるか、どの名前を渡せるかを確かめるときに使う。\n"
-        "引数の形は `start_adhoc_analysis` / `start_adhoc_derivation` の `args` の説明にある。"
+        "`tool` を指定すると、そのツールの `args` の形（`usage`）と結果を読むときの注意（`result_notes`）も返す。ジョブを投入する前に読む。"
     ),
     properties={
         "kind": {"type": "string", "enum": list(_KINDS), "description": "`analysis` / `derivation`（列挙）。省略時は両方"},
