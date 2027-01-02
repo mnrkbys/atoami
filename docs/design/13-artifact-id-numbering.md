@@ -21,7 +21,7 @@ artifact_id自動採番は次の規約で固定する。この規約は`case.req
 
 ## 13.2 テスト観点（artifact_id自動採番）
 
-回帰を防ぐため、次の観点をCIで検証する。対象エントリーポイントはCLI（`add-artifact` / `add-artifact-batch` / `extract`）、API（`POST /case` / `POST /case/{case_id}/artifacts` / `POST /case/{case_id}/artifacts:batch`）、Watcher（`case.request.yaml`投入）とする。
+回帰を防ぐため、次の観点をCIで検証する。対象エントリーポイントはCLI（`add-artifact` / `add-artifact-batch` / `extract`）、API（`POST /case` / `POST /case/{case_id}/artifacts` / `POST /case/{case_id}/artifacts:batch`）とする。
 
 必須テストマトリクス:
 
