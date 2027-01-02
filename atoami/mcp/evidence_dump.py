@@ -64,6 +64,7 @@ _COPIED_COLUMNS = {
     "carve.range": ("offset", "length"),
     "memprocfs.vad_dump": ("pid", "process_name", "region_start", "region_end", "protection", "vad_type"),
     "sevenzip.extract": ("path", "path_hex", "modified", "created", "accessed", "modified_local", "attributes", "crc", "encrypted", "method"),
+    "outlook.attachment": ("item_id", "attachment_index", "filename", "mime_type", "occurrences"),
 }
 
 

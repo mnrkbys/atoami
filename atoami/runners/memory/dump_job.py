@@ -59,6 +59,7 @@ FILE_COLUMN = {
     "memprocfs.vad_dump": "file_output",
     "carve.range": "file_output",
     "sevenzip.extract": "file_output",
+    "outlook.attachment": "file_output",
 }
 
 

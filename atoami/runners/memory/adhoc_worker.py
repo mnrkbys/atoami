@@ -66,13 +66,14 @@ from atoami.core.server_log import configure_logging
 from atoami.mcp.adhoc_catalog import is_file_job
 from atoami.mcp.evidence_target import EvidenceTarget, check_relative_path, evidence_unreadable, resolve_inside, verify_files
 from atoami.runners.file_lock import try_hold_exclusive
-from atoami.runners.files import capa, carve, cyberchef, floss, sevenzip, speakeasy, speakeasy_dump, speakeasy_job, yara_rule_sets
+from atoami.runners.files import capa, carve, cyberchef, floss, outlook_attachment, sevenzip, speakeasy, speakeasy_dump, speakeasy_job, yara_rule_sets
 from atoami.runners.files.cyberchef_files import hash_file
 from atoami.runners.files.cyberchef_files import place as place_items
 from atoami.runners.files.cyberchef_job import BakeOutput, run_bake
 from atoami.runners.files.cyberchef_job import run_analysis as run_cyberchef_analysis
 from atoami.runners.files.cyberchef_ops import sanitise
 from atoami.runners.files.file_job import run_file_job, verified_input
+from atoami.runners.files.outlook_attachment_job import run_attachment as run_outlook_attachment
 from atoami.runners.files.ref_input import StagedInput, referenced_input
 from atoami.runners.files.sevenzip_job import run_extract as run_sevenzip_extract
 from atoami.runners.files.sevenzip_job import run_list as run_sevenzip_list
@@ -334,6 +335,10 @@ def _execute_file_derivation(  # noqa: PLR0913 -- the job's coordinates, the too
                 tools_config_path=tools_config_path,
                 timeout_seconds=timeout_seconds,
                 state=state,
+            )
+        elif tool == outlook_attachment.TOOL:
+            _execute_outlook_derivation(
+                case_dir, operation_id, job, reading, tools_config_path=tools_config_path, timeout_seconds=timeout_seconds, state=state
             )
         elif tool == speakeasy.TOOL:
             _execute_speakeasy_derivation(
@@ -777,6 +782,53 @@ def _execute_sevenzip_derivation(  # noqa: PLR0913 -- the job's coordinates, wha
         state.dump_failures = exc.details.get("dump_failures", state.dump_failures)
         delete_output(job_directory)
         raise
+    except BaseException:
+        delete_output(job_directory)
+        raise
+
+
+def _execute_outlook_derivation(  # noqa: PLR0913 -- the job's coordinates, what it reads, the resolved tool config, and the run's bound
+    case_dir: Path,
+    operation_id: str,
+    job: dict[str, Any],
+    reading: _Reading,
+    *,
+    tools_config_path: Path,
+    timeout_seconds: float,
+    state: _RunState,
+) -> None:
+    """Write one attachment into ``files/`` and promote it (06章「Outlookの添付の書き出し」). Whatever way it fails, nothing of the output stays."""
+    job_directory = job_dir(case_dir, operation_id)
+    output = files_dir(job_directory)
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        row = run_outlook_attachment(
+            job_directory,
+            reading.read_job,
+            reading.target,
+            output,
+            tools_config_path=tools_config_path,
+            timeout_seconds=timeout_seconds,
+            check_canceled=_raise_if_canceled_before,
+            progress=state,
+        )
+        (job_directory / ROWS_FILENAME).write_text(f"{json.dumps(row)}\n", encoding="utf-8")
+        _raise_if_canceled_before("the output was promoted")
+        measured = measure_output(output)
+        manifest = write_dump_manifest(
+            job_directory,
+            operation_id=operation_id,
+            source_artifact_id=str(job["artifact_id"]),
+            input_sha256=state.input_sha256,
+            tool_version=state.tool_version,
+            tool=str(job["tool"]),
+            args=_registered_args(job),
+            columns=[{"name": name, "type": kind} for name, kind in outlook_attachment.DERIVATION_COLUMNS],
+            zero_pages=measured.zero_pages,
+            source_path=job.get("path"),
+        )
+        reading.release(state)
+        _promote_output(case_dir, operation_id, job, source_sha256=reading.source.expected_sha256, manifest=manifest, measured=measured, state=state)
     except BaseException:
         delete_output(job_directory)
         raise

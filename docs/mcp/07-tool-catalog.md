@@ -1882,6 +1882,7 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 > 登録済みのアーティファクトからファイルを書き出し、派生アーティファクト（`derived_files`）として登録する。`tool` で入力が決まる。
 > `cyberchef.bake` は、CyberChefのレシピ（`args.recipe`）の出力のバイト列を書き出す。出力が `Unzip`・`Untar` 等のファイルの並びなら、各ファイルを名前のパスのとおりに書き出す（時刻・属性は残らない）。入力は、`artifact_id`・`path` で指すファイルの範囲、`args.input` に渡した値、`input_ref`（`artifact_id`・`path`・`args.input`・`args.offset`・`args.length` は渡さない）のどれか1つ。
 > `sevenzip.extract` は、アーカイブ（zip・7z・tar・gzip・RAR・CAB等）を7-Zipで展開する。時刻・属性は各ファイルの行（`list_evidence_files` の `dump`）に残る。`args.paths` に `sevenzip.list` の `path`（区切りは `/`）を指定すると、その項目だけを取り出す（ディレクトリの配下は含まない）。パスワードは `args.password`。名前が置換文字になる項目は `args.name_encoding` を付ける。読めない項目が1つでもあると何も登録しないので、`get_operation_status` の `dump_failures`（`unreadable`）を見て、`paths` で他の項目を選び直す。シンボリックリンク等は書き出さない。入れ子は1段ずつ展開し、分割したアーカイブは扱わない。
+> `outlook.attachment` は、Outlookのファイル（PST・OST・MSG）から添付1件を書き出す。`path` はそのファイル（`outlook_attachments` の `source_file`）、`args.sha256` は同じ行の `sha256`。添付はマルウェアのことがある。開かず、実行せず、解析のツールに渡す。
 > `speakeasy.emulate` は、エミュレーターで動かした標本が動的に作って実行したコードの領域と、書いたファイルを書き出す（受信データはエミュレーターの擬似の応答なので書き出さず、それだけでできた領域も書き出さない）。入力は `start_adhoc_analysis` の `speakeasy.emulate` と同じ。
 > 解析済みのメモリイメージ（`memory_dir`）からは、ファイル・PE・メモリ領域・プロセスのメモリをVolatility 3で書き出す。
 > `vadinfo` は `address` を含むメモリ領域を1つ、そのまま書き出す（ファイルと同じ配置で置かれた実行ファイルに使う）。領域のうちメモリに無いページは0で埋まる。何ページが無かったかは、完了後に `list_evidence_files` の `absent_pages` で読む（データがもともと無かったことは意味しない）。
@@ -1905,12 +1906,12 @@ nullの組み合わせも独立した1グループとなる（例: `["target_use
 | `case_id`     | string  | 必須 |                                                                                            |
 | `host_id`     | string  | 必須 |                                                                                            |
 | `artifact_id` | string  | 条件付き | `input_ref`を渡すときは渡さず、それ以外は必須。Volatilityのツールは`memory_dir`。`carve.range`と`cyberchef.bake`のファイルの範囲は、入力のファイルを持つアーティファクト（抽出による派生アーティファクトを含む）。`cyberchef.bake`に`args.input`で値を渡すときは、値を得たアーティファクトのID（`query_records`・`query_by_intent`の行なら行の`_artifact_id`、`query_registry_adhoc`の値なら応答の`input.artifact_id`、`search_strings`の文字列なら一致した行の`artifact_id`。例: 4104のスクリプトブロックなら`evtx_dir-001`）。値の出所として記録し、登録する`derived_files`をそのホストに置く。値の検証には使わない |
-| `path`        | string  | 任意 | `carve.range`・`sevenzip.extract`と、`cyberchef.bake`のファイルの範囲で必須（`input_ref`を渡すときは渡さない）。アーティファクト内の相対パス。Volatilityのツールと、`cyberchef.bake`に`args.input`で値を渡すときは渡さない |
+| `path`        | string  | 任意 | `carve.range`・`sevenzip.extract`・`outlook.attachment`と、`cyberchef.bake`のファイルの範囲で必須（`input_ref`を渡すときは渡さない）。アーティファクト内の相対パス。Volatilityのツールと、`cyberchef.bake`に`args.input`で値を渡すときは渡さない |
 | `input_ref`   | object | 任意 | ファイルの代わりに渡すツールの結果の値の参照（`adhoc`・`record`・`registry`のどれか1つ。`docs/mcp/06-evidence-access.md`「入力の参照（`input_ref`）」）。`path`・`artifact_id`と同時には渡さない |
-| `tool`        | string  | 必須 | `windows.dumpfiles.DumpFiles` / `windows.pedump.PEDump` / `windows.memmap.Memmap` / `windows.vadinfo.VadInfo` / `carve.range` / `cyberchef.bake` / `sevenzip.extract` |
+| `tool`        | string  | 必須 | `windows.dumpfiles.DumpFiles` / `windows.pedump.PEDump` / `windows.memmap.Memmap` / `windows.vadinfo.VadInfo` / `carve.range` / `cyberchef.bake` / `sevenzip.extract` / `outlook.attachment` |
 | `args`        | object  | 必須 | ツールごとの引数（`docs/mcp/06-evidence-access.md`「Volatilityによるファイルのダンプ」「ファイルの範囲の切り出し」「CyberChef」「7-Zip」） |
 | `basis`       | array   | 任意 | 依頼の根拠にした行。要素は`{"operation_id": 解析ジョブの`operation_id`, "row": その結果の行の`_row`}`のオブジェクトで、0〜16件。例: `[{"operation_id": "e0ef998a60634261ab78978fa026d72a", "row": 6}]`。登録する定義の`derived_from.basis`に残る |
-| `max_bytes`   | integer | 任意 | 書き出しの上限。既定・上限は、Volatilityのツールでは`mcp.adhoc.memory.dump_max_bytes`、`carve.range`では`mcp.adhoc.carve.max_bytes`、`cyberchef.bake`では`mcp.adhoc.cyberchef.max_output_bytes`、`sevenzip.extract`では`mcp.adhoc.sevenzip.max_output_bytes` |
+| `max_bytes`   | integer | 任意 | 書き出しの上限。既定・上限は、Volatilityのツールでは`mcp.adhoc.memory.dump_max_bytes`、`carve.range`では`mcp.adhoc.carve.max_bytes`、`cyberchef.bake`では`mcp.adhoc.cyberchef.max_output_bytes`、`sevenzip.extract`では`mcp.adhoc.sevenzip.max_output_bytes`、`outlook.attachment`では`mcp.adhoc.outlook.max_output_bytes`（ファイルの全添付をいったん書き出す合計） |
 
 結果: `operation_id` / `accepted_at`。
 

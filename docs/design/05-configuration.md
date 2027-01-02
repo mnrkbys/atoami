@@ -963,6 +963,7 @@ mcp:
 | `adhoc.cyberchef.max_memory_mb` | `4096` | Node.jsのプロセスのメモリの上限（MiB）。LinuxはRLIMIT_DATA、Windowsはジョブオブジェクトのプロセスのメモリの上限で付け、V8のヒープの上限はその半分。設定できなければジョブは実行しない。1024以上（設定の検証の下限であり、Node.jsが起動できる最小値ではない）。これより十分小さいと、V8がコード領域を予約できずNode.jsが起動しない（Linuxで測った起動の限界: Node.js v26.15.0は560 MiBで失敗し576 MiBで起動する。2026-12-14。ADR-0183の実装時はv26.13.1で約570 MiB未満） |
 | `adhoc.sevenzip.enabled` / `timeout_seconds` / `max_rows` | `true` / `1800` / `100000` | `sevenzip.list`・`sevenzip.extract`（`docs/mcp/06-evidence-access.md`「7-Zip」）の提供可否・1ジョブの実行時間の上限・一覧の最大行数。`tools.sevenzip`が設定済みのときだけ有効。1以上 |
 | `adhoc.sevenzip.max_output_files` / `max_output_bytes` / `max_memory_mb` | `10000` / `4294967296` / `4096` | 展開する項目の数の上限・展開の合計の大きさの上限（派生の`max_bytes`の既定と上限）・7-Zipのプロセスのメモリの上限（MiB。付け方は`adhoc.cyberchef.max_memory_mb`と同じ）。1以上。メモリは64以上 |
+| `adhoc.outlook.enabled` / `timeout_seconds` / `max_output_bytes` | `true` / `1800` / `4294967296` | `outlook.attachment`（`docs/mcp/06-evidence-access.md`「Outlookの添付の書き出し」）の提供可否・1ジョブの実行時間の上限・ファイルの全添付を書き出す合計の大きさの上限（派生の`max_bytes`の既定と上限）。`tools.juntei`が設定済みのときだけ有効。1以上 |
 | `access_log.level`                       | `evidence`           | 参照操作ログの記録レベル（`off` / `evidence` / `all`）                                      |
 | `access_log.max_bytes`                   | `268435456`          | `access_log.sqlite`の世代切り出し閾値                                                       |
 
