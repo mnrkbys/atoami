@@ -115,6 +115,7 @@ def test_the_shipped_windows_profile_has_the_dpapi_target_as_the_design_has_it()
         "remote_access_dir",
         "web_log_dir",
         "file_collection",
+        "outlook_dir",
         "office_macro_dir",
     ]
 
@@ -306,6 +307,24 @@ def test_the_shipped_profile_takes_the_persistence_files_and_is_silent_without_t
 
     taken = _tree(next(extracted.glob("p*/file_collection"), extracted / "none"))
     assert sorted(taken) == (sorted(PERSISTENCE_FILES) if present else [])
+    assert _warnings(manifest) == []
+
+
+def test_the_shipped_profile_takes_outlook_stores_and_keeps_equal_names_apart(tmp_path: Path) -> None:
+    """The outlook_dir target of the default profile (design 10.23, MAIL-006)."""
+    profile = load_profile(Path("config/extract_profiles/windows-default.yaml"))
+    target = next(target for target in profile.targets if target.artifact_type == "outlook_dir")
+    stores = [
+        "Users/alice/AppData/Local/Microsoft/Outlook/archive.pst",
+        "Users/alice/AppData/Local/Microsoft/Outlook/mail.ost",
+        "Users/alice/Documents/Outlook Files/archive.pst",
+    ]
+    files = {"Windows/System32/config/SYSTEM": b"system-hive", "Users/alice/NTUSER.DAT": b"hive"}
+    files |= {name: name.encode() for name in [*stores, "Users/alice/AppData/Local/Microsoft/Outlook/mail.xml"]}
+
+    extracted, manifest = _run(tmp_path, target.model_dump(exclude_defaults=True, mode="json"), files)
+
+    assert sorted(_tree(next(extracted.glob("p*/outlook_dir")))) == stores
     assert _warnings(manifest) == []
 
 

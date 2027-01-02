@@ -121,6 +121,8 @@ RUNNER_DISPATCH_TABLE: dict[str, RunnerDispatchSpec] = {
         RunnerDispatchSpec("atoami.runners.juntei.juntei.ScheduledTasksRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.DefenderLogsRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.PcaRunner", "juntei", ("raw/juntei",)),
+        RunnerDispatchSpec("atoami.runners.juntei.outlook.OutlookItemsRunner", "juntei", ("raw/juntei",)),
+        RunnerDispatchSpec("atoami.runners.juntei.outlook.OutlookAttachmentsRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.PowerShellHistoryRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.SearchIndexRunner", "juntei", ("raw/juntei",)),
         RunnerDispatchSpec("atoami.runners.juntei.juntei.ActivityTimelineRunner", "juntei", ("raw/juntei",)),

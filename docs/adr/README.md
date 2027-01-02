@@ -315,6 +315,7 @@
 | 0305 | [Refuse Links in the Output Paths of a Case](0305-refuse-links-in-the-output-paths-of-a-case.md) |
 | 0306 | [Read PCA Logs With Juntei](0306-read-pca-logs-with-juntei.md) |
 | 0307 | [Read Remote Access Tool Logs With Juntei](0307-read-remote-access-tool-logs-with-juntei.md) |
+| 0309 | [Read Outlook Mail With Juntei](0309-read-outlook-mail-with-juntei.md) |
 | 0310 | [Install Tesseract With setup-tools](0310-install-tesseract-with-setup-tools.md) |
 | 0311 | [Read Notifications That the Write-Ahead Log Removes](0311-read-notifications-that-the-write-ahead-log-removes.md) |
 | 0312 | [Serve Ad-hoc Tool Notes With the Calls That Need Them](0312-serve-ad-hoc-tool-notes-with-the-calls-that-need-them.md) |

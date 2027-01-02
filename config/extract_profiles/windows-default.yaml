@@ -314,6 +314,15 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
 
+  - artifact_type: outlook_dir
+    # Outlook's stores in the usual folders (docs/design/10-normalized-schema.md 10.23), kept at their paths on the volume so that
+    # two stores of one name do not collide.
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/Microsoft/Outlook/*.ost"
+      - "/Users/{username}/AppData/Local/Microsoft/Outlook/*.pst"
+      - "/Users/{username}/Documents/Outlook Files/*.pst"
+
   - artifact_type: pca_dir
     # Program Compatibility Assistant logs, absent before Windows 11 22H2 (docs/design/10-normalized-schema.md 10.21).
     optional_paths:

@@ -308,6 +308,14 @@ targets:
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-shm"
       - "/Users/{username}/AppData/Local/Microsoft/Windows/Notifications/wpndatabase.db-journal"
 
+  - artifact_type: outlook_dir
+    # Outlookの既定のフォルダーのストア（10.23節）
+    preserve_paths: true
+    optional_per_user_paths:
+      - "/Users/{username}/AppData/Local/Microsoft/Outlook/*.ost"
+      - "/Users/{username}/AppData/Local/Microsoft/Outlook/*.pst"
+      - "/Users/{username}/Documents/Outlook Files/*.pst"
+
   - artifact_type: pca_dir
     # Windows 11 22H2より前には無い（10.21節）
     optional_paths:

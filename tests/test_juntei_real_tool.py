@@ -8,7 +8,9 @@ Skipped where the tool is not installed. A new version that renames or drops a f
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +19,9 @@ import yaml
 
 from atoami.runners.base import RunContext
 from atoami.runners.juntei.juntei import DefenderLogsRunner, PcaRunner, PowerShellHistoryRunner, ScheduledTasksRunner, WebAccessLogsRunner
+from atoami.runners.juntei.outlook import OutlookAttachmentsRunner, OutlookItemsRunner
 from atoami.vocabulary import ArtifactType
+from tests.msg_files import msg_file
 
 _ROOT = Path(__file__).resolve().parents[1]
 _VERSION = yaml.safe_load((_ROOT / "config/setup-tools.lock.yaml").read_text(encoding="utf-8"))["tools"]["juntei"]["linux-x86_64"]["version"]
@@ -181,3 +185,69 @@ def test_pca_logs(tmp_path: Path) -> None:
     assert rows[3]["exit_code"] == "0x1"
     # No W_JUNTEI_UNKNOWN_FIELDS: the runner declares every field this version writes.
     assert sorted(warning.split(":")[0] for warning in context.warnings) == ["W_JUNTEI_NO_RECORDS", "W_JUNTEI_PROBLEMS"]
+
+
+def _outlook(tmp_path: Path, runner: Any, capability: str, artifact: Path) -> tuple[list[dict[str, Any]], list[str]]:  # noqa: ANN401
+    context = RunContext(
+        host_id="host-1", artifact_id="a-001", artifact_type=ArtifactType.OUTLOOK_DIR, capability=capability, output_dir=tmp_path / "out"
+    )
+    db_path = runner.run(context=context, tool_path=_TOOL, artifact_path=artifact)
+    json_path = tmp_path / f"{capability}.json"
+    runner.export_db_to_json(db_path=db_path, json_path=json_path, capability=capability)
+    return json.loads(json_path.read_text(encoding="utf-8")), context.warnings
+
+
+def test_outlook_items_and_attachments(tmp_path: Path) -> None:
+    """A made-up message with each recipient type and two attachments, and an appointment for the table of its own."""
+    artifact = tmp_path / "artifact"
+    (artifact / "user").mkdir(parents=True)
+    message = msg_file(
+        sent=datetime(2024, 3, 5, 9, 12, 44, tzinfo=UTC),
+        body="word " * 100,
+        recipients=((1, "To Person", "to@example.com"), (2, "Cc Person", "cc@example.com"), (3, "Bcc Person", "bcc@example.com")),
+        attachments=(("a.txt", b"alpha"), ("big.bin", b"B" * 6000)),
+    )
+    (artifact / "user" / "mail.msg").write_bytes(message)
+    (artifact / "user" / "meeting.msg").write_bytes(msg_file(message_class="IPM.Appointment", subject="meeting"))
+
+    rows, warnings = _outlook(tmp_path, OutlookItemsRunner(), "outlook_items", artifact)
+    # No W_JUNTEI_UNKNOWN_FIELDS: the runner declares every field this version writes.
+    assert warnings == []
+    mail = {row["time_kind"]: row for row in rows if row["source_file"] == "user/mail.msg"}
+    assert sorted(mail) == ["creation_time", "submit_time"]
+    row = mail["submit_time"]
+    assert row["timestamp"] == "2024-03-05T09:12:44.000000Z"
+    assert (row["subject"], row["sender_address"], row["attachment_count"]) == ("synthetic subject", "sender@example.com", 2)
+    assert (row["to"], row["cc"], row["bcc"]) == (
+        "To Person <to@example.com>",
+        "Cc Person <cc@example.com>",
+        "Bcc Person <bcc@example.com>",
+    )
+    assert row["body_preview"] == ("word " * 100)[:256]
+    [meeting] = [row for row in rows if row["source_file"] == "user/meeting.msg"]
+    assert meeting["details"]["calendar"]
+
+    rows, warnings = _outlook(tmp_path, OutlookAttachmentsRunner(), "outlook_attachments", artifact)
+    assert warnings == []
+    assert [(row["filename"], row["size"], row["sha256"]) for row in rows] == [
+        ("a.txt", 5, hashlib.sha256(b"alpha").hexdigest()),
+        ("big.bin", 6000, hashlib.sha256(b"B" * 6000).hexdigest()),
+    ]
+
+
+def test_outlook_files_that_cannot_be_read(tmp_path: Path) -> None:
+    """A truncated store and a file of another content: a warning beside a readable file, a failed task without one."""
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    (artifact / "truncated.pst").write_bytes(b"!BDN cut short")
+    (artifact / "other.pst").write_bytes(b"not a store")
+
+    with pytest.raises(RuntimeError, match="E_TOOL_EXEC_FAILED"):
+        _outlook(tmp_path, OutlookItemsRunner(), "outlook_items", artifact)
+
+    (artifact / "mail.msg").write_bytes(msg_file())
+    rows, warnings = _outlook(tmp_path, OutlookItemsRunner(), "outlook_items", artifact)
+    assert {row["source_file"] for row in rows} == {"mail.msg"}
+    [warning] = warnings
+    assert warning.startswith("W_JUNTEI_FILE_UNREADABLE")
+    assert "count=2 " in warning

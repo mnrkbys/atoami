@@ -53,6 +53,8 @@ from atoami.mcp.row_value import RefChanged, RefRowMissing, read_row, read_row_v
 from atoami.version import get_version
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from atoami.mcp.context import McpContext
     from atoami.mcp.row_ref import RowRef
 
@@ -261,24 +263,90 @@ def _parse_refs(fields: _Fields, name: str) -> list[dict[str, Any]]:
     return refs
 
 
-def _parse_rows(fields: _Fields) -> list[dict[str, Any]]:
-    """The rows a section names, each with the mark its text uses (ADR-0318)."""
+#: How many row errors ``details`` describes, how many of them the message repeats, and how long one reason may be.
+_MAX_ROW_ERRORS = 50
+_MAX_ROW_ERRORS_IN_MESSAGE = 5
+_MAX_ROW_REASON = 500
+
+
+def _row_error(section_id: str | None, mark: str | None, row: int | None, code: str, reason: str) -> dict[str, Any]:
+    """One row of a section that cannot be named; ``row`` is its position in ``rows``."""
+    if len(reason) > _MAX_ROW_REASON:
+        reason = reason[: _MAX_ROW_REASON - 3] + "..."
+    return {"section_id": section_id, "mark": mark, "row": row, "code": code, "reason": reason}
+
+
+def rows_refused(errors: list[dict[str, Any]], *, saved: bool = True) -> ToolFailure:
+    """One failure for every row error of a call: all the marks, and the reasons of the first ones."""
+    marks: dict[str, list[str]] = {}
+    for error in errors:
+        if error["mark"] is not None:
+            named = marks.setdefault(str(error["section_id"]), [])
+            if error["mark"] not in named:
+                named.append(error["mark"])
+    listed = errors[:_MAX_ROW_ERRORS_IN_MESSAGE]
+    text = "; ".join(
+        f"section {error['section_id']!r}, "
+        + (f"row mark {error['mark']!r}" if error["mark"] is not None else "rows" if error["row"] is None else f"rows[{error['row']}]")
+        + f": {error['reason']}"
+        for error in listed
+    )
+    if len(errors) > len(listed):
+        text += f"; and {len(errors) - len(listed)} more (details.row_errors, details.failed_marks)"
+    remedy = "correct the rows, or remove them and their [row:<mark>] in the text, then send again"
+    return invalid(
+        message=f"{len(errors)} row error(s){'; nothing was written' if saved else ''}; {remedy}: {text}",
+        field="rows",
+        row_errors=errors[:_MAX_ROW_ERRORS],
+        row_errors_total=len(errors),
+        row_errors_omitted=max(0, len(errors) - _MAX_ROW_ERRORS),
+        failed_marks=marks,
+    )
+
+
+def _row_target_problem(ref_text: str, where: dict[str, Any]) -> str | None:
+    """What is wrong with ``ref`` and ``where`` themselves, told without reading a store."""
+    try:
+        row_target(ref_text, where)
+    except ToolFailure as failure:
+        return failure.error_object.message.replace("locator.", "")
+    return None
+
+
+def _parse_rows(fields: _Fields, section_id: str | None) -> tuple[list[dict[str, Any]], list[int], list[dict[str, Any]]]:
+    """The rows a section names, each with the mark its text uses (ADR-0318), their positions in ``rows``, and what is wrong with the others."""
     if not fields.has("rows"):
-        return []
+        return [], [], []
     value = fields.raw["rows"]
     if not isinstance(value, list):
-        raise fields.fail(field="rows", message="must be a list")
-    named = []
+        return [], [], [_row_error(section_id, None, None, "shape", "rows must be a list")]
+    named: list[dict[str, Any]] = []
+    positions: list[int] = []
+    errors: list[dict[str, Any]] = []
+    marks: dict[str, list[int]] = {}
     for position, item in enumerate(value):
+        mark = item.get("mark") if isinstance(item, dict) else None
+        if not isinstance(mark, str) or not _ID_PATTERN.match(mark):
+            mark = None
+        else:
+            marks.setdefault(mark, []).append(position)
         if not isinstance(item, dict) or set(item) != {"mark", "ref", "where"}:
-            raise fields.fail(field=f"rows[{position}]", message="must be an object with mark, ref and where")
+            errors.append(_row_error(section_id, mark, position, "shape", "must be an object with mark, ref and where"))
+            continue
         inner = _Fields(fields.index, item, f"{fields.where}rows[{position}].", fields.scope)
-        named.append({"mark": inner.ident("mark"), "ref": inner.text("ref", limit=2048), "where": inner.mapping("where", limit=4096)})
-    marks = [str(row["mark"]) for row in named]
-    repeated = sorted({mark for mark in marks if marks.count(mark) > 1})
-    if repeated:
-        raise fields.fail(field="rows", message=f"repeats the marks {repeated}")
-    return named
+        try:
+            named.append({"mark": inner.ident("mark"), "ref": inner.text("ref", limit=2048), "where": inner.mapping("where", limit=4096)})
+            positions.append(position)
+        except ToolFailure as failure:
+            if failure.error_object.error_code != "E_RECORD_INVALID":
+                raise
+            errors.append(_row_error(section_id, mark, position, "shape", failure.error_object.message))
+    errors.extend(
+        _row_error(section_id, mark, found[0], "repeated_mark", "the section gives this mark more than once")
+        for mark, found in sorted(marks.items())
+        if len(found) > 1
+    )
+    return named, positions, errors
 
 
 def parse_section(fields: _Fields) -> dict[str, Any]:
@@ -292,15 +360,19 @@ def parse_section(fields: _Fields) -> dict[str, Any]:
             maximum=MAX_SECTION_BYTES,
             message=f"ops[{fields.index}] section {fields.raw.get('section_id')!r} is over {MAX_SECTION_BYTES} bytes; nothing was written",
         )
+    section_id = fields.ident("section_id")
+    rows, row_positions, row_errors = _parse_rows(fields, section_id)
     return {
-        "section_id": fields.ident("section_id"),
+        "section_id": section_id,
         "position": fields.integer("position"),
         "heading": heading,
         "text": text,
         "finding_refs": _parse_refs(fields, "finding_refs"),
         "candidate_refs": _parse_refs(fields, "candidate_refs"),
         "observation_ids": fields.ids("observation_ids"),
-        "rows": _parse_rows(fields),
+        "rows": rows,
+        "row_positions": row_positions,
+        "row_errors": row_errors,
     }
 
 
@@ -312,6 +384,7 @@ def parse_draft_sections(raw: Any) -> list[dict[str, Any]]:  # noqa: ANN401 -- t
     if not isinstance(raw, list):
         raise invalid(message="sections must be a list of sections", field="sections")
     sections = []
+    errors: list[dict[str, Any]] = []
     for position, item in enumerate(raw):
         if not isinstance(item, dict):
             raise invalid(message=f"sections[{position}] must be an object", field="sections")
@@ -323,16 +396,25 @@ def parse_draft_sections(raw: Any) -> list[dict[str, Any]]:  # noqa: ANN401 -- t
                 valid_fields=list(_DRAFT_SECTION_KEYS),
             )
         fields = _Fields(position, item, scope=f"sections[{position}]")
+        section_id = fields.ident("section_id")
+        rows, row_positions, row_errors = _parse_rows(fields, section_id)
+        errors.extend(row_errors)
+        for position_in_rows, named in zip(row_positions, rows, strict=True):
+            problem = _row_target_problem(named["ref"], named["where"])
+            if problem is not None:
+                errors.append(_row_error(section_id, named["mark"], position_in_rows, "shape", problem))
         sections.append(
             {
-                "section_id": fields.ident("section_id"),
+                "section_id": section_id,
                 "text": fields.text("text", limit=10_000_000, required=False, empty=True),
                 "finding_refs": _parse_refs(fields, "finding_refs"),
                 "candidate_refs": _parse_refs(fields, "candidate_refs"),
                 "observation_ids": fields.ids("observation_ids"),
-                "rows": _parse_rows(fields),
+                "rows": rows,
             }
         )
+    if errors:
+        raise rows_refused(errors, saved=False)
     ids = [section["section_id"] for section in sections]
     if len(set(ids)) != len(ids):
         raise invalid(message="sections repeats a section_id", field="sections", section_ids=ids)
@@ -504,6 +586,9 @@ class _Writer:
         self.new_versions: list[dict[str, Any]] = []
         self.report_no: int | None = None
         self.update_questions: list[str] = []
+        self.row_errors: list[dict[str, Any]] = []
+        #: For each (staging_id, section_id) this call staged: the positions of its rows as sent, and the errors reported for them.
+        self.staged_now: dict[tuple[str, str], tuple[list[int], list[dict[str, Any]]]] = {}
         self._hosts: set[str] | None = None
 
     # -- helpers
@@ -902,39 +987,59 @@ class _Writer:
             (self.inv, data["question_id"], self.update_no, data["question"], data["answer"], report_no),
         )
 
-    def _check_named_rows(self, op: Op, section_id: str, named: list[dict[str, Any]]) -> None:
-        """Every named row is read now: the store is the generation of the ``_ref`` and the row holds what ``where`` says."""
-        for item in named:
-            reason = self._named_row_problem(item["ref"], item["where"])
-            if reason is not None:
-                message = f"ops[{op.index}]: section {section_id!r}, row mark {item['mark']!r}: {reason}; nothing was written"
-                raise invalid(message=message, op=op.index, field="rows", section_id=section_id, mark=item["mark"])
+    def _check_named_rows(self, op: Op, section: dict[str, Any], *, reported: Sequence[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+        """Every named row is read now: the store is the generation of the ``_ref`` and the row holds what ``where`` says.
 
-    def _named_row_problem(self, ref_text: str, where: dict[str, Any]) -> str | None:  # noqa: PLR0911 -- one return per reason
-        """Why the row of a report cannot be named by ``ref_text`` and ``where``, or ``None``."""
+        Nothing is refused here: the errors of all rows of the call are kept for :meth:`refuse_rows`. ``reported`` are those the
+        same rows already gave when this call staged them; returns those of the section.
+        """
+        errors = list(section.get("row_errors", ()))
+        positions = section.get("row_positions", range(len(section["rows"])))
+        for position, item in zip(positions, section["rows"], strict=True):
+            problem = self._named_row_problem(item["ref"], item["where"])
+            if problem is not None:
+                errors.append(_row_error(section["section_id"], item["mark"], position, *problem))
+        self.row_errors.extend({"op": op.index, **error} for error in errors if error not in reported)
+        return errors
+
+    def refuse_rows(self) -> None:
+        if self.row_errors:
+            raise rows_refused(self.row_errors)
+
+    def _named_row_problem(self, ref_text: str, where: dict[str, Any]) -> tuple[str, str] | None:  # noqa: PLR0911 -- one return per reason
+        """Why the row of a report cannot be named by ``ref_text`` and ``where`` (code and reason), or ``None``.
+
+        The reason names columns, never a value: a row holds evidence, which may be long or a secret.
+        """
+        shape = _row_target_problem(ref_text, where)
+        if shape is not None:
+            return "shape", shape
         try:
             ref = row_target(ref_text, where)
             if ref.case_id != self.case_id:
-                return f"the ref names another case than {self.case_id!r}"
+                return "other_case", f"the ref names another case than {self.case_id!r}"
             row = read_row(self.context.cases_dir, ref)
         except RefChanged:
-            return "the ref was read from an earlier generation of its store, or the store is being written; query the row again"
+            return "ref_stale", "the ref was read from an earlier generation of its store, or the store is being written; query the row again"
         except RefRowMissing:
-            return "the store holds no such row"
+            return "row_missing", "the store holds no such row"
         except ToolFailure as failure:
-            return failure.error_object.message.replace("locator.", "")
+            return "not_readable", failure.error_object.message.replace("locator.", "")
+        absent = [column for column in where if column not in row]  # an older store without the column: nothing says it is null there
+        if absent:
+            return "column_missing", f"where names {', '.join(absent)}, which the store of the row does not hold"
+        different = []
         for column, spec in where.items():
             operators = spec if isinstance(spec, dict) else {"in" if isinstance(spec, list) else "eq": spec}
-            expected = operators.get("eq")
-            if column not in row:  # an older store without the column: nothing says it is null there
-                return f"where names {column}, which the store of the row does not hold"
-            if row[column] != expected:
-                return f"where says {column} is {expected!r}, but the row the ref names has {row.get(column)!r}"
+            if row[column] != operators.get("eq"):
+                different.append(column)
+        if different:
+            return "where_mismatch", f"the row the ref names has another value than where gives for {', '.join(different)}"
         return None
 
     def _op_stage_section(self, op: Op) -> None:
         data = op.data
-        self._check_named_rows(op, data["section_id"], data["rows"])
+        self.staged_now[data["staging_id"], data["section_id"]] = (data["row_positions"], self._check_named_rows(op, data))
         key = (self.inv, data["staging_id"], data["section_id"])
         self.conn.execute("DELETE FROM staging_rows WHERE investigation_id=? AND staging_id=? AND section_id=?", key)
         if data["rows"]:
@@ -1026,7 +1131,7 @@ class _Writer:
                 version=ref["version"],
             )
 
-    def _op_publish_report(self, op: Op) -> None:  # noqa: C901 -- one pass over the sections, with each check named
+    def _op_publish_report(self, op: Op) -> None:  # noqa: C901, PLR0912 -- one pass over the sections, with each check named
         sections = op.data["sections"] if "sections" in op.data else self._staged_sections(op)
         positions = sorted(section["position"] for section in sections)
         ids = [section["section_id"] for section in sections]
@@ -1053,7 +1158,12 @@ class _Writer:
                 message=f"the report names {count} rows; the limit is {MAX_REPORT_ROWS}, and nothing was written",
             )
         for section in sections:
-            self._check_named_rows(op, section["section_id"], section["rows"])
+            # Read again even when this call staged the section: the store may have been analyzed again since.
+            staged = self.staged_now.get((op.data.get("staging_id", ""), section["section_id"]))
+            if staged is None:
+                self._check_named_rows(op, section)
+            else:
+                self._check_named_rows(op, {**section, "row_positions": staged[0]}, reported=staged[1])
             for ref in section["finding_refs"]:
                 self._check_ref(op, section["section_id"], "finding", ref)
             for ref in section["candidate_refs"]:
@@ -1227,6 +1337,7 @@ def _append(  # noqa: PLR0913, PLR0917 -- one update is fully described by these
         writer.update_questions = [op.data["question_id"] for op in ops if op.name == "record_question"]
         for op in ops:
             writer.apply(op)
+        writer.refuse_rows()
         result: dict[str, Any] = {
             "update_no": writer.update_no,
             "applied": writer.applied,
